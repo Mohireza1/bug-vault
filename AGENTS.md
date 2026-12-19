@@ -24,9 +24,11 @@ Speed, snappiness and small size are top priorities.
 ```
 main.go                          app bootstrap only (options, window, dialogs). No business logic.
 internal/core/
+  plugins/                       plugin registry + plugins.json enabled state
+  qase/                          Qase REST API v1 client & local config (first-party plugin)
   vault/                         PURE logic: templates, protocols, registry, tree, safe file I/O, sources (folders & files), standards, atomic writes
   tests/                         PURE logic: Playwright TS/JS, Python & JMeter .jmx static parsers
-internal/services/               thin UI-facing layer bound to Wails (AppService, VaultService)
+internal/services/               thin UI-facing layer bound to Wails (AppService, VaultService, PluginService, QaseService)
 internal/apperr/                 single structured error type crossing Go -> UI
 internal/platform/               app data dir, rotated logging, window-state persistence (no Wails import)
 internal/version/                build version
@@ -55,6 +57,8 @@ dist/                            local installer output (gitignored)
 2. Expose it as a method on a service in `internal/services/`; new services are registered in `main.go` (`Services: ...`).
 3. Run `wails3 task bindings` to regenerate `frontend/bindings/`.
 4. Re-export what the UI needs from `frontend/src/lib/ipc/index.ts` and call it via `call(...)`.
+
+For adding a new plugin (like Qase), see [docs/PLUGINS.md](docs/PLUGINS.md).
 
 ## Frontend conventions
 

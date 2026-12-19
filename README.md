@@ -79,7 +79,7 @@ wails3 package        # Windows installer (NSIS) in dist/
 
 ## Layout
 
-See [AGENTS.md](AGENTS.md) for the folder map, layering rules and conventions.
+See [AGENTS.md](AGENTS.md) for the folder map, layering rules and conventions, and [docs/PLUGINS.md](docs/PLUGINS.md) to build plugins (like the bundled **Qase** plugin).
 
 ## License
 
