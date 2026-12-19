@@ -130,7 +130,7 @@ func extractInlineTags(title string) (clean string, tags []string) {
 	for _, p := range parts {
 		if strings.HasPrefix(p, "@") && len(p) > 1 {
 			tag := strings.Trim(p, ",;)")
-			if !seen[tag] {
+			if len(tag) > 1 && !seen[tag] {
 				seen[tag] = true
 				tags = append(tags, tag)
 			}

@@ -34,4 +34,14 @@ describe("frontmatter", () => {
     );
     expect(out).toBe("---\ntitle: Checkout 500\napp_version:\n---\n\n# Actual\nFails.");
   });
+
+  it("preserves complex YAML frontmatter verbatim", () => {
+    const raw = "---\n# comment\ntags:\n  - auth\n  - ui\n---\n\nBody text.";
+    const parsed = parseFrontmatter(raw);
+    expect(parsed.hasFrontmatter).toBe(true);
+    expect(parsed.rawOnly).toBe(true);
+    expect(
+      serializeFrontmatter(parsed.hasFrontmatter, parsed.fields, parsed.body, parsed.rawBlock),
+    ).toBe(raw);
+  });
 });

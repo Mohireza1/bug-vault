@@ -48,4 +48,16 @@ describe("bugs parser & enforcement", () => {
     const parsed = parseBugFile(raw, t1);
     expect(serializeBugFile(parsed.headerLines, parsed.bugs)).toBe(raw);
   });
+
+  it("preserves unknown fields, backtick-quoted metadata, and trailing lines", () => {
+    const raw =
+      "# Login\n\n" +
+      "- [ ] Example `[priority:: p0]` fails [severity:: high] [priority:: p1] [created:: 2026-12-19 10:55] [owner:: alice]\n\n" +
+      "## Notes\nKeep this note.\n";
+    const parsed = parseBugFile(raw, t1);
+    expect(parsed.bugs[0]?.priority).toBe("p1");
+    expect(parsed.bugs[0]?.title).toContain("`[priority:: p0]`");
+    expect(parsed.bugs[0]?.extras).toEqual([{ key: "owner", value: "alice" }]);
+    expect(serializeBugFile(parsed.headerLines, parsed.bugs, parsed.trailingLines)).toBe(raw);
+  });
 });

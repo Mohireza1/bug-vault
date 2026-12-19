@@ -15,16 +15,21 @@
   let query = $state("");
   let stateFilter = $state<"all" | "skipped">("all");
   let tagFilter = $state<string | null>(null);
+  let loadSeq = 0;
 
   async function load(): Promise<void> {
+    const seq = ++loadSeq;
     loading = true;
     error = null;
     try {
-      report = await call(VaultService.ParseTestFile(relPath));
+      const next = await call(VaultService.ParseTestFile(relPath));
+      if (seq !== loadSeq) return;
+      report = next;
     } catch (e) {
+      if (seq !== loadSeq) return;
       error = e instanceof Error ? e.message : String(e);
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
   }
 

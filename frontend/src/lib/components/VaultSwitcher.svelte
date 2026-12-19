@@ -126,7 +126,7 @@
               <button
                 type="button"
                 onclick={() => vaultStore.removeVault(v.path)}
-                class="mr-1 rounded p-1 text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:bg-border hover:text-text"
+                class="mr-1 rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-border hover:text-text focus:opacity-100"
                 title="Remove from list"
                 aria-label="Remove {v.name} from list"
               >

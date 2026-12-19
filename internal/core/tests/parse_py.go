@@ -75,13 +75,13 @@ func parsePython(content string, report *FileReport) {
 			}
 			report.Suites = append(report.Suites, suite)
 			currentSuite = &report.Suites[len(report.Suites)-1]
-			suiteIndent = len(m[1])
+			suiteIndent = leadingSpaces(m[1])
 			resetPending()
 			continue
 		}
 
 		if m := rePyDef.FindStringSubmatch(raw); m != nil {
-			fnIndent := len(m[1])
+			fnIndent := leadingSpaces(m[1])
 			desc := strings.TrimSpace(strings.Join(pendingComments, " "))
 			if doc := readPyDocstring(lines, i+1, fnIndent); doc != "" {
 				desc = doc
@@ -111,7 +111,7 @@ func parsePython(content string, report *FileReport) {
 		}
 
 		if !strings.HasPrefix(trimmed, "@") {
-			pendingComments = nil
+			resetPending()
 		}
 	}
 }
@@ -130,8 +130,13 @@ func readPyDocstring(lines []string, startIdx, fnIndent int) string {
 			return ""
 		}
 		delim := trimmed[:3]
-		if m := rePyDocLine.FindStringSubmatch(trimmed); m != nil && strings.HasSuffix(trimmed, delim) && len(trimmed) > 6 {
-			return strings.TrimSpace(m[1])
+		if strings.HasSuffix(trimmed, delim) && len(trimmed) >= 6 {
+			if len(trimmed) == 6 {
+				return ""
+			}
+			if m := rePyDocLine.FindStringSubmatch(trimmed); m != nil {
+				return strings.TrimSpace(m[1])
+			}
 		}
 		// Multi-line docstring: gather first meaningful line(s).
 		var parts []string
