@@ -55,7 +55,7 @@ func TestPullDocumentAndPushRun(t *testing.T) {
 			]}}`))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/case/S52"):
 			_, _ = w.Write([]byte(`{"status":true,"result":{"total":1,"filtered":1,"count":1,"entities":[
-				{"id":101,"title":"ورود موفق","suite_id":2,"priority":1,"severity":2,"type":2,"behavior":2,"automation":0,"status":0,"is_flaky":0,"layer":1,"steps_type":"classic","steps":[{"position":1,"action":"کلیک","expected_result":"ورود","data":"","steps":[]}],"tags":[{"title":"smoke"}],"is_muted":0}
+				{"id":101,"title":"ورود موفق","suite_id":2,"priority":1,"severity":2,"type":2,"behavior":2,"automation":0,"status":0,"is_flaky":0,"layer":1,"steps_type":"classic","steps":[{"position":1,"action":"کلیک","expected_result":"ورود","data":"","steps":[]}],"tags":[{"title":"smoke"}],"is_muted":false}
 			]}}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/run/S52":
 			postedRun = true

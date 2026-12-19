@@ -183,6 +183,34 @@ type rawTag struct {
 	Title string `json:"title"`
 }
 
+// flexBool decodes Qase boolean flags returned as bool, int (0/1), or string ("yes"/"no").
+type flexBool bool
+
+func (f *flexBool) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "null" {
+		*f = false
+		return nil
+	}
+	var b bool
+	if err := json.Unmarshal(data, &b); err == nil {
+		*f = flexBool(b)
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(data, &n); err == nil {
+		*f = flexBool(n != 0)
+		return nil
+	}
+	var str string
+	if err := json.Unmarshal(data, &str); err == nil {
+		lower := strings.ToLower(strings.TrimSpace(str))
+		*f = flexBool(lower == "yes" || lower == "true" || lower == "1")
+		return nil
+	}
+	return fmt.Errorf("cannot unmarshal %s into flexBool", s)
+}
+
 type rawCase struct {
 	ID             int64     `json:"id"`
 	Title          string    `json:"title"`
@@ -196,12 +224,12 @@ type rawCase struct {
 	Behavior       int       `json:"behavior"`
 	Automation     int       `json:"automation"`
 	Status         int       `json:"status"`
-	IsFlaky        int       `json:"is_flaky"`
+	IsFlaky        flexBool  `json:"is_flaky"`
 	Layer          int       `json:"layer"`
 	StepsType      string    `json:"steps_type"`
 	Steps          []rawStep `json:"steps"`
 	Tags           []rawTag  `json:"tags"`
-	IsMuted        int       `json:"is_muted"`
+	IsMuted        flexBool  `json:"is_muted"`
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path string, body, out any) error {
@@ -525,7 +553,7 @@ func convertRawCase(rc rawCase) ExportCase {
 		Behavior:       mapBehavior(rc.Behavior),
 		Automation:     mapAutomation(rc.Automation),
 		Status:         mapStatus(rc.Status),
-		IsFlaky:        mapYesNo(rc.IsFlaky),
+		IsFlaky:        mapFlexBool(rc.IsFlaky),
 		Layer:          mapLayer(rc.Layer),
 		Milestone:      nil,
 		CustomFields:   []any{},
@@ -533,7 +561,7 @@ func convertRawCase(rc rawCase) ExportCase {
 		Steps:          steps,
 		Tags:           tags,
 		Params:         []any{},
-		IsMuted:        mapYesNo(rc.IsMuted),
+		IsMuted:        mapFlexBool(rc.IsMuted),
 	}
 }
 
@@ -662,8 +690,8 @@ func mapLayer(v int) string {
 	}
 }
 
-func mapYesNo(v int) string {
-	if v == 1 {
+func mapFlexBool(v flexBool) string {
+	if v {
 		return "yes"
 	}
 	return "no"
