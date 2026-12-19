@@ -634,7 +634,32 @@
                 for="qase-token"
                 class="mb-1 flex items-center justify-between text-[12px] font-medium text-muted"
               >
-                <span>API token</span>
+                <span class="flex items-center gap-2">
+                  <span>API token</span>
+                  <a
+                    href="https://app.qase.io/user/api/token"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-0.5 text-[11px] font-normal text-accent hover:underline"
+                    title="Open Qase API tokens page in browser"
+                  >
+                    Get token
+                    <svg
+                      class="h-2.5 w-2.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+                      />
+                    </svg>
+                  </a>
+                </span>
                 {#if qaseConfig?.hasToken}
                   <span class="font-mono text-[10.5px] text-h2">{qaseConfig.maskedToken}</span>
                 {/if}
