@@ -2,6 +2,7 @@
   import type { TreeNode } from "../ipc";
   import { vaultStore } from "../state/vault.svelte";
   import { standardsStore } from "../state/standards.svelte";
+  import FileIcon from "./FileIcon.svelte";
   import FileTreeNode from "./FileTreeNode.svelte";
 
   interface Props {
@@ -40,15 +41,6 @@
   const isTabbable = $derived(tabbablePath === node.relPath);
   const children = $derived(node.children ?? []);
   const indentPx = $derived(8 + depth * 14);
-
-  const isBugTracker = $derived(!node.isDir && node.name.toLowerCase().endsWith(".bugs.md"));
-  const isTaskTracker = $derived(!node.isDir && node.name.toLowerCase().endsWith(".tasks.md"));
-  const isMarkdown = $derived(
-    !node.isDir && !isBugTracker && !isTaskTracker && node.name.toLowerCase().endsWith(".md"),
-  );
-  const isTestFile = $derived(
-    !node.isDir && /\.(spec|test)\.(ts|js)$|^test_.*\.py$|_test\.py$/i.test(node.name),
-  );
 
   $effect(() => {
     if (pendingAction && pendingAction.path === node.relPath) {
@@ -230,27 +222,7 @@
           </svg>
         {:else}
           <span class="w-3 shrink-0"></span>
-          <svg
-            class="h-3.5 w-3.5 shrink-0 {isBugTracker
-              ? 'text-danger'
-              : isTaskTracker
-                ? 'text-h2'
-                : isTestFile
-                  ? 'text-accent'
-                  : isMarkdown
-                    ? 'text-muted'
-                    : 'text-subtle'}"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-            <path d="M14 2v6h6" />
-          </svg>
+          <FileIcon name={node.name} />
         {/if}
         <span dir="auto" class="truncate">{node.name}</span>
       </button>

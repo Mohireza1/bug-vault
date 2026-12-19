@@ -3,6 +3,7 @@
   import { vaultStore } from "../state/vault.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
+  import FileIcon from "./FileIcon.svelte";
   import TaskTracker from "./TaskTracker.svelte";
   import QaseCasesEditor from "./QaseCasesEditor.svelte";
   import HtmlViewer from "./HtmlViewer.svelte";
@@ -62,6 +63,7 @@
               title={tab.relPath}
               class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
             >
+              <FileIcon name={tab.name} class="h-3.5 w-3.5" />
               <span dir="auto" class="truncate">{tab.name}</span>
               {#if tab.dirty}
                 <span
