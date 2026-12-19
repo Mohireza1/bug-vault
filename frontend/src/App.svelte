@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { AppService, call, type AppInfo, type TreeNode } from "./lib/ipc";
   import { uiStore } from "./lib/state/ui.svelte";
   import { vaultStore } from "./lib/state/vault.svelte";
@@ -41,18 +41,23 @@
   $effect(() => {
     const selected = vaultStore.selectedPath;
     if (!vaultStore.activePath || !selected) {
-      editorStore.close();
+      untrack(() => editorStore.close());
       return;
     }
+    const isFileSource = vaultStore.sources.some(
+      (s) => !s.isDir && !s.missing && `@src/${s.id}` === selected,
+    );
     const node =
       findNode(vaultStore.tree, selected) ??
       vaultStore.sources.reduce<TreeNode | null>(
         (hit, s) => hit ?? findNode(s.children ?? [], selected),
         null,
       );
-    if (node && !node.isDir) {
-      standardsStore.viewOpen = false;
-      void editorStore.open(selected);
+    if (isFileSource || (node && !node.isDir)) {
+      untrack(() => {
+        standardsStore.viewOpen = false;
+        void editorStore.open(selected);
+      });
     }
   });
 
