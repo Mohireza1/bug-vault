@@ -1,0 +1,175 @@
+// Command bug-vault launches the Bug Vault desktop application.
+package main
+
+import (
+	"embed"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"bug-vault/internal/platform"
+	"bug-vault/internal/services"
+)
+
+// The built frontend is embedded into the binary.
+//
+//go:embed all:frontend/dist
+var assets embed.FS
+
+// bgColour matches the --color-bg theme token, so there is no white flash
+// while the webview loads.
+var bgColour = application.NewRGB(22, 22, 24)
+
+func main() {
+	dataDir, err := platform.DataDir()
+	if err != nil {
+		slog.Error("cannot resolve data dir", "err", err)
+		os.Exit(1)
+	}
+
+	logger, closeLog := platform.NewLogger(dataDir, slog.LevelInfo)
+	defer closeLog.Close() //nolint:errcheck // nothing useful to do on close failure
+
+	var (
+		app *application.App
+		win *application.WebviewWindow
+	)
+
+	pickDir := func(title, startDir string) (string, error) {
+		dlg := app.Dialog.OpenFile().
+			CanChooseDirectories(true).
+			CanChooseFiles(false).
+			CanCreateDirectories(true).
+			SetTitle(title)
+		if startDir != "" {
+			dlg.SetDirectory(startDir)
+		}
+		if win != nil {
+			dlg.AttachToWindow(win)
+		}
+		return dlg.PromptForSingleSelection()
+	}
+
+	app = application.New(application.Options{
+		Name:        "Bug Vault",
+		Description: "Write, organize and share QA bugs",
+		Logger:      logger,
+		Services: []application.Service{
+			application.NewService(services.NewAppService()),
+			application.NewService(services.NewVaultService(dataDir, pickDir)),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			// Required by Wails; set once and never change it.
+			UniqueID: "com.bugvault.desktop",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				focusWindow(win)
+			},
+		},
+		PanicHandler: func(p *application.PanicDetails) {
+			logger.Error("panic", "error", p.Error, "stack", string(p.StackTrace))
+		},
+	})
+
+	state := platform.LoadWindowState(dataDir).Fit(screenAreas(app))
+
+	opts := application.WebviewWindowOptions{
+		Title:            "Bug Vault",
+		Width:            state.Width,
+		Height:           state.Height,
+		MinWidth:         platform.MinWidth,
+		MinHeight:        platform.MinHeight,
+		BackgroundColour: bgColour,
+		URL:              "/",
+	}
+	if state.Placed {
+		opts.InitialPosition = application.WindowXY
+		opts.X, opts.Y = state.X, state.Y
+	} else {
+		opts.InitialPosition = application.WindowCentered
+	}
+	if state.Maximised {
+		opts.StartState = application.WindowStateMaximised
+	}
+	win = app.Window.NewWithOptions(opts)
+
+	trackWindowState(win, dataDir, state, logger)
+
+	if err := app.Run(); err != nil {
+		logger.Error("app exited with error", "err", err)
+		os.Exit(1)
+	}
+}
+
+// focusWindow brings the window to the front, restoring it if minimised.
+func focusWindow(w *application.WebviewWindow) {
+	if w == nil {
+		return
+	}
+	if w.IsMinimised() {
+		w.UnMinimise()
+	}
+	w.Show()
+	w.Focus()
+}
+
+// screenAreas returns the usable area of every connected screen.
+func screenAreas(app *application.App) []platform.Rect {
+	var out []platform.Rect
+	for _, s := range app.Screen.GetAll() {
+		out = append(out, platform.Rect{
+			X: s.WorkArea.X, Y: s.WorkArea.Y,
+			Width: s.WorkArea.Width, Height: s.WorkArea.Height,
+		})
+	}
+	return out
+}
+
+// trackWindowState saves the window geometry (debounced) whenever it moves or
+// resizes, and immediately when it closes. While maximised, the last normal
+// bounds are kept so "restore" still works after relaunch.
+func trackWindowState(w *application.WebviewWindow, dir string, initial platform.WindowState, logger *slog.Logger) {
+	var (
+		mu    sync.Mutex
+		cur   = initial
+		timer *time.Timer
+	)
+
+	snapshot := func() platform.WindowState {
+		cur.Maximised = w.IsMaximised()
+		if !cur.Maximised {
+			b := w.Bounds()
+			cur.Rect = platform.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
+			cur.Placed = true
+		}
+		return cur
+	}
+
+	save := func() {
+		mu.Lock()
+		s := snapshot()
+		mu.Unlock()
+		if err := platform.SaveWindowState(dir, s); err != nil {
+			logger.Warn("save window state failed", "err", err)
+		}
+	}
+
+	schedule := func(*application.WindowEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		if timer != nil {
+			timer.Stop()
+		}
+		timer = time.AfterFunc(500*time.Millisecond, save)
+	}
+
+	w.OnWindowEvent(events.Common.WindowDidMove, schedule)
+	w.OnWindowEvent(events.Common.WindowDidResize, schedule)
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save() })
+}
