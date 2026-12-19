@@ -395,57 +395,168 @@
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
           {#each vaultStore.protocols as proto (proto.id)}
             <div
-              class="flex items-start justify-between gap-3 rounded border border-border bg-bg/50 px-3 py-2.5"
+              class="flex items-center justify-between gap-3 rounded-md border border-border bg-bg/50 px-3 py-2"
             >
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5">
                   <span class="truncate text-[13px] font-medium text-text">{proto.name}</span>
                   {#if proto.builtIn}
                     <span
-                      class="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[9.5px] tracking-wider text-subtle uppercase"
+                      class="inline-flex shrink-0 text-subtle"
+                      title="Built-in"
+                      aria-label="Built-in"
                     >
-                      built-in
+                      <svg
+                        class="h-3 w-3"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
                     </span>
                   {/if}
+                  <div class="ml-1 flex shrink-0 items-center gap-1">
+                    <span
+                      class="inline-flex items-center gap-1 rounded bg-surface px-1.5 py-0.5 text-[10.5px] text-muted tabular-nums"
+                      title="{(proto.standards ?? []).length} standards"
+                    >
+                      <svg
+                        class="h-3 w-3 text-subtle"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m9 11 3 3L22 4" />
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                      </svg>
+                      {(proto.standards ?? []).length}
+                    </span>
+                    {#if proto.askSources}
+                      <span
+                        class="inline-flex items-center justify-center rounded bg-surface p-1 text-accent"
+                        title="Sources step enabled"
+                        aria-label="Sources step enabled"
+                      >
+                        <svg
+                          class="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+                          />
+                        </svg>
+                      </span>
+                    {/if}
+                    {#if proto.requireZeroOpenBugs}
+                      <span
+                        class="inline-flex items-center justify-center rounded bg-surface p-1 text-h2"
+                        title="Requires 0 open bugs to finish"
+                        aria-label="Requires 0 open bugs to finish"
+                      >
+                        <svg
+                          class="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+                          <path d="m9 12 2 2 4-4" />
+                        </svg>
+                      </span>
+                    {/if}
+                  </div>
                 </div>
                 {#if proto.description}
-                  <p class="mt-0.5 text-[11.5px] text-subtle">{proto.description}</p>
+                  <p class="mt-0.5 truncate text-[11.5px] text-subtle">{proto.description}</p>
                 {/if}
-                <div
-                  class="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-muted"
-                >
-                  <span>{(proto.standards ?? []).length} standards</span>
-                  <span>·</span>
-                  <span>{proto.askSources ? "sources step" : "no sources step"}</span>
-                  <span>·</span>
-                  <span>{proto.requireZeroOpenBugs ? "0 open bugs gate" : "no bug gate"}</span>
-                </div>
               </div>
-              <div class="flex shrink-0 items-center gap-1">
+              <div class="flex shrink-0 items-center gap-0.5">
                 {#if !proto.builtIn}
                   <button
                     type="button"
                     onclick={() => startEditProtocol(proto)}
-                    class="rounded border border-border bg-surface px-2 py-1 text-[11.5px] text-text hover:bg-hover"
+                    class="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
+                    title="Edit"
+                    aria-label="Edit {proto.name}"
                   >
-                    Edit
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
                   </button>
                 {/if}
                 <button
                   type="button"
                   onclick={() => startDuplicateProtocol(proto)}
-                  class="rounded border border-border bg-surface px-2 py-1 text-[11.5px] text-text hover:bg-hover"
+                  class="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
+                  title="Duplicate"
+                  aria-label="Duplicate"
                 >
-                  Duplicate
+                  <svg
+                    class="h-3.5 w-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                  </svg>
                 </button>
                 {#if !proto.builtIn}
                   <button
                     type="button"
                     onclick={() => removeProtocol(proto.id)}
-                    class="rounded border border-border px-2 py-1 text-[11.5px] text-subtle hover:bg-hover hover:text-danger"
+                    class="flex h-7 w-7 items-center justify-center rounded text-subtle hover:bg-hover hover:text-danger"
+                    title="Delete"
                     aria-label="Delete {proto.name}"
                   >
-                    Delete
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
                   </button>
                 {/if}
               </div>

@@ -23,7 +23,8 @@
   --color-quote: #a78bfa;
   --color-heading: #f0f0f5;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Ubuntu, sans-serif;
-  --font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", ui-monospace, monospace;
+  --font-mono:
+    "JetBrains Mono", "Geist Mono", "Fira Code", "SF Mono", Consolas, ui-monospace, monospace;
 }
 
 @layer base {
