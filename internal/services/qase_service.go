@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -118,6 +119,7 @@ func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRel
 	defer cancel()
 	doc, err := client.PullDocument(ctx, projectCode, rootSuiteID)
 	if err != nil {
+		slog.Error("qase pull failed", "project", projectCode, "suiteId", rootSuiteID, "err", err)
 		return "", mapQaseError(err)
 	}
 	b, err := json.MarshalIndent(doc, "", "  ")
@@ -187,8 +189,10 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 	pushed, err := client.PushResultsBulk(ctx, projectCode, targetRunID, results)
 	summary := qase.PushRunSummary{RunID: targetRunID, Pushed: pushed, Created: created}
 	if err != nil {
+		slog.Error("qase push failed", "project", projectCode, "runId", targetRunID, "pushed", pushed, "err", err)
 		return summary, mapQaseError(err)
 	}
+	slog.Info("qase push completed", "project", projectCode, "runId", targetRunID, "pushed", pushed, "created", created)
 	return summary, nil
 }
 

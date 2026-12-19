@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Browser } from "@wailsio/runtime";
   import {
+    AppService,
     QaseService,
     call,
     type AppInfo,
@@ -54,7 +55,7 @@
     return next;
   }
 
-  let activeTab = $state<"general" | "protocols" | "plugins">("general");
+  let activeTab = $state<"general" | "protocols" | "plugins" | "logs">("general");
   let configuringPluginId = $state<string | null>(null);
   let editing = $state(false);
   let draftId = $state("");
@@ -65,6 +66,97 @@
   let draftStandards = $state<DraftStandard[]>([]);
   let protoError = $state<string | null>(null);
   let savingProto = $state(false);
+
+  // Logs viewer state
+  interface ParsedLogEntry {
+    raw: string;
+    time: string;
+    level: string;
+    msg: string;
+    extra: string;
+  }
+  let logPath = $state("");
+  let logLines = $state<string[]>([]);
+  let logLevelFilter = $state<"ALL" | "INFO" | "WARN" | "ERROR">("ALL");
+  let logQuery = $state("");
+  let logLoading = $state(false);
+  let logError = $state<string | null>(null);
+  let logCopied = $state(false);
+
+  const parsedLogs = $derived.by<ParsedLogEntry[]>(() =>
+    [...logLines].reverse().map((line) => {
+      try {
+        const obj = JSON.parse(line) as Record<string, unknown>;
+        const time = typeof obj.time === "string" ? obj.time.slice(11, 19) : "";
+        const level = typeof obj.level === "string" ? obj.level.toUpperCase() : "INFO";
+        const msg = typeof obj.msg === "string" ? obj.msg : line;
+        const extras: string[] = [];
+        for (const [k, v] of Object.entries(obj)) {
+          if (k === "time" || k === "level" || k === "msg") continue;
+          extras.push(`${k}=${typeof v === "string" ? v : JSON.stringify(v)}`);
+        }
+        return { raw: line, time, level, msg, extra: extras.join(" ") };
+      } catch {
+        return { raw: line, time: "", level: "INFO", msg: line, extra: "" };
+      }
+    }),
+  );
+
+  const filteredLogs = $derived(
+    parsedLogs.filter((entry) => {
+      if (logLevelFilter !== "ALL" && entry.level !== logLevelFilter) return false;
+      const q = logQuery.trim().toLowerCase();
+      if (!q) return true;
+      return entry.raw.toLowerCase().includes(q);
+    }),
+  );
+
+  async function loadLogs(): Promise<void> {
+    logLoading = true;
+    logError = null;
+    try {
+      const snap = await call(AppService.GetLogs(300));
+      logPath = snap.path;
+      logLines = snap.lines ?? [];
+    } catch (e) {
+      logError = e instanceof Error ? e.message : String(e);
+    } finally {
+      logLoading = false;
+    }
+  }
+
+  async function copyLogs(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(logLines.join("\n"));
+      logCopied = true;
+      setTimeout(() => (logCopied = false), 1400);
+    } catch {
+      logError = "Could not copy logs.";
+    }
+  }
+
+  async function clearLogs(): Promise<void> {
+    try {
+      await call(AppService.ClearLogs());
+      logLines = [];
+    } catch (e) {
+      logError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function openLogsFolder(): Promise<void> {
+    try {
+      await call(AppService.OpenLogsFolder());
+    } catch (e) {
+      logError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  function logLevelClass(level: string): string {
+    if (level === "ERROR") return "bg-danger/20 text-danger";
+    if (level === "WARN") return "bg-h3/20 text-h3";
+    return "bg-accent/15 text-accent";
+  }
 
   // Qase API integration state
   let qaseConfig = $state<QaseConfigView | null>(null);
@@ -425,9 +517,11 @@
     <div
       bind:this={dialogEl}
       class="flex max-h-[85vh] w-full flex-col rounded-lg border border-border bg-sidebar p-5 shadow-2xl {activeTab ===
-      'protocols'
-        ? 'max-w-lg'
-        : 'max-w-md'}"
+      'logs'
+        ? 'max-w-2xl'
+        : activeTab === 'protocols' || activeTab === 'plugins'
+          ? 'max-w-lg'
+          : 'max-w-md'}"
     >
       <div class="mb-3 flex items-center justify-between">
         <h2 id="settings-title" class="text-[15px] font-semibold text-text">Settings</h2>
@@ -506,6 +600,24 @@
             : 'border-transparent text-subtle hover:text-text'}"
         >
           Plugins
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "logs"}
+          onclick={() => {
+            activeTab = "logs";
+            configuringPluginId = null;
+            resetDragState();
+            editing = false;
+            void loadLogs();
+          }}
+          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
+          'logs'
+            ? 'border-accent text-text'
+            : 'border-transparent text-subtle hover:text-text'}"
+        >
+          Logs
         </button>
       </div>
 
@@ -618,6 +730,117 @@
           >
             Done
           </button>
+        </div>
+      {:else if activeTab === "logs"}
+        <div class="flex min-h-0 flex-1 flex-col gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div
+                class="flex items-center rounded border border-border bg-bg p-0.5 text-[10.5px]"
+                role="group"
+                aria-label="Filter logs by level"
+              >
+                {#each ["ALL", "INFO", "WARN", "ERROR"] as lvl (lvl)}
+                  <button
+                    type="button"
+                    onclick={() => (logLevelFilter = lvl as "ALL" | "INFO" | "WARN" | "ERROR")}
+                    aria-pressed={logLevelFilter === lvl}
+                    class="rounded-sm px-1.5 py-0.5 font-mono transition-colors {logLevelFilter ===
+                    lvl
+                      ? 'bg-surface text-text'
+                      : 'text-subtle hover:text-text'}"
+                  >
+                    {lvl}
+                  </button>
+                {/each}
+              </div>
+              <input
+                bind:value={logQuery}
+                placeholder="Search logs…"
+                aria-label="Search logs"
+                class="h-6 w-36 rounded border border-border bg-bg px-2 text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                onclick={() => void loadLogs()}
+                class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+              >
+                Refresh
+              </button>
+              <button
+                type="button"
+                onclick={() => void copyLogs()}
+                disabled={logLines.length === 0}
+                class="h-6 rounded border border-border bg-surface px-2 text-[11px] hover:bg-hover disabled:opacity-40 {logCopied
+                  ? 'text-h2'
+                  : 'text-muted hover:text-text'}"
+              >
+                {logCopied ? "Copied" : "Copy"}
+              </button>
+              <button
+                type="button"
+                onclick={() => void openLogsFolder()}
+                class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+              >
+                Folder
+              </button>
+              <button
+                type="button"
+                onclick={() => void clearLogs()}
+                disabled={logLines.length === 0}
+                class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-40"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {#if logError}
+            <p
+              class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger"
+            >
+              {logError}
+            </p>
+          {/if}
+
+          <div
+            data-selectable
+            class="min-h-[220px] flex-1 space-y-1 overflow-y-auto rounded border border-border bg-bg p-2 font-mono text-[11px]"
+          >
+            {#if logLoading}
+              <p class="py-8 text-center text-subtle">Loading logs…</p>
+            {:else if filteredLogs.length === 0}
+              <p class="py-8 text-center text-subtle">No log entries.</p>
+            {:else}
+              {#each filteredLogs as entry, i (i)}
+                <div class="flex items-start gap-2 rounded px-1.5 py-1 hover:bg-sidebar/70">
+                  {#if entry.time}
+                    <span class="shrink-0 text-subtle tabular-nums">{entry.time}</span>
+                  {/if}
+                  <span
+                    class="py-0.2 shrink-0 rounded px-1 text-[9.5px] font-semibold {logLevelClass(
+                      entry.level,
+                    )}"
+                  >
+                    {entry.level}
+                  </span>
+                  <div class="min-w-0 flex-1 break-words">
+                    <span class="text-text">{entry.msg}</span>
+                    {#if entry.extra}
+                      <span class="ml-2 text-muted">{entry.extra}</span>
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+            {/if}
+          </div>
+
+          {#if logPath}
+            <p class="truncate font-mono text-[10px] text-subtle" data-selectable>{logPath}</p>
+          {/if}
         </div>
       {:else if activeTab === "plugins"}
         {#if configuringPluginId === "qase"}

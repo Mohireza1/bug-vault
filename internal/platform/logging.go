@@ -6,12 +6,58 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
 	maxLogBytes = 5 << 20 // rotate when the log exceeds 5 MB
 	keepLogs    = 3       // bugvault.log.1 .. bugvault.log.3
 )
+
+// LogsDir returns <dataDir>/logs.
+func LogsDir(dataDir string) string {
+	return filepath.Join(dataDir, "logs")
+}
+
+// LogFilePath returns <dataDir>/logs/bugvault.log.
+func LogFilePath(dataDir string) string {
+	return filepath.Join(LogsDir(dataDir), "bugvault.log")
+}
+
+// ReadTailLines reads up to maxLines trailing lines from bugvault.log.
+func ReadTailLines(dataDir string, maxLines int) (string, []string, error) {
+	path := LogFilePath(dataDir)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return path, []string{}, nil
+		}
+		return path, nil, err
+	}
+	if maxLines <= 0 {
+		maxLines = 200
+	}
+	rawLines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+	lines := make([]string, 0, len(rawLines))
+	for _, l := range rawLines {
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return path, lines, nil
+}
+
+// ClearLog truncates bugvault.log if it exists.
+func ClearLog(dataDir string) error {
+	path := LogFilePath(dataDir)
+	if err := os.Truncate(path, 0); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
 
 // NewLogger returns a JSON slog logger writing to <dataDir>/logs/bugvault.log
 // (and to stderr). The returned closer closes the log file. If the file cannot

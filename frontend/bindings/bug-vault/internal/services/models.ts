@@ -15,6 +15,14 @@ export interface AppInfo {
 }
 
 /**
+ * LogSnapshot holds the active log file path and trailing lines.
+ */
+export interface LogSnapshot {
+    "path": string;
+    "lines": string[] | null;
+}
+
+/**
  * VaultState is the snapshot returned to the UI whenever vaults change.
  */
 export interface VaultState {

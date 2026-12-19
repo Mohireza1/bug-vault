@@ -32,6 +32,8 @@ func main() {
 	}
 
 	logger, closeLog := platform.NewLogger(dataDir, slog.LevelInfo)
+	slog.SetDefault(logger)
+	slog.Info("bug-vault starting", "dataDir", dataDir)
 	defer closeLog.Close() //nolint:errcheck // nothing useful to do on close failure
 
 	var (
@@ -75,7 +77,7 @@ func main() {
 		Description: "Write, organize and share QA bugs",
 		Logger:      logger,
 		Services: []application.Service{
-			application.NewService(services.NewAppService()),
+			application.NewService(services.NewAppServiceWithDataDir(dataDir)),
 			application.NewService(vaultSvc),
 			application.NewService(services.NewPluginService(dataDir)),
 			application.NewService(services.NewQaseService(dataDir)),

@@ -9,7 +9,11 @@ import {
   VaultService,
 } from "../../../bindings/bug-vault/internal/services";
 export { AppService, PluginService, QaseService, VaultService };
-export type { AppInfo, VaultState } from "../../../bindings/bug-vault/internal/services";
+export type {
+  AppInfo,
+  LogSnapshot,
+  VaultState,
+} from "../../../bindings/bug-vault/internal/services";
 export type { Plugin as PluginInfo } from "../../../bindings/bug-vault/internal/core/plugins";
 export type {
   ConfigView as QaseConfigView,

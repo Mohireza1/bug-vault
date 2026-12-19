@@ -5,9 +5,14 @@
 package services
 
 import (
+	"log/slog"
+	"os"
+	"os/exec"
 	"runtime"
 
+	"bug-vault/internal/apperr"
 	"bug-vault/internal/core"
+	"bug-vault/internal/platform"
 	"bug-vault/internal/version"
 )
 
@@ -18,11 +23,24 @@ type AppInfo struct {
 	OS      string `json:"os"`
 }
 
-// AppService exposes general application information to the UI.
-type AppService struct{}
+// LogSnapshot holds the active log file path and trailing lines.
+type LogSnapshot struct {
+	Path  string   `json:"path"`
+	Lines []string `json:"lines"`
+}
+
+// AppService exposes general application information and log access to the UI.
+type AppService struct {
+	dataDir string
+}
 
 // NewAppService creates an AppService.
 func NewAppService() *AppService { return &AppService{} }
+
+// NewAppServiceWithDataDir creates an AppService wired to app dataDir for logs.
+func NewAppServiceWithDataDir(dataDir string) *AppService {
+	return &AppService{dataDir: dataDir}
+}
 
 // Info returns the application name, version and host OS. It exists in the
 // foundation to prove the typed Go -> UI bridge end to end.
@@ -32,4 +50,65 @@ func (s *AppService) Info() (AppInfo, error) {
 		Version: version.Version,
 		OS:      runtime.GOOS,
 	}, nil
+}
+
+// GetLogs returns the trailing lines from <dataDir>/logs/bugvault.log.
+func (s *AppService) GetLogs(maxLines int) (LogSnapshot, error) {
+	if s.dataDir == "" {
+		return LogSnapshot{Lines: []string{}}, nil
+	}
+	path, lines, err := platform.ReadTailLines(s.dataDir, maxLines)
+	if err != nil {
+		return LogSnapshot{}, apperr.New(apperr.KindIO, err.Error())
+	}
+	return LogSnapshot{Path: path, Lines: lines}, nil
+}
+
+// ClearLogs truncates <dataDir>/logs/bugvault.log.
+func (s *AppService) ClearLogs() error {
+	if s.dataDir == "" {
+		return nil
+	}
+	if err := platform.ClearLog(s.dataDir); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	slog.Info("logs cleared by user")
+	return nil
+}
+
+// OpenLogsFolder opens <dataDir>/logs in the OS file manager.
+func (s *AppService) OpenLogsFolder() error {
+	if s.dataDir == "" {
+		return apperr.New(apperr.KindNotFound, "logs folder unavailable")
+	}
+	dir := platform.LogsDir(s.dataDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer.exe", dir)
+	case "darwin":
+		cmd = exec.Command("open", dir)
+	default:
+		cmd = exec.Command("xdg-open", dir)
+	}
+	if err := cmd.Start(); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// LogClientEvent writes a frontend diagnostic message into the rotated log file.
+func (s *AppService) LogClientEvent(level, source, message string) {
+	switch level {
+	case "error":
+		slog.Error(message, "src", source)
+	case "warn":
+		slog.Warn(message, "src", source)
+	default:
+		slog.Info(message, "src", source)
+	}
 }
