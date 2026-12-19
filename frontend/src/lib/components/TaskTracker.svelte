@@ -1,0 +1,688 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import {
+    TASK_PRIORITIES,
+    createSubtask,
+    createTask,
+    dueState,
+    formatTaskBlock,
+    parseTaskFile,
+    serializeTaskFile,
+    toggleSubtaskDone,
+    toggleTaskDone,
+    type TaskEntry,
+    type TaskPriority,
+  } from "../editor/tasks";
+  import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
+  import { editorStore } from "../state/editor.svelte";
+
+  const initial = parseTaskFile(editorStore.draftText);
+
+  let headerLines = $state<string[]>(initial.headerLines);
+  let trailingLines = $state<string[]>(initial.trailingLines);
+  let tasks = $state<TaskEntry[]>(initial.tasks);
+  let mode = $state<"tracker" | "source">("tracker");
+  let statusFilter = $state<"open" | "done" | "all">("open");
+
+  let newTitle = $state("");
+  let newPriority = $state<TaskPriority>("p2");
+  let newDue = $state("");
+
+  let editingId = $state<string | null>(null);
+  let editValue = $state("");
+  let editInput = $state<HTMLInputElement | null>(null);
+  let confirmingDeleteId = $state<string | null>(null);
+  let subtaskDrafts = $state<Record<string, string>>({});
+
+  let dragTaskId = $state<string | null>(null);
+  let dropTaskId = $state<string | null>(null);
+  let dragArmedId = $state<string | null>(null);
+
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (copiedTimer) clearTimeout(copiedTimer);
+  });
+
+  const openCount = $derived(tasks.filter((t) => !t.done).length);
+  const doneCount = $derived(tasks.filter((t) => t.done).length);
+  const pct = $derived(tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0);
+
+  const visibleTasks = $derived(
+    tasks.filter((t) => {
+      if (statusFilter === "open") return !t.done;
+      if (statusFilter === "done") return t.done;
+      return true;
+    }),
+  );
+
+  const dragTaskIndex = $derived(dragTaskId ? tasks.findIndex((t) => t.id === dragTaskId) : -1);
+
+  $effect(() => {
+    if (editingId && editInput) {
+      editInput.focus();
+      editInput.select();
+    }
+  });
+
+  function commit(): void {
+    editorStore.updateText(serializeTaskFile(headerLines, tasks, trailingLines));
+  }
+
+  function addTask(e: SubmitEvent): void {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    tasks = [createTask(title, newPriority, newDue || null), ...tasks];
+    newTitle = "";
+    newDue = "";
+    commit();
+  }
+
+  function toggleTask(id: string): void {
+    tasks = tasks.map((t) => (t.id === id ? toggleTaskDone(t) : t));
+    commit();
+  }
+
+  function setPriority(id: string, priority: TaskPriority): void {
+    tasks = tasks.map((t) => (t.id === id ? { ...t, priority } : t));
+    commit();
+  }
+
+  function setDue(id: string, due: string): void {
+    tasks = tasks.map((t) => (t.id === id ? { ...t, due: due.trim() || null } : t));
+    commit();
+  }
+
+  function startEdit(task: TaskEntry): void {
+    editingId = task.id;
+    editValue = task.title;
+  }
+
+  function commitEdit(id: string): void {
+    if (editingId !== id) return;
+    const next = editValue.trim();
+    editingId = null;
+    if (!next) return;
+    tasks = tasks.map((t) => (t.id === id ? { ...t, title: next } : t));
+    commit();
+  }
+
+  function removeTask(id: string): void {
+    confirmingDeleteId = null;
+    tasks = tasks.filter((t) => t.id !== id);
+    commit();
+  }
+
+  function addSubtask(taskId: string, e: SubmitEvent): void {
+    e.preventDefault();
+    const title = (subtaskDrafts[taskId] ?? "").trim();
+    if (!title) return;
+    tasks = tasks.map((t) =>
+      t.id === taskId ? { ...t, subtasks: [...t.subtasks, createSubtask(title)] } : t,
+    );
+    subtaskDrafts[taskId] = "";
+    commit();
+  }
+
+  function toggleSub(taskId: string, subId: string): void {
+    tasks = tasks.map((t) =>
+      t.id === taskId
+        ? { ...t, subtasks: t.subtasks.map((s) => (s.id === subId ? toggleSubtaskDone(s) : s)) }
+        : t,
+    );
+    commit();
+  }
+
+  function removeSub(taskId: string, subId: string): void {
+    tasks = tasks.map((t) =>
+      t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subId) } : t,
+    );
+    commit();
+  }
+
+  function resetDrag(): void {
+    dragTaskId = null;
+    dropTaskId = null;
+    dragArmedId = null;
+  }
+
+  function onTaskDragStart(e: DragEvent, id: string): void {
+    dragTaskId = id;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", id);
+    }
+  }
+
+  function onTaskDragOver(e: DragEvent, id: string): void {
+    if (!dragTaskId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropTaskId = id;
+  }
+
+  function onTaskDrop(e: DragEvent, targetId: string): void {
+    if (!dragTaskId) return;
+    e.preventDefault();
+    const fromId = dragTaskId;
+    resetDrag();
+    if (fromId === targetId) return;
+    const fromIdx = tasks.findIndex((t) => t.id === fromId);
+    const toIdx = tasks.findIndex((t) => t.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...tasks];
+    const [moved] = next.splice(fromIdx, 1);
+    if (moved) {
+      next.splice(toIdx, 0, moved);
+      tasks = next;
+      commit();
+    }
+  }
+
+  function handleFormatShortcut(e: KeyboardEvent, onChange: (value: string) => void): void {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    const marker =
+      e.key.toLowerCase() === "b"
+        ? "**"
+        : e.key.toLowerCase() === "i"
+          ? "*"
+          : e.key === "`"
+            ? "`"
+            : null;
+    if (!marker) return;
+    e.preventDefault();
+    const input = e.currentTarget as HTMLInputElement;
+    const res = wrapInputSelection(input, marker);
+    onChange(res.value);
+    queueMicrotask(() => input.setSelectionRange(res.start, res.end));
+  }
+
+  function switchMode(next: "tracker" | "source"): void {
+    if (next === mode) return;
+    if (next === "tracker") {
+      const parsed = parseTaskFile(editorStore.draftText);
+      headerLines = parsed.headerLines;
+      trailingLines = parsed.trailingLines;
+      tasks = parsed.tasks;
+    }
+    mode = next;
+  }
+
+  async function copyOpen(): Promise<void> {
+    const text = tasks
+      .filter((t) => !t.done)
+      .map(formatTaskBlock)
+      .join("\n");
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copied = false), 1500);
+    } catch {
+      // Clipboard may be unavailable.
+    }
+  }
+
+  function priorityClass(p: TaskPriority): string {
+    switch (p) {
+      case "p0":
+        return "bg-danger/20 text-danger";
+      case "p1":
+        return "bg-h3/20 text-h3";
+      case "p2":
+        return "bg-italic/20 text-italic";
+      case "p3":
+        return "bg-surface text-muted";
+    }
+  }
+
+  function dueClass(due: string | null, done: boolean): string {
+    const st = dueState(due, done);
+    if (st === "overdue") return "bg-danger/15 text-danger";
+    if (st === "today") return "bg-h3/15 text-h3";
+    return "bg-surface text-subtle";
+  }
+</script>
+
+<svelte:window
+  onpointerup={() => (dragArmedId = null)}
+  onpointercancel={() => (dragArmedId = null)}
+  onblur={() => (dragArmedId = null)}
+/>
+
+<div class="flex min-h-0 flex-1 flex-col bg-bg">
+  <!-- Compact header bar -->
+  <div
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-1.5"
+  >
+    <div class="flex items-center gap-2">
+      <span
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-h2"
+        title="Task tracker"
+        aria-hidden="true"
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m9 11 3 3L22 4" />
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        </svg>
+      </span>
+      <div
+        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+        role="group"
+        aria-label="Task filter"
+      >
+        <button
+          type="button"
+          onclick={() => (statusFilter = "open")}
+          aria-pressed={statusFilter === "open"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'open'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Open ({openCount})
+        </button>
+        <button
+          type="button"
+          onclick={() => (statusFilter = "done")}
+          aria-pressed={statusFilter === "done"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'done'
+            ? 'bg-surface text-h2'
+            : 'text-subtle hover:text-text'}"
+        >
+          Done ({doneCount})
+        </button>
+        <button
+          type="button"
+          onclick={() => (statusFilter = "all")}
+          aria-pressed={statusFilter === "all"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'all'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          All
+        </button>
+      </div>
+      {#if tasks.length > 0}
+        <div class="hidden h-1.5 w-20 overflow-hidden rounded-full bg-surface sm:block">
+          <div
+            class="h-full transition-all duration-200 {pct === 100 ? 'bg-h2' : 'bg-accent'}"
+            style="width: {pct}%"
+          ></div>
+        </div>
+      {/if}
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button
+        type="button"
+        onclick={() => void copyOpen()}
+        disabled={openCount === 0 || mode === "source"}
+        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] hover:bg-hover disabled:opacity-40 {copied
+          ? 'text-h2'
+          : 'text-muted hover:text-text'}"
+      >
+        {copied ? "Copied" : "Copy open"}
+      </button>
+      <div
+        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+        role="group"
+        aria-label="Task tracker mode"
+      >
+        <button
+          type="button"
+          onclick={() => switchMode("tracker")}
+          aria-pressed={mode === "tracker"}
+          class="rounded-sm px-2 py-0.5 {mode === 'tracker'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Tasks
+        </button>
+        <button
+          type="button"
+          onclick={() => switchMode("source")}
+          aria-pressed={mode === "source"}
+          class="rounded-sm px-2 py-0.5 {mode === 'source'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Source
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {#if mode === "source"}
+    <textarea
+      value={editorStore.draftText}
+      oninput={(e) => editorStore.updateText((e.currentTarget as HTMLTextAreaElement).value)}
+      dir="auto"
+      spellcheck="false"
+      aria-label="Task tracker source"
+      class="min-h-0 flex-1 resize-none bg-bg px-6 py-4 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
+    ></textarea>
+  {:else}
+    <!-- Quick add form -->
+    <form onsubmit={addTask} class="shrink-0 space-y-2 border-b border-border/70 bg-bg px-4 py-2.5">
+      <div class="flex items-center gap-2">
+        <input
+          bind:value={newTitle}
+          dir="auto"
+          onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
+          placeholder="Add a task… (supports **bold**, *italic*, `code`)"
+          aria-label="New task title"
+          class="h-8 min-w-0 flex-1 rounded border border-border bg-sidebar px-2.5 text-[13px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+        />
+        <input
+          type="date"
+          bind:value={newDue}
+          aria-label="New task due date"
+          class="h-8 shrink-0 rounded border border-border bg-sidebar px-2 font-mono text-[11.5px] text-muted focus:border-accent focus:outline-none"
+        />
+        <button
+          type="submit"
+          class="h-8 shrink-0 rounded bg-accent px-3 text-[12.5px] font-medium text-bg transition-opacity hover:opacity-90"
+        >
+          Add
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1" role="group" aria-label="New task priority">
+        <span class="mr-0.5 font-mono text-[10px] text-subtle">priority</span>
+        {#each TASK_PRIORITIES as p (p)}
+          <button
+            type="button"
+            onclick={() => (newPriority = p)}
+            aria-pressed={newPriority === p}
+            class="rounded px-1.5 py-0.5 font-mono text-[10.5px] uppercase transition-colors {newPriority ===
+            p
+              ? priorityClass(p)
+              : 'bg-sidebar text-subtle hover:bg-hover hover:text-text'}"
+          >
+            {p}
+          </button>
+        {/each}
+      </div>
+    </form>
+
+    <!-- Task cards -->
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      {#if visibleTasks.length === 0}
+        <p class="py-10 text-center text-[12.5px] text-subtle">
+          {statusFilter === "open"
+            ? "No open tasks."
+            : statusFilter === "done"
+              ? "No completed tasks yet."
+              : "No tasks yet."}
+        </p>
+      {:else}
+        <div class="space-y-1.5">
+          {#each visibleTasks as task (task.id)}
+            {@const isDragging = dragTaskId === task.id}
+            {@const targetIdx =
+              dropTaskId === task.id ? tasks.findIndex((t) => t.id === task.id) : -1}
+            {@const isDropBefore =
+              dropTaskId === task.id && dragTaskIndex !== -1 && dragTaskIndex > targetIdx}
+            {@const isDropAfter =
+              dropTaskId === task.id && dragTaskIndex !== -1 && dragTaskIndex < targetIdx}
+            {@const subDone = task.subtasks.filter((s) => s.done).length}
+            <article
+              draggable={dragArmedId === task.id}
+              ondragstart={(e) => onTaskDragStart(e, task.id)}
+              ondragover={(e) => onTaskDragOver(e, task.id)}
+              ondrop={(e) => onTaskDrop(e, task.id)}
+              ondragend={resetDrag}
+              class="group rounded-md border border-border/80 bg-sidebar/40 px-3 py-2.5 transition-colors hover:border-border hover:bg-sidebar/80 {isDragging
+                ? 'opacity-45'
+                : ''} {isDropBefore ? 'border-t-2 border-t-accent' : ''} {isDropAfter
+                ? 'border-b-2 border-b-accent'
+                : ''}"
+            >
+              <div class="flex items-start gap-2">
+                <!-- Drag handle -->
+                <span
+                  role="presentation"
+                  data-drag-handle
+                  title="Drag to reorder"
+                  onpointerdown={() => (dragArmedId = task.id)}
+                  onpointerup={() => (dragArmedId = null)}
+                  class="mt-0.5 -ml-1 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+                >
+                  <svg
+                    class="h-3.5 w-3.5"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3.5" r="1.2" />
+                    <circle cx="10.5" cy="3.5" r="1.2" />
+                    <circle cx="5.5" cy="8" r="1.2" />
+                    <circle cx="10.5" cy="8" r="1.2" />
+                    <circle cx="5.5" cy="12.5" r="1.2" />
+                    <circle cx="10.5" cy="12.5" r="1.2" />
+                  </svg>
+                </span>
+
+                <input
+                  type="checkbox"
+                  checked={task.done}
+                  onchange={() => toggleTask(task.id)}
+                  aria-label="Mark {task.title} {task.done ? 'open' : 'completed'}"
+                  class="mt-1 h-4 w-4 shrink-0 accent-h2"
+                />
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    {#if editingId === task.id}
+                      <input
+                        bind:this={editInput}
+                        bind:value={editValue}
+                        dir="auto"
+                        onblur={() => commitEdit(task.id)}
+                        onkeydown={(e) => {
+                          handleFormatShortcut(e, (v) => (editValue = v));
+                          if (e.key === "Enter") commitEdit(task.id);
+                          else if (e.key === "Escape") editingId = null;
+                        }}
+                        aria-label="Edit task title"
+                        class="h-6 min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
+                      />
+                    {:else}
+                      <button
+                        type="button"
+                        dir="auto"
+                        onclick={() => startEdit(task)}
+                        class="text-start text-[13.5px] font-medium {task.done
+                          ? 'text-subtle line-through'
+                          : 'text-text'}"
+                      >
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        {@html renderInlineMarkdown(task.title)}
+                      </button>
+                    {/if}
+
+                    <span
+                      class="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase {priorityClass(
+                        task.priority,
+                      )}"
+                    >
+                      {task.priority}
+                    </span>
+
+                    {#if task.due}
+                      <span
+                        class="rounded px-1.5 py-0.5 font-mono text-[10px] {dueClass(
+                          task.due,
+                          task.done,
+                        )}"
+                      >
+                        {dueState(task.due, task.done) === "overdue" ? "overdue · " : ""}due {task.due}
+                      </span>
+                    {/if}
+
+                    {#if task.subtasks.length > 0}
+                      <span class="font-mono text-[10.5px] text-subtle tabular-nums">
+                        {subDone}/{task.subtasks.length}
+                      </span>
+                    {/if}
+                  </div>
+
+                  <!-- Subtasks -->
+                  <div class="mt-2 space-y-1 pl-1">
+                    {#each task.subtasks as sub (sub.id)}
+                      <div class="group/sub flex items-center justify-between gap-2">
+                        <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={sub.done}
+                            onchange={() => toggleSub(task.id, sub.id)}
+                            class="h-3.5 w-3.5 shrink-0 accent-h2"
+                          />
+                          <span
+                            dir="auto"
+                            class="truncate text-[12px] {sub.done
+                              ? 'text-subtle line-through'
+                              : 'text-muted'}"
+                          >
+                            {sub.title}
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onclick={() => removeSub(task.id, sub.id)}
+                          class="rounded px-1 text-[11px] text-subtle opacity-0 transition-opacity group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 hover:bg-danger/15 hover:text-danger"
+                          aria-label="Remove subtask {sub.title}"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    {/each}
+
+                    <form
+                      onsubmit={(e) => addSubtask(task.id, e)}
+                      class="flex items-center gap-1.5"
+                    >
+                      <input
+                        value={subtaskDrafts[task.id] ?? ""}
+                        dir="auto"
+                        oninput={(e) =>
+                          (subtaskDrafts[task.id] = (e.currentTarget as HTMLInputElement).value)}
+                        placeholder="+ Subtask…"
+                        aria-label="Add subtask to {task.title}"
+                        class="h-5 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 text-[11.5px] text-text placeholder:text-subtle/60 focus:border-border focus:bg-bg focus:outline-none"
+                      />
+                      {#if (subtaskDrafts[task.id] ?? "").trim()}
+                        <button
+                          type="submit"
+                          class="h-5 rounded bg-surface px-1.5 text-[10.5px] text-text hover:bg-hover"
+                        >
+                          Add
+                        </button>
+                      {/if}
+                    </form>
+                  </div>
+
+                  <!-- Hover controls & timestamps -->
+                  <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      class="flex flex-wrap items-center gap-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                    >
+                      <div
+                        class="flex items-center gap-0.5"
+                        role="group"
+                        aria-label="Set priority for {task.title}"
+                      >
+                        {#each TASK_PRIORITIES as p (p)}
+                          <button
+                            type="button"
+                            onclick={() => setPriority(task.id, p)}
+                            aria-pressed={task.priority === p}
+                            class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {task.priority ===
+                            p
+                              ? priorityClass(p)
+                              : 'bg-bg text-subtle hover:bg-hover hover:text-text'}"
+                          >
+                            {p}
+                          </button>
+                        {/each}
+                      </div>
+                      <input
+                        type="date"
+                        value={task.due ?? ""}
+                        onchange={(e) =>
+                          setDue(task.id, (e.currentTarget as HTMLInputElement).value)}
+                        aria-label="Due date for {task.title}"
+                        class="h-5 rounded border border-border bg-bg px-1 font-mono text-[10px] text-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div
+                      class="flex flex-wrap items-center gap-3 font-mono text-[10px] text-subtle"
+                    >
+                      <span>created {task.created}</span>
+                      {#if task.completed}
+                        <span class="text-h2">done {task.completed}</span>
+                      {/if}
+                    </div>
+                  </div>
+                </div>
+
+                {#if confirmingDeleteId === task.id}
+                  <div class="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onclick={() => removeTask(task.id)}
+                      class="rounded bg-danger/20 px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/30"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => (confirmingDeleteId = null)}
+                      class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-border hover:text-text"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                {:else}
+                  <button
+                    type="button"
+                    onclick={() => (confirmingDeleteId = task.id)}
+                    class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
+                    title="Delete task"
+                    aria-label="Delete {task.title}"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                    </svg>
+                  </button>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>

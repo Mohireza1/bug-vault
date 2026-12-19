@@ -233,6 +233,7 @@ class EditorStore {
     if (
       current.kind !== "markdown" &&
       current.kind !== "bugs" &&
+      current.kind !== "tasks" &&
       current.kind !== "cases" &&
       current.kind !== "html" &&
       current.kind !== "text" &&
@@ -273,6 +274,7 @@ class EditorStore {
     const text =
       this.file.kind === "markdown" ||
       this.file.kind === "bugs" ||
+      this.file.kind === "tasks" ||
       this.file.kind === "cases" ||
       this.file.kind === "html" ||
       this.file.kind === "text"

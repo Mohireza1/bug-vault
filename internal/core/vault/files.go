@@ -25,6 +25,7 @@ type FileKind string
 const (
 	KindMarkdown FileKind = "markdown"
 	KindBugs     FileKind = "bugs"
+	KindTasks    FileKind = "tasks"
 	KindCases    FileKind = "cases"
 	KindHTML     FileKind = "html"
 	KindText     FileKind = "text"
@@ -55,6 +56,9 @@ func ClassifyFile(name string) FileKind {
 
 	if strings.HasSuffix(lower, ".bugs.md") {
 		return KindBugs
+	}
+	if strings.HasSuffix(lower, ".tasks.md") {
+		return KindTasks
 	}
 	if strings.HasSuffix(lower, ".cases.json") {
 		return KindCases
@@ -172,7 +176,7 @@ func ReadFile(root, relPath string) (FileContent, error) {
 		fc.MimeType = mt
 		fc.DataURL = "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(data)
 		return fc, nil
-	case KindMarkdown, KindBugs, KindCases, KindHTML, KindText:
+	case KindMarkdown, KindBugs, KindTasks, KindCases, KindHTML, KindText:
 		if st.Size() > maxTextBytes {
 			return FileContent{}, fmt.Errorf("%q: %w", relPath, ErrTooLarge)
 		}

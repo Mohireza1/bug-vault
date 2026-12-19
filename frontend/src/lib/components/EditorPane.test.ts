@@ -544,6 +544,39 @@ describe("EditorPane", () => {
     expect(editorStore.draftText).not.toContain('"failed"');
   });
 
+  it("renders TaskTracker, adds a task with priority and subtask, and toggles completion", async () => {
+    editorStore.file = {
+      relPath: "tasks/sprint.tasks.md",
+      name: "sprint.tasks.md",
+      kind: FileKind.KindTasks,
+      size: 16,
+      text: "# Sprint Tasks\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = "# Sprint Tasks\n";
+
+    render(EditorPane);
+    await fireEvent.input(screen.getByLabelText("New task title"), {
+      target: { value: "Verify release notes" },
+    });
+    const pGroup = screen.getByRole("group", { name: "New task priority" });
+    await fireEvent.click(within(pGroup).getByRole("button", { name: "p1" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(editorStore.draftText).toContain("- [ ] Verify release notes [priority:: p1]");
+
+    await fireEvent.input(screen.getByLabelText("Add subtask to Verify release notes"), {
+      target: { value: "Check Persian RTL" },
+    });
+    await fireEvent.submit(
+      screen.getByLabelText("Add subtask to Verify release notes").closest("form")!,
+    );
+    expect(editorStore.draftText).toContain("\t- [ ] Check Persian RTL");
+
+    await fireEvent.click(screen.getByLabelText("Mark Verify release notes completed"));
+    expect(editorStore.draftText).toContain("- [x] Verify release notes");
+  });
+
   it("renders HtmlViewer with Preview/Code toggle and Open button", async () => {
     editorStore.file = {
       relPath: "reports/summary.html",

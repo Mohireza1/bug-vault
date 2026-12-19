@@ -143,6 +143,13 @@ def test_example(page: Page) -> None:
     },
     {
       kind: "action",
+      label: "Task list",
+      icon: "task",
+      shortcut: ".tasks.md",
+      onSelect: () => startCreate("file", ".tasks.md", "", "# Tasks\n"),
+    },
+    {
+      kind: "action",
       label: "Test cases (Qase)",
       icon: "task",
       shortcut: ".cases.json",

@@ -3,6 +3,7 @@
   import { vaultStore } from "../state/vault.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
+  import TaskTracker from "./TaskTracker.svelte";
   import QaseCasesEditor from "./QaseCasesEditor.svelte";
   import HtmlViewer from "./HtmlViewer.svelte";
   import TextEditor from "./TextEditor.svelte";
@@ -128,7 +129,7 @@
           </svg>
         </button>
 
-        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "cases" || file.kind === "html" || file.kind === "text"}
+        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "tasks" || file.kind === "cases" || file.kind === "html" || file.kind === "text"}
           <button
             type="button"
             onclick={() => editorStore.saveNow()}
@@ -188,6 +189,8 @@
         <MarkdownEditor />
       {:else if file.kind === "bugs"}
         <BugTracker />
+      {:else if file.kind === "tasks"}
+        <TaskTracker />
       {:else if file.kind === "cases"}
         <QaseCasesEditor />
       {:else if file.kind === "html"}

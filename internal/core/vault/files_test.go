@@ -13,6 +13,7 @@ func TestClassifyFile(t *testing.T) {
 	cases := map[string]FileKind{
 		"bug.md":           KindMarkdown,
 		"tracker.bugs.md":  KindBugs,
+		"todo.tasks.md":    KindTasks,
 		"notes.MARKDOWN":   KindMarkdown,
 		"shot.png":         KindImage,
 		"photo.jpeg":       KindImage,

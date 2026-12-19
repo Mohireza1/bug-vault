@@ -42,8 +42,9 @@
   const indentPx = $derived(8 + depth * 14);
 
   const isBugTracker = $derived(!node.isDir && node.name.toLowerCase().endsWith(".bugs.md"));
+  const isTaskTracker = $derived(!node.isDir && node.name.toLowerCase().endsWith(".tasks.md"));
   const isMarkdown = $derived(
-    !node.isDir && !isBugTracker && node.name.toLowerCase().endsWith(".md"),
+    !node.isDir && !isBugTracker && !isTaskTracker && node.name.toLowerCase().endsWith(".md"),
   );
   const isTestFile = $derived(
     !node.isDir && /\.(spec|test)\.(ts|js)$|^test_.*\.py$|_test\.py$/i.test(node.name),
@@ -232,11 +233,13 @@
           <svg
             class="h-3.5 w-3.5 shrink-0 {isBugTracker
               ? 'text-danger'
-              : isTestFile
-                ? 'text-accent'
-                : isMarkdown
-                  ? 'text-muted'
-                  : 'text-subtle'}"
+              : isTaskTracker
+                ? 'text-h2'
+                : isTestFile
+                  ? 'text-accent'
+                  : isMarkdown
+                    ? 'text-muted'
+                    : 'text-subtle'}"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
