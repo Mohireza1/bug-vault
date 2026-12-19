@@ -400,18 +400,23 @@ func (s *VaultService) OpenInBrowser(relPath string) error {
 	if ext != ".html" && ext != ".htm" {
 		return apperr.New(apperr.KindInvalid, "only HTML files can be opened in browser")
 	}
+	abs, err := filepath.Abs(full)
+	if err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", full)
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", abs)
 	case "darwin":
-		cmd = exec.Command("open", full)
+		cmd = exec.Command("open", "--", abs)
 	default:
-		cmd = exec.Command("xdg-open", full)
+		cmd = exec.Command("xdg-open", abs)
 	}
 	if err := cmd.Start(); err != nil {
 		return apperr.New(apperr.KindIO, err.Error())
 	}
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

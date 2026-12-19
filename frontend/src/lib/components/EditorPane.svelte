@@ -42,21 +42,22 @@
         {#each editorStore.tabs as tab (tab.relPath)}
           {@const active = tab.relPath === file.relPath}
           <div
+            role="presentation"
             class="group flex max-w-[200px] min-w-[96px] shrink-0 items-center gap-1.5 border-r border-border/60 px-2.5 text-[12px] transition-colors {active
               ? 'border-b-2 border-b-accent bg-bg text-text'
               : 'text-muted hover:bg-hover/50 hover:text-text'}"
+            onauxclick={(e) => {
+              if (e.button === 1) {
+                e.preventDefault();
+                void editorStore.closeTab(tab.relPath);
+              }
+            }}
           >
             <button
               type="button"
               role="tab"
               aria-selected={active}
               onclick={() => selectTab(tab.relPath)}
-              onauxclick={(e) => {
-                if (e.button === 1) {
-                  e.preventDefault();
-                  void editorStore.closeTab(tab.relPath);
-                }
-              }}
               title={tab.relPath}
               class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
             >

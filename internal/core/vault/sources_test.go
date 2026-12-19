@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -98,5 +99,16 @@ func TestVaultFileSource(t *testing.T) {
 	base, inner, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID)
 	if err != nil || base != filepath.Dir(singleFile) || inner != "smoke.spec.ts" {
 		t.Fatalf("ResolveTarget file got (%q, %q, %v)", base, inner, err)
+	}
+	// Subpath on a single-file source is rejected.
+	if _, _, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID+"/extra"); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("expected ErrInvalidName for subpath on file source, got %v", err)
+	}
+	// Deleted single-file source returns ErrNotFound.
+	if err := os.Remove(singleFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for deleted file source, got %v", err)
 	}
 }

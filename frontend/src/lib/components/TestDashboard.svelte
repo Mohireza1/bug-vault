@@ -31,8 +31,7 @@
     try {
       const raw = await call(VaultService.ReadRawText(relPath));
       if (seq !== sourceSeq || mode !== "source") return;
-      editorStore.draftText = raw;
-      editorStore.dirty = false;
+      editorStore.setLoadedText(relPath, raw);
       sourceLoaded = true;
     } catch (e) {
       if (seq !== sourceSeq || mode !== "source") return;
@@ -183,7 +182,11 @@
           class="h-6 w-40 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
         />
 
-        <div class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]">
+        <div
+          class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+          role="group"
+          aria-label="Filter test state"
+        >
           <button
             type="button"
             onclick={() => (stateFilter = "all")}

@@ -88,18 +88,35 @@ func ClassifyFile(name string) FileKind {
 }
 
 func isQaseJSON(data []byte) bool {
+	if !bytes.Contains(data, []byte(`"suites"`)) || !bytes.Contains(data, []byte(`"cases"`)) {
+		return false
+	}
 	var probe struct {
 		Suites []struct {
-			Title string `json:"title"`
 			Cases []struct {
-				Title string `json:"title"`
+				Title    string `json:"title"`
+				Steps    []any  `json:"steps"`
+				Priority string `json:"priority"`
+				Severity string `json:"severity"`
 			} `json:"cases"`
 		} `json:"suites"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil || len(probe.Suites) == 0 {
 		return false
 	}
-	return probe.Suites[0].Title != "" || probe.Suites[0].Cases != nil
+	for _, s := range probe.Suites {
+		if s.Cases == nil {
+			continue
+		}
+		if len(s.Cases) == 0 {
+			return true
+		}
+		c := s.Cases[0]
+		if c.Steps != nil || c.Priority != "" || c.Severity != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func isPlaywrightTestName(lower string) bool {

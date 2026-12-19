@@ -64,6 +64,10 @@
   onMount(async () => {
     uiStore.apply();
     vaultStore.setBeforeVaultChange(() => editorStore.saveNow());
+    vaultStore.setTabHandlers(
+      (oldRel, newRel) => editorStore.handleRename(oldRel, newRel),
+      (prefix) => editorStore.closeByPrefix(prefix),
+    );
     await Promise.all([
       vaultStore.load(),
       call(AppService.Info())
@@ -338,7 +342,7 @@
       <WelcomeView />
     {:else if standardsStore.viewOpen}
       <StandardsView />
-    {:else if editorStore.file || editorStore.loading}
+    {:else if editorStore.file || editorStore.loading || editorStore.saveError}
       <EditorPane />
     {:else}
       <div class="flex h-full flex-col items-center justify-center gap-1 p-8 text-center">

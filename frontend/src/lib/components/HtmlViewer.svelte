@@ -16,7 +16,11 @@
     openError = null;
     try {
       if (editorStore.dirty) {
-        await editorStore.saveNow();
+        const ok = await editorStore.saveNow();
+        if (!ok) {
+          openError = editorStore.saveError ?? "Failed to save before opening.";
+          return;
+        }
       }
       await call(VaultService.OpenInBrowser(file.relPath));
     } catch (e) {
@@ -138,6 +142,7 @@
       title={file.name}
       srcdoc={editorStore.draftText}
       sandbox="allow-scripts allow-forms"
+      referrerpolicy="no-referrer"
       class="min-h-0 flex-1 border-0 bg-white"
     ></iframe>
   {:else}

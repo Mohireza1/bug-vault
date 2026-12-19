@@ -51,16 +51,17 @@ class EditorStore {
     this.syncActiveTab();
     const existing = this.tabs.find((t) => t.relPath === relPath);
     if (existing) {
+      const seq = ++this.loadSeq;
       if (this.dirty) {
         const ok = await this.saveNow();
-        if (!ok) return;
+        if (!ok || seq !== this.loadSeq) return;
       }
-      this.loadSeq++;
+      const latest = this.tabs.find((t) => t.relPath === relPath) ?? existing;
       this.loading = false;
       this.saveError = null;
-      this.file = existing.file;
-      this.draftText = existing.draftText;
-      this.dirty = existing.dirty;
+      this.file = latest.file;
+      this.draftText = latest.draftText;
+      this.dirty = latest.dirty;
       this.savedAt = null;
       return;
     }
@@ -138,6 +139,72 @@ class EditorStore {
     this.savedAt = null;
   }
 
+  setLoadedText(relPath: string, text: string): void {
+    if (this.file?.relPath === relPath) {
+      this.draftText = text;
+      this.dirty = false;
+    }
+    const idx = this.tabs.findIndex((t) => t.relPath === relPath);
+    if (idx !== -1) {
+      this.tabs[idx] = { ...this.tabs[idx]!, draftText: text, dirty: false };
+    }
+  }
+
+  handleRename(oldRel: string, newRel: string): void {
+    const rewrite = (p: string): string => {
+      if (p === oldRel) return newRel;
+      if (p.startsWith(oldRel + "/")) return newRel + p.slice(oldRel.length);
+      return p;
+    };
+    const nextTabs = this.tabs.map((t) => {
+      const updated = rewrite(t.relPath);
+      if (updated === t.relPath) return t;
+      const parts = updated.split("/");
+      const newName = parts[parts.length - 1] ?? t.name;
+      return {
+        ...t,
+        relPath: updated,
+        name: newName,
+        file: { ...t.file, relPath: updated, name: newName },
+      };
+    });
+    this.tabs = nextTabs;
+    if (this.file) {
+      const updated = rewrite(this.file.relPath);
+      if (updated !== this.file.relPath) {
+        const parts = updated.split("/");
+        const newName = parts[parts.length - 1] ?? this.file.name;
+        this.file = { ...this.file, relPath: updated, name: newName };
+      }
+    }
+  }
+
+  closeByPrefix(prefix: string): string | null {
+    const matches = (p: string): boolean => p === prefix || p.startsWith(prefix + "/");
+    const removedActive = this.file ? matches(this.file.relPath) : false;
+    const prevIdx = this.file ? this.tabs.findIndex((t) => t.relPath === this.file?.relPath) : -1;
+    const nextTabs = this.tabs.filter((t) => !matches(t.relPath));
+    this.tabs = nextTabs;
+    if (!removedActive) return this.file?.relPath ?? null;
+    if (nextTabs.length === 0) {
+      this.loadSeq++;
+      this.clearSaveTimer();
+      this.file = null;
+      this.draftText = "";
+      this.dirty = false;
+      this.loading = false;
+      this.saveError = null;
+      return null;
+    }
+    const fallback = nextTabs[Math.min(Math.max(prevIdx, 0), nextTabs.length - 1)]!;
+    this.file = fallback.file;
+    this.draftText = fallback.draftText;
+    this.dirty = fallback.dirty;
+    this.saveError = null;
+    this.savedAt = null;
+    return fallback.relPath;
+  }
+
   close(): void {
     this.loadSeq++;
     this.clearSaveTimer();
@@ -204,7 +271,11 @@ class EditorStore {
   async copyCurrent(): Promise<void> {
     if (!this.file) return;
     const text =
-      this.file.kind === "markdown" || this.file.kind === "bugs" || this.file.kind === "text"
+      this.file.kind === "markdown" ||
+      this.file.kind === "bugs" ||
+      this.file.kind === "cases" ||
+      this.file.kind === "html" ||
+      this.file.kind === "text"
         ? this.draftText
         : this.file.relPath;
     try {

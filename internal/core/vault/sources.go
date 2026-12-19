@@ -84,11 +84,15 @@ func AddSource(vaultPath, targetPath, displayName string) ([]Source, error) {
 	if cleaned == "" || cleaned == "." {
 		return nil, fmt.Errorf("source path required: %w", ErrInvalidName)
 	}
-	if _, err := os.Stat(cleaned); err != nil {
+	st, err := os.Stat(cleaned)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("source %q: %w", cleaned, ErrNotFound)
 		}
 		return nil, fmt.Errorf("stat source: %w", err)
+	}
+	if !st.Mode().IsDir() && !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("source path must be a directory or regular file: %w", ErrInvalidName)
 	}
 
 	m, err := readMeta(vaultPath)
@@ -146,6 +150,11 @@ func BuildSourceTrees(sources []Source) []SourceNode {
 			out = append(out, sn)
 			continue
 		}
+		if !st.Mode().IsDir() && !st.Mode().IsRegular() {
+			sn.Missing = true
+			out = append(out, sn)
+			continue
+		}
 		if !st.IsDir() {
 			sn.IsDir = false
 			out = append(out, sn)
@@ -178,10 +187,24 @@ func ResolveTarget(vaultRoot, relPath string) (baseDir, innerRel string, err err
 	}
 	for _, s := range ReadSources(vaultRoot) {
 		if s.ID == id {
-			if !hasSub || sub == "" {
-				if st, err := os.Stat(s.Path); err == nil && !st.IsDir() {
-					return filepath.Dir(s.Path), filepath.Base(s.Path), nil
+			st, err := os.Stat(s.Path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return "", "", fmt.Errorf("source %q: %w", id, ErrNotFound)
 				}
+				return "", "", fmt.Errorf("stat source %q: %w", id, err)
+			}
+			if !st.IsDir() {
+				if hasSub && sub != "" {
+					return "", "", fmt.Errorf("subpath not allowed on file source %q: %w", id, ErrInvalidName)
+				}
+				target := s.Path
+				if resolved, evalErr := filepath.EvalSymlinks(s.Path); evalErr == nil {
+					target = resolved
+				}
+				return filepath.Dir(target), filepath.Base(target), nil
+			}
+			if !hasSub || sub == "" {
 				return s.Path, "", nil
 			}
 			return s.Path, sub, nil

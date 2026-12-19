@@ -367,7 +367,7 @@ func checkSymlinkContainment(realRoot, target, rawRel string) error {
 			return nil
 		}
 		if !os.IsNotExist(err) {
-			return nil
+			return fmt.Errorf("%q: %w", rawRel, ErrOutsideVault)
 		}
 		parent := filepath.Dir(probe)
 		if parent == probe {

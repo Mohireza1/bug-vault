@@ -754,7 +754,7 @@
 <div class="relative flex min-h-0 flex-1 flex-col bg-bg">
   <!-- Compact floating Rich / Source toggle -->
   <div
-    class="absolute top-2.5 right-3 z-20 flex shrink-0 items-center rounded border border-border bg-sidebar/90 p-0.5 text-[11px] shadow-sm backdrop-blur-sm"
+    class="absolute top-2 right-5 z-20 flex shrink-0 items-center rounded border border-border bg-sidebar/90 p-0.5 text-[11px] shadow-sm backdrop-blur-sm"
     role="group"
     aria-label="Editor mode"
   >

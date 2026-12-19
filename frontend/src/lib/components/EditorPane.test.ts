@@ -415,10 +415,60 @@ describe("EditorPane", () => {
     editorStore.draftText = editorStore.file.text;
 
     const { container } = render(EditorPane);
-    expect(container.querySelector("iframe")?.getAttribute("srcdoc")).toBe("<h1>Hello Report</h1>");
+    const iframe = container.querySelector("iframe");
+    expect(iframe?.getAttribute("srcdoc")).toBe("<h1>Hello Report</h1>");
+    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(iframe?.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Code" }));
     expect(screen.getByLabelText("Text editor")).toBeTruthy();
+  });
+
+  it("handles tab rename and prefix-scoped close without wiping unrelated tabs", () => {
+    editorStore.tabs = [
+      {
+        relPath: "bugs/a.md",
+        name: "a.md",
+        kind: FileKind.KindMarkdown,
+        file: {
+          relPath: "bugs/a.md",
+          name: "a.md",
+          kind: FileKind.KindMarkdown,
+          size: 1,
+          text: "a",
+          dataUrl: "",
+          mimeType: "",
+        },
+        draftText: "a",
+        dirty: false,
+      },
+      {
+        relPath: "notes/b.md",
+        name: "b.md",
+        kind: FileKind.KindMarkdown,
+        file: {
+          relPath: "notes/b.md",
+          name: "b.md",
+          kind: FileKind.KindMarkdown,
+          size: 1,
+          text: "b",
+          dataUrl: "",
+          mimeType: "",
+        },
+        draftText: "b",
+        dirty: false,
+      },
+    ];
+    editorStore.file = editorStore.tabs[0]!.file;
+
+    editorStore.handleRename("bugs/a.md", "bugs/a-renamed.md");
+    expect(editorStore.file?.relPath).toBe("bugs/a-renamed.md");
+    expect(editorStore.tabs[0]?.relPath).toBe("bugs/a-renamed.md");
+
+    const fallback = editorStore.closeByPrefix("bugs/a-renamed.md");
+    expect(fallback).toBe("notes/b.md");
+    expect(editorStore.tabs).toHaveLength(1);
+    expect(editorStore.file?.relPath).toBe("notes/b.md");
   });
 });

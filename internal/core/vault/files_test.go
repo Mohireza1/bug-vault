@@ -103,4 +103,31 @@ func TestReadWriteAndAttachments(t *testing.T) {
 	if err != nil || cc.Kind != KindText || cc.Text != "hello" {
 		t.Fatalf("unexpected custom text file: %+v err=%v", cc, err)
 	}
+
+	// Qase JSON sniffing: real Qase export detected, generic suites JSON stays text.
+	qaseJSON := `{"suites":[{"id":1,"title":"Auth","cases":[{"id":1,"title":"Login","priority":"high","steps":[]}]}]}`
+	if err := os.WriteFile(filepath.Join(entry.Path, "export.json"), []byte(qaseJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qc, err := ReadFile(entry.Path, "export.json")
+	if err != nil || qc.Kind != KindCases {
+		t.Fatalf("expected Qase JSON export to classify as KindCases, got %+v err=%v", qc, err)
+	}
+
+	nonQaseJSON := `{"suites":[{"title":"Jest Suite","specs":[]}]}`
+	if err := os.WriteFile(filepath.Join(entry.Path, "report.json"), []byte(nonQaseJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rc, err := ReadFile(entry.Path, "report.json")
+	if err != nil || rc.Kind != KindText {
+		t.Fatalf("expected non-Qase suites JSON to stay KindText, got %+v err=%v", rc, err)
+	}
+
+	// ResolveFilePath validates containment and rejects directories.
+	if _, err := ResolveFilePath(entry.Path, "../outside.html"); !errors.Is(err, ErrOutsideVault) {
+		t.Fatalf("expected ErrOutsideVault, got %v", err)
+	}
+	if _, err := ResolveFilePath(entry.Path, "bugs"); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("expected ErrInvalidName for directory, got %v", err)
+	}
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { uiStore } from "../state/ui.svelte";
 
   export type MenuIcon =
@@ -98,8 +99,10 @@
     const left = Math.max(6, Math.min(rawX, vw - w - 6));
     const top = Math.max(6, Math.min(rawY, vh - h - 6));
     pos = { left, top };
-    flipSubmenuLeft = left + w + 190 > vw;
+    flipSubmenuLeft = left + w + 200 > vw;
   });
+
+  onDestroy(cancelSubClose);
 
   function handleWindowKey(e: KeyboardEvent): void {
     if (e.key === "Escape") {

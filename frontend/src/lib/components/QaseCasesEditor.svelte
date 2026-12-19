@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import {
     QASE_AUTOMATIONS,
     QASE_BEHAVIORS,
@@ -35,6 +36,10 @@
   let expandedCases = $state<Record<number, boolean>>({});
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (copiedTimer) clearTimeout(copiedTimer);
+  });
 
   const totalCases = $derived.by(() => {
     if (!doc) return 0;
@@ -144,8 +149,11 @@
       !e.metaKey &&
       sIdx === (tc.steps?.length ?? 0) - 1
     ) {
-      e.preventDefault();
-      addStepAndFocus(tc, sIdx + 1);
+      const currentStep = tc.steps?.[sIdx];
+      if (currentStep && (currentStep.action.trim() || currentStep.data.trim())) {
+        e.preventDefault();
+        addStepAndFocus(tc, sIdx + 1);
+      }
     }
   }
 
@@ -163,8 +171,9 @@
     tc: QaseCase,
     key: "description" | "preconditions" | "postconditions",
     val: string,
+    coerceNull = false,
   ): void {
-    tc[key] = val.trim() === "" ? null : val;
+    tc[key] = coerceNull && val.trim() === "" ? null : val;
     commit();
   }
 
@@ -758,6 +767,13 @@
                                 "preconditions",
                                 (e.currentTarget as HTMLTextAreaElement).value,
                               )}
+                            onblur={(e) =>
+                              updateNullableField(
+                                tc,
+                                "preconditions",
+                                (e.currentTarget as HTMLTextAreaElement).value,
+                                true,
+                              )}
                             rows="2"
                             dir="auto"
                             class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
@@ -773,6 +789,13 @@
                                 "description",
                                 (e.currentTarget as HTMLTextAreaElement).value,
                               )}
+                            onblur={(e) =>
+                              updateNullableField(
+                                tc,
+                                "description",
+                                (e.currentTarget as HTMLTextAreaElement).value,
+                                true,
+                              )}
                             rows="2"
                             dir="auto"
                             class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
@@ -787,6 +810,13 @@
                                 tc,
                                 "postconditions",
                                 (e.currentTarget as HTMLTextAreaElement).value,
+                              )}
+                            onblur={(e) =>
+                              updateNullableField(
+                                tc,
+                                "postconditions",
+                                (e.currentTarget as HTMLTextAreaElement).value,
+                                true,
                               )}
                             rows="2"
                             dir="auto"

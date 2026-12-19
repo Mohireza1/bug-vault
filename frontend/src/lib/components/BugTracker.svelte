@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import {
     PRIORITIES,
     SEVERITIES,
@@ -37,6 +38,10 @@
 
   let copiedLabel = $state<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (copiedTimer) clearTimeout(copiedTimer);
+  });
 
   const openCount = $derived(bugs.filter((b) => !b.done).length);
   const doneCount = $derived(bugs.filter((b) => b.done).length);

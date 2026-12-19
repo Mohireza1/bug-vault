@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
@@ -12,8 +13,13 @@
   let demoSubB = $state(false);
   let demoCaseOpen = $state(true);
   let demoCopied = $state(false);
+  let demoCopiedTimer: ReturnType<typeof setTimeout> | null = null;
   let dialogEl = $state<HTMLElement | null>(null);
   let previousFocus: HTMLElement | null = null;
+
+  onDestroy(() => {
+    if (demoCopiedTimer) clearTimeout(demoCopiedTimer);
+  });
 
   const demoParentUnlocked = $derived(demoSubA && demoSubB);
   const demoBugLine = $derived(
@@ -59,7 +65,29 @@
     if (e.key === "Escape") {
       e.preventDefault();
       close();
-    } else if (e.key === "ArrowRight") {
+      return;
+    }
+    if (e.key === "Tab" && dialogEl) {
+      const focusables = Array.from(
+        dialogEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select")) return;
+    if (e.key === "ArrowRight") {
       e.preventDefault();
       next();
     } else if (e.key === "ArrowLeft") {
@@ -75,7 +103,8 @@
       // Clipboard may be unavailable in tests.
     }
     demoCopied = true;
-    setTimeout(() => {
+    if (demoCopiedTimer) clearTimeout(demoCopiedTimer);
+    demoCopiedTimer = setTimeout(() => {
       demoCopied = false;
     }, 1400);
   }

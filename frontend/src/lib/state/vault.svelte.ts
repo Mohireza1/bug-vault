@@ -33,12 +33,23 @@ class VaultStore {
 
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private beforeVaultChange: (() => Promise<boolean>) | null = null;
+  private onRenameEntry: ((oldRel: string, newRel: string) => void) | null = null;
+  private onDeletePrefix: ((prefix: string) => string | null) | null = null;
   private refreshInFlight = false;
+  private stateSeq = 0;
 
   activeVault = $derived(this.vaults.find((v) => v.path === this.activePath) ?? null);
 
   setBeforeVaultChange(fn: (() => Promise<boolean>) | null): void {
     this.beforeVaultChange = fn;
+  }
+
+  setTabHandlers(
+    onRename: ((oldRel: string, newRel: string) => void) | null,
+    onDeletePrefix: ((prefix: string) => string | null) | null,
+  ): void {
+    this.onRenameEntry = onRename;
+    this.onDeletePrefix = onDeletePrefix;
   }
 
   private async flushBeforeChange(): Promise<boolean> {
@@ -47,6 +58,7 @@ class VaultStore {
   }
 
   private applyState(s: VaultState): void {
+    this.stateSeq++;
     const switched = this.activePath !== s.activePath;
     this.activePath = s.activePath;
     this.defaultParent = s.defaultParent;
@@ -174,11 +186,12 @@ class VaultStore {
     try {
       const s = await call(VaultService.RemoveSource(id));
       const prefix = `@src/${id}`;
+      const fallback = this.onDeletePrefix ? this.onDeletePrefix(prefix) : null;
       if (
         this.selectedPath &&
         (this.selectedPath === prefix || this.selectedPath.startsWith(prefix + "/"))
       ) {
-        this.selectedPath = null;
+        this.selectedPath = fallback;
       }
       this.applyState(s);
     } catch (e) {
@@ -236,16 +249,17 @@ class VaultStore {
 
   async refreshTree(silent = false): Promise<void> {
     if (!this.activePath || this.refreshInFlight) return;
+    const seq = this.stateSeq;
+    const startedVault = this.activePath;
     this.refreshInFlight = true;
     if (!silent) this.error = null;
     try {
       const s = await call(VaultService.State());
+      // Discard stale refresh responses if any mutation or vault switch occurred in flight.
+      if (seq !== this.stateSeq || this.activePath !== startedVault) return;
+      if (s.activePath !== startedVault) return;
       const nextTree = s.tree ?? [];
       const nextSources = s.sources ?? [];
-      if (this.activePath !== s.activePath) {
-        this.applyState(s);
-        return;
-      }
       if (JSON.stringify(this.tree) !== JSON.stringify(nextTree)) {
         this.tree = nextTree;
       }
@@ -253,7 +267,7 @@ class VaultStore {
         this.sources = nextSources;
       }
     } catch (e) {
-      if (!silent) {
+      if (!silent && seq === this.stateSeq) {
         this.error = e instanceof Error ? e.message : String(e);
       }
     } finally {
@@ -262,6 +276,7 @@ class VaultStore {
   }
 
   async createFile(relPath: string, initialContent = ""): Promise<boolean> {
+    this.stateSeq++;
     this.error = null;
     try {
       this.tree = (await call(VaultService.CreateFile(relPath))) ?? [];
@@ -278,6 +293,7 @@ class VaultStore {
   }
 
   async createFolder(relPath: string): Promise<boolean> {
+    this.stateSeq++;
     this.error = null;
     try {
       this.tree = (await call(VaultService.CreateFolder(relPath))) ?? [];
@@ -291,12 +307,14 @@ class VaultStore {
   }
 
   async renameEntry(oldRel: string, newName: string): Promise<boolean> {
+    this.stateSeq++;
     this.error = null;
     try {
       this.tree = (await call(VaultService.RenameEntry(oldRel, newName))) ?? [];
       const parts = oldRel.split("/");
       parts[parts.length - 1] = newName.trim();
       const newRel = parts.join("/");
+      this.onRenameEntry?.(oldRel, newRel);
 
       if (this.selectedPath === oldRel) {
         this.selectedPath = newRel;
@@ -323,14 +341,16 @@ class VaultStore {
   }
 
   async deleteEntry(relPath: string): Promise<boolean> {
+    this.stateSeq++;
     this.error = null;
     try {
       this.tree = (await call(VaultService.DeleteEntry(relPath))) ?? [];
+      const fallback = this.onDeletePrefix ? this.onDeletePrefix(relPath) : null;
       if (
         this.selectedPath === relPath ||
         (this.selectedPath && this.selectedPath.startsWith(relPath + "/"))
       ) {
-        this.selectedPath = null;
+        this.selectedPath = fallback;
       }
       return true;
     } catch (e) {
