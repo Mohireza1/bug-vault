@@ -203,6 +203,7 @@
                 class="h-4 w-4 shrink-0 accent-accent disabled:opacity-45"
               />
               <span
+                dir="auto"
                 class="truncate text-[13.5px] font-medium {item.done
                   ? 'text-subtle line-through'
                   : 'text-text'}"
@@ -294,6 +295,7 @@
                     class="h-3.5 w-3.5 shrink-0 accent-accent"
                   />
                   <span
+                    dir="auto"
                     class="truncate text-[12.5px] {sub.done
                       ? 'text-subtle line-through'
                       : 'text-muted'}"

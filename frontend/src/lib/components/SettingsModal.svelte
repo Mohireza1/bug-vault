@@ -518,7 +518,9 @@
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
-                  <span class="truncate text-[13px] font-medium text-text">{proto.name}</span>
+                  <span dir="auto" class="truncate text-[13px] font-medium text-text">
+                    {proto.name}
+                  </span>
                   {#if proto.builtIn}
                     <span
                       class="inline-flex shrink-0 text-subtle"
@@ -606,7 +608,9 @@
                   </div>
                 </div>
                 {#if proto.description}
-                  <p class="mt-0.5 truncate text-[11.5px] text-subtle">{proto.description}</p>
+                  <p dir="auto" class="mt-0.5 truncate text-[11.5px] text-subtle">
+                    {proto.description}
+                  </p>
                 {/if}
               </div>
               <div class="flex shrink-0 items-center gap-0.5">

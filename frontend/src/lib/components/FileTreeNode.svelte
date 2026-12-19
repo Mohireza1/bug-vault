@@ -249,7 +249,7 @@
             <path d="M14 2v6h6" />
           </svg>
         {/if}
-        <span class="truncate">{node.name}</span>
+        <span dir="auto" class="truncate">{node.name}</span>
       </button>
 
       {#if confirmingDelete}

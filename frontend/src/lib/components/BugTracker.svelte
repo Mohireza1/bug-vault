@@ -443,6 +443,7 @@
     <textarea
       value={editorStore.draftText}
       oninput={handleSourceInput}
+      dir="auto"
       spellcheck="false"
       aria-label="Bug tracker source"
       class="min-h-0 flex-1 resize-none bg-bg px-6 py-4 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
@@ -453,6 +454,7 @@
       <div class="flex items-center gap-2">
         <input
           bind:value={newTitle}
+          dir="auto"
           onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
           placeholder="Add a bug… (supports **bold**, *italic*, `code`)"
           aria-label="New bug title"
@@ -626,6 +628,7 @@
                       <input
                         bind:this={editInput}
                         bind:value={editValue}
+                        dir="auto"
                         onblur={() => commitEdit(bug.id)}
                         onkeydown={(e) => {
                           handleFormatShortcut(e, (v) => (editValue = v));
@@ -638,8 +641,9 @@
                     {:else}
                       <button
                         type="button"
+                        dir="auto"
                         onclick={() => startEdit(bug)}
-                        class="text-left text-[13.5px] font-medium {bug.done
+                        class="text-start text-[13.5px] font-medium {bug.done
                           ? 'text-subtle line-through'
                           : 'text-text'}"
                       >

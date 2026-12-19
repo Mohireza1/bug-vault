@@ -61,7 +61,7 @@
         >
           <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
         </svg>
-        <span class="truncate text-[13px] font-semibold text-text">{suite.name}</span>
+        <span dir="auto" class="truncate text-[13px] font-semibold text-text">{suite.name}</span>
       </span>
       <span class="shrink-0 font-mono text-[11px] text-subtle">{visibleCount}</span>
     </button>
@@ -82,7 +82,7 @@
                 title={tc.state === TestState.StateSkipped ? "Skipped" : "Not run"}
                 aria-hidden="true"
               ></span>
-              <span class="text-[13px] font-medium text-text">{tc.title}</span>
+              <span dir="auto" class="text-[13px] font-medium text-text">{tc.title}</span>
               {#if tc.only}
                 <span class="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] text-accent">
                   only

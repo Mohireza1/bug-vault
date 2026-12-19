@@ -61,7 +61,7 @@
               title={tab.relPath}
               class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
             >
-              <span class="truncate">{tab.name}</span>
+              <span dir="auto" class="truncate">{tab.name}</span>
               {#if tab.dirty}
                 <span
                   class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
