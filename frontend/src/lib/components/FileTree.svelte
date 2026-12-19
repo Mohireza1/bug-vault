@@ -173,6 +173,33 @@
       ];
     }
     const targetPath = m.path;
+    if (targetPath.startsWith("@src/")) {
+      if (m.isDir) {
+        return [
+          {
+            kind: "action",
+            label: "Copy path",
+            icon: "copy",
+            onSelect: () => copyPath(targetPath),
+          },
+          {
+            kind: "action",
+            label: "Refresh",
+            icon: "refresh",
+            onSelect: () => void vaultStore.refreshTree(),
+          },
+        ];
+      }
+      return [
+        {
+          kind: "action",
+          label: "Open",
+          icon: "open",
+          onSelect: () => vaultStore.selectNode(targetPath),
+        },
+        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
+      ];
+    }
     if (m.isDir) {
       return [
         {
@@ -438,6 +465,8 @@
                   aria-expanded={isOpen}
                   aria-level={1}
                   tabindex={-1}
+                  data-tree-path={key}
+                  data-tree-dir="true"
                   onclick={() => vaultStore.toggleDir(key)}
                   class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
@@ -527,6 +556,7 @@
                       node={child}
                       depth={1}
                       tabbablePath={vaultStore.selectedPath ?? firstPath}
+                      readonly={true}
                       {pendingAction}
                       onActionConsumed={clearPendingAction}
                     />

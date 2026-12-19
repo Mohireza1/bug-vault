@@ -34,7 +34,10 @@
           const { state, dispatch } = this.editor.view;
           const pos = state.selection.$from;
           const blockStart = pos.start();
-          const lineStart = pos.parent.textContent.lastIndexOf("\n", pos.parentOffset - 1) + 1;
+          const lineStart =
+            pos.parentOffset > 0
+              ? pos.parent.textContent.lastIndexOf("\n", pos.parentOffset - 1) + 1
+              : 0;
           const lineText = pos.parent.textContent.slice(lineStart);
           const match = /^ {1,2}/.exec(lineText);
           if (!match) return true;
@@ -54,8 +57,10 @@
       return ({ node }) => {
         const img = document.createElement("img");
         img.alt = String(node.attrs.alt ?? "");
+        let latestSrc = "";
 
         const applySrc = (rawSrc: string): void => {
+          latestSrc = rawSrc;
           if (!rawSrc) return;
           if (/^(https?:|data:|blob:)/i.test(rawSrc)) {
             img.src = rawSrc;
@@ -69,7 +74,7 @@
           void editorStore.loadImageDataUrl(rawSrc).then((url) => {
             if (url) {
               imageCache[rawSrc] = url;
-              img.src = url;
+              if (latestSrc === rawSrc) img.src = url;
             }
           });
         };
@@ -452,7 +457,9 @@
     try {
       const text = await navigator.clipboard.readText();
       if (text) {
-        editor.chain().focus().insertContent(text).run();
+        const { state, dispatch } = editor.view;
+        dispatch(state.tr.insertText(text));
+        editor.commands.focus();
       }
     } catch {
       // Fall back quietly if clipboard read is blocked.
@@ -909,16 +916,16 @@
           </button>
           {#if propsOpen}
             <div class="divide-y divide-border/60 border-t border-border/60">
-              {#each fields as field, i (field.key)}
+              {#each fields as field, i (`${field.key}:${i}`)}
                 <div class="flex items-center gap-3 px-3 py-1">
                   <label
-                    for="prop-{field.key}"
+                    for="prop-{i}-{field.key}"
                     class="w-28 shrink-0 truncate font-mono text-[11.5px] text-subtle"
                   >
                     {field.key}
                   </label>
                   <input
-                    id="prop-{field.key}"
+                    id="prop-{i}-{field.key}"
                     value={field.value}
                     oninput={(e) => updateField(i, (e.currentTarget as HTMLInputElement).value)}
                     placeholder="—"

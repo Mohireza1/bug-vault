@@ -21,7 +21,11 @@ class StandardsStore {
   doneCount = $derived(this.items.filter((i) => i.done).length);
   totalCount = $derived(this.items.length);
 
+  private loadSeq = 0;
+  private persistChain: Promise<void> = Promise.resolve();
+
   async load(): Promise<void> {
+    const seq = ++this.loadSeq;
     this.loading = true;
     this.error = null;
     try {
@@ -29,28 +33,36 @@ class StandardsStore {
         call(VaultService.GetStandards()),
         call(VaultService.ProjectReadiness()),
       ]);
+      if (seq !== this.loadSeq) return;
       this.items = items ?? [];
       this.readiness = readiness;
     } catch (e) {
+      if (seq !== this.loadSeq) return;
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
-      this.loading = false;
+      if (seq === this.loadSeq) {
+        this.loading = false;
+      }
     }
   }
 
   async refreshReadiness(): Promise<void> {
+    const seq = this.loadSeq;
     try {
-      this.readiness = await call(VaultService.ProjectReadiness());
+      const next = await call(VaultService.ProjectReadiness());
+      if (seq === this.loadSeq) this.readiness = next;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      if (seq === this.loadSeq) this.error = e instanceof Error ? e.message : String(e);
     }
   }
 
   clear(): void {
+    this.loadSeq++;
     this.items = [];
     this.readiness = null;
     this.viewOpen = false;
     this.finishModalOpen = false;
+    this.loading = false;
     this.error = null;
   }
 
@@ -59,74 +71,82 @@ class StandardsStore {
     this.finishModalOpen = true;
   }
 
-  private async persist(next: StandardItem[]): Promise<void> {
-    this.error = null;
-    try {
-      const saved = await call(VaultService.SaveStandards(next));
-      this.items = saved ?? [];
-      this.readiness = await call(VaultService.ProjectReadiness());
-    } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-    }
+  private persist(updater: (current: StandardItem[]) => StandardItem[]): Promise<boolean> {
+    let ok = false;
+    const task = this.persistChain.then(async () => {
+      this.error = null;
+      const next = updater(this.items);
+      try {
+        const saved = await call(VaultService.SaveStandards(next));
+        this.items = saved ?? [];
+        this.readiness = await call(VaultService.ProjectReadiness());
+        ok = true;
+      } catch (e) {
+        this.error = e instanceof Error ? e.message : String(e);
+        ok = false;
+      }
+    });
+    this.persistChain = task;
+    return task.then(() => ok);
   }
 
   async toggleItem(id: string): Promise<void> {
     const target = this.items.find((i) => i.id === id);
     if (!target) return;
-    // Enforcement: parent items with subtasks cannot be manually checked until
-    // every subtask is complete.
     if ((target.subtasks ?? []).length > 0 && !target.done) {
       const allDone = (target.subtasks ?? []).every((s) => s.done);
       if (!allDone) return;
     }
-    const next = this.items.map((i) => (i.id === id ? { ...i, done: !i.done } : i));
-    await this.persist(next);
+    await this.persist((current) =>
+      current.map((i) => (i.id === id ? { ...i, done: !i.done } : i)),
+    );
   }
 
   async toggleSubtask(itemId: string, subId: string): Promise<void> {
-    const next = this.items.map((i) => {
-      if (i.id !== itemId) return i;
-      const subs = (i.subtasks ?? []).map((s) => (s.id === subId ? { ...s, done: !s.done } : s));
-      const allDone = subs.length > 0 && subs.every((s) => s.done);
-      return { ...i, subtasks: subs, done: allDone };
-    });
-    await this.persist(next);
+    await this.persist((current) =>
+      current.map((i) => {
+        if (i.id !== itemId) return i;
+        const subs = (i.subtasks ?? []).map((s) => (s.id === subId ? { ...s, done: !s.done } : s));
+        const allDone = subs.length > 0 && subs.every((s) => s.done);
+        return { ...i, subtasks: subs, done: allDone };
+      }),
+    );
   }
 
-  async addItem(title: string): Promise<void> {
+  async addItem(title: string): Promise<boolean> {
     const trimmed = title.trim();
-    if (!trimmed) return;
-    const next: StandardItem[] = [
-      ...this.items,
+    if (!trimmed) return false;
+    return this.persist((current) => [
+      ...current,
       { id: uid("std"), title: trimmed, done: false, subtasks: [] },
-    ];
-    await this.persist(next);
+    ]);
   }
 
   async removeItem(id: string): Promise<void> {
-    const next = this.items.filter((i) => i.id !== id);
-    await this.persist(next);
+    await this.persist((current) => current.filter((i) => i.id !== id));
   }
 
-  async addSubtask(itemId: string, title: string): Promise<void> {
+  async addSubtask(itemId: string, title: string): Promise<boolean> {
     const trimmed = title.trim();
-    if (!trimmed) return;
-    const next = this.items.map((i) => {
-      if (i.id !== itemId) return i;
-      const subs = [...(i.subtasks ?? []), { id: uid("sub"), title: trimmed, done: false }];
-      return { ...i, subtasks: subs, done: false };
-    });
-    await this.persist(next);
+    if (!trimmed) return false;
+    return this.persist((current) =>
+      current.map((i) => {
+        if (i.id !== itemId) return i;
+        const subs = [...(i.subtasks ?? []), { id: uid("sub"), title: trimmed, done: false }];
+        return { ...i, subtasks: subs, done: false };
+      }),
+    );
   }
 
   async removeSubtask(itemId: string, subId: string): Promise<void> {
-    const next = this.items.map((i) => {
-      if (i.id !== itemId) return i;
-      const subs = (i.subtasks ?? []).filter((s) => s.id !== subId);
-      const done = subs.length > 0 ? subs.every((s) => s.done) : i.done;
-      return { ...i, subtasks: subs, done };
-    });
-    await this.persist(next);
+    await this.persist((current) =>
+      current.map((i) => {
+        if (i.id !== itemId) return i;
+        const subs = (i.subtasks ?? []).filter((s) => s.id !== subId);
+        const done = subs.length > 0 ? subs.every((s) => s.done) : i.done;
+        return { ...i, subtasks: subs, done };
+      }),
+    );
   }
 
   async finishProject(): Promise<boolean> {

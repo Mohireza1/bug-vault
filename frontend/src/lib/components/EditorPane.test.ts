@@ -267,8 +267,8 @@ describe("EditorPane", () => {
 
     // Drag-select across both bug cards.
     const cards = container.querySelectorAll("article");
-    await fireEvent.mouseDown(cards[0]!, { button: 0 });
-    await fireEvent.mouseEnter(cards[1]!);
+    await fireEvent.mouseDown(cards[0]!, { button: 0, buttons: 1 });
+    await fireEvent.mouseEnter(cards[1]!, { buttons: 1 });
     await fireEvent.mouseUp(window);
 
     expect(screen.getByText("2 selected")).toBeTruthy();

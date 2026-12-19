@@ -10,9 +10,13 @@ function clampScale(value: number): number {
 
 function readInitialScale(): number {
   if (typeof localStorage === "undefined") return 1;
-  const raw = localStorage.getItem(STORAGE_KEY);
-  const parsed = raw ? Number(raw) : NaN;
-  return Number.isFinite(parsed) ? clampScale(parsed) : 1;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) ? clampScale(parsed) : 1;
+  } catch {
+    return 1;
+  }
 }
 
 /**
@@ -32,7 +36,11 @@ class UiStore {
   setScale(value: number): void {
     this.scale = clampScale(value);
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, String(this.scale));
+      try {
+        localStorage.setItem(STORAGE_KEY, String(this.scale));
+      } catch {
+        // Ignore storage quota or restricted-context errors.
+      }
     }
     this.apply();
   }

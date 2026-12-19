@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { TreeNode } from "../ipc";
   import { vaultStore } from "../state/vault.svelte";
+  import { standardsStore } from "../state/standards.svelte";
   import FileTreeNode from "./FileTreeNode.svelte";
 
   interface Props {
     node: TreeNode;
     depth: number;
     tabbablePath: string | null;
+    readonly?: boolean;
     pendingAction: {
       path: string;
       kind: "rename" | "delete" | "create-file" | "create-folder";
@@ -14,7 +16,14 @@
     onActionConsumed: () => void;
   }
 
-  let { node, depth, tabbablePath, pendingAction, onActionConsumed }: Props = $props();
+  let {
+    node,
+    depth,
+    tabbablePath,
+    readonly = false,
+    pendingAction,
+    onActionConsumed,
+  }: Props = $props();
 
   let renaming = $state(false);
   let renameValue = $state("");
@@ -77,6 +86,8 @@
     if (renaming) return;
     if (node.isDir) {
       vaultStore.toggleDir(node.relPath);
+    } else {
+      standardsStore.viewOpen = false;
     }
     vaultStore.selectNode(node.relPath);
   }
@@ -258,7 +269,7 @@
             Cancel
           </button>
         </div>
-      {:else}
+      {:else if !readonly}
         <div
           class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
         >
@@ -372,6 +383,7 @@
           node={child}
           depth={depth + 1}
           {tabbablePath}
+          {readonly}
           {pendingAction}
           {onActionConsumed}
         />

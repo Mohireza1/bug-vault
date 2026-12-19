@@ -175,8 +175,12 @@
     e.preventDefault();
   }
 
-  function handleCardMouseEnter(id: string): void {
+  function handleCardMouseEnter(e: MouseEvent, id: string): void {
     if (!dragSelecting) return;
+    if ((e.buttons & 1) === 0) {
+      dragSelecting = false;
+      return;
+    }
     setSelected(id, dragMode === "select");
   }
 
@@ -246,7 +250,11 @@
   }
 </script>
 
-<svelte:window onmouseup={handleWindowMouseUp} onkeydown={handleWindowKey} />
+<svelte:window
+  onmouseup={handleWindowMouseUp}
+  onblur={handleWindowMouseUp}
+  onkeydown={handleWindowKey}
+/>
 
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
   <!-- Filter & mode bar -->
@@ -300,7 +308,7 @@
             bugs.filter((b) => !b.done),
             "open",
           )}
-        disabled={openCount === 0}
+        disabled={openCount === 0 || mode === "source"}
         class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
       >
         {copiedLabel === "open" ? "Copied" : "Copy open"}
@@ -450,7 +458,7 @@
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <article
               onmousedown={(e) => handleCardMouseDown(e, bug.id)}
-              onmouseenter={() => handleCardMouseEnter(bug.id)}
+              onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
               class="group rounded-md border px-3 py-2.5 transition-colors {isSelected
                 ? 'border-accent/60 bg-accent/10'
                 : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"

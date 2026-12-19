@@ -129,6 +129,13 @@ class VaultStore {
     this.error = null;
     try {
       const s = await call(VaultService.RemoveSource(id));
+      const prefix = `@src/${id}`;
+      if (
+        this.selectedPath &&
+        (this.selectedPath === prefix || this.selectedPath.startsWith(prefix + "/"))
+      ) {
+        this.selectedPath = null;
+      }
       this.applyState(s);
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -224,11 +231,27 @@ class VaultStore {
     this.error = null;
     try {
       this.tree = (await call(VaultService.RenameEntry(oldRel, newName))) ?? [];
+      const parts = oldRel.split("/");
+      parts[parts.length - 1] = newName.trim();
+      const newRel = parts.join("/");
+
       if (this.selectedPath === oldRel) {
-        const parts = oldRel.split("/");
-        parts[parts.length - 1] = newName.trim();
-        this.selectedPath = parts.join("/");
+        this.selectedPath = newRel;
+      } else if (this.selectedPath && this.selectedPath.startsWith(oldRel + "/")) {
+        this.selectedPath = newRel + this.selectedPath.slice(oldRel.length);
       }
+
+      const nextExpanded: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(this.expanded)) {
+        if (k === oldRel) {
+          nextExpanded[newRel] = v;
+        } else if (k.startsWith(oldRel + "/")) {
+          nextExpanded[newRel + k.slice(oldRel.length)] = v;
+        } else {
+          nextExpanded[k] = v;
+        }
+      }
+      this.expanded = nextExpanded;
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);

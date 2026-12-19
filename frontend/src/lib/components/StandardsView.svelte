@@ -14,16 +14,18 @@
     e.preventDefault();
     const title = newItemTitle.trim();
     if (!title) return;
-    newItemTitle = "";
-    await standardsStore.addItem(title);
+    if (await standardsStore.addItem(title)) {
+      newItemTitle = "";
+    }
   }
 
   async function addSubtask(itemId: string, e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const title = (subtaskDrafts[itemId] ?? "").trim();
     if (!title) return;
-    subtaskDrafts[itemId] = "";
-    await standardsStore.addSubtask(itemId, title);
+    if (await standardsStore.addSubtask(itemId, title)) {
+      subtaskDrafts[itemId] = "";
+    }
   }
 </script>
 
