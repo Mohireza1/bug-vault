@@ -31,7 +31,7 @@ wails3 task check     # go vet, golangci-lint, svelte-check, eslint, prettier
 wails3 task test      # go test + vitest
 wails3 task bindings  # regenerate TS bindings from Go services
 wails3 build          # release binary in bin/
-wails3 package        # Windows installer (NSIS) in bin/
+wails3 package        # Windows installer (NSIS) in dist/
 ```
 
 ## Layout

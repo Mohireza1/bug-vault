@@ -93,4 +93,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bug-vault-windows-installer
-          path: bin/*.exe
+          path: dist/*.exe

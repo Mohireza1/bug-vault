@@ -25,9 +25,11 @@ tasks:
       - task: "{{.GOOS}}:build"
 
   package:
-    summary: Packages a production build of the application
+    summary: Packages a production build of the application into dist/
     cmds:
       - task: "{{.GOOS}}:package"
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force dist | Out-Null; Move-Item -Force bin\*-installer.exe dist\ -ErrorAction SilentlyContinue"
+        platforms: [windows]
 
   run:
     summary: Runs the application
