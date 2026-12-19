@@ -1,7 +1,11 @@
 package services
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
+	"bug-vault/internal/core/vault"
 )
 
 func TestVaultServiceLifecycle(t *testing.T) {
@@ -60,5 +64,54 @@ func TestVaultServiceLifecycle(t *testing.T) {
 	}
 	if len(removed.Vaults) != 0 || removed.ActivePath != "" {
 		t.Fatalf("expected empty list after remove: %+v", removed)
+	}
+}
+
+func TestCreateVaultProtocolModesAndRollback(t *testing.T) {
+	dataDir := t.TempDir()
+	parentDir := t.TempDir()
+	svc := NewVaultService(dataDir, nil)
+
+	// Invalid/removed protocol fails before creating any directory on disk.
+	if _, err := svc.CreateVault(parentDir, "GhostVault", "blank", "game-qa", nil); err == nil {
+		t.Fatal("expected error for removed protocol id")
+	}
+	if _, err := os.Stat(filepath.Join(parentDir, "GhostVault")); !os.IsNotExist(err) {
+		t.Fatalf("expected no orphaned directory for invalid protocol, got stat err=%v", err)
+	}
+
+	// Empty protocolID ("None") starts with an empty standards.json list.
+	noneVault, err := svc.CreateVault(parentDir, "NoneVault", "blank", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vault.ReadStandards(noneVault.ActivePath); len(got) != 0 {
+		t.Fatalf("expected 0 standards for None protocol, got %d", len(got))
+	}
+
+	// Custom protocol applies its standards and requireZeroOpenBugs setting.
+	if _, err := svc.SaveProtocol(vault.Protocol{
+		Name:                "API QA",
+		RequireZeroOpenBugs: false,
+		Standards: []vault.StandardItem{
+			{ID: "openapi", Title: "OpenAPI valid"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	customVault, err := svc.CreateVault(parentDir, "ApiVault", "blank", "api-qa", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stds := vault.ReadStandards(customVault.ActivePath)
+	if len(stds) != 1 || stds[0].Title != "OpenAPI valid" {
+		t.Fatalf("expected custom protocol standards, got %+v", stds)
+	}
+	ready, err := vault.EvaluateReadiness(customVault.ActivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ready.RequireZeroOpenBugs {
+		t.Fatal("expected requireZeroOpenBugs=false from custom protocol")
 	}
 }

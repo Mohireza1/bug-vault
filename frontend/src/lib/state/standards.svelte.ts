@@ -72,16 +72,22 @@ class StandardsStore {
   }
 
   private persist(updater: (current: StandardItem[]) => StandardItem[]): Promise<boolean> {
+    const seq = this.loadSeq;
     let ok = false;
     const task = this.persistChain.then(async () => {
+      if (seq !== this.loadSeq) return;
       this.error = null;
       const next = updater(this.items);
       try {
         const saved = await call(VaultService.SaveStandards(next));
+        if (seq !== this.loadSeq) return;
         this.items = saved ?? [];
-        this.readiness = await call(VaultService.ProjectReadiness());
+        const readiness = await call(VaultService.ProjectReadiness());
+        if (seq !== this.loadSeq) return;
+        this.readiness = readiness;
         ok = true;
       } catch (e) {
+        if (seq !== this.loadSeq) return;
         this.error = e instanceof Error ? e.message : String(e);
         ok = false;
       }

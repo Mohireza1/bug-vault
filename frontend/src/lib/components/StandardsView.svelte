@@ -6,14 +6,23 @@
 
   let dragItemIdx = $state<number | null>(null);
   let dropItemIdx = $state<number | null>(null);
+  let dragItemArmedId = $state<string | null>(null);
   let dragSub = $state<{ itemId: string; subIdx: number } | null>(null);
   let dropSub = $state<{ itemId: string; subIdx: number } | null>(null);
+  let dragSubArmedId = $state<string | null>(null);
 
   function resetDrag(): void {
     dragItemIdx = null;
     dropItemIdx = null;
+    dragItemArmedId = null;
     dragSub = null;
     dropSub = null;
+    dragSubArmedId = null;
+  }
+
+  function clearArmed(): void {
+    dragItemArmedId = null;
+    dragSubArmedId = null;
   }
 
   function onItemDragStart(e: DragEvent, index: number): void {
@@ -98,6 +107,8 @@
   }
 </script>
 
+<svelte:window onpointerup={clearArmed} onpointercancel={clearArmed} onblur={clearArmed} />
+
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
   <!-- Header -->
   <div
@@ -148,7 +159,7 @@
         {@const isDropAfterItem =
           dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx < itemIdx}
         <section
-          draggable="true"
+          draggable={dragItemArmedId === item.id}
           ondragstart={(e) => onItemDragStart(e, itemIdx)}
           ondragover={(e) => onItemDragOver(e, itemIdx)}
           ondrop={(e) => onItemDrop(e, itemIdx)}
@@ -162,10 +173,12 @@
         >
           <div class="flex items-center justify-between gap-2">
             <span
+              role="presentation"
               data-drag-handle
               title="Drag to reorder"
+              onpointerdown={() => (dragItemArmedId = item.id)}
+              onpointerup={() => (dragItemArmedId = null)}
               class="-ml-1.5 flex h-5 w-4 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-40 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
-              aria-hidden="true"
             >
               <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor">
                 <circle cx="5.5" cy="3.5" r="1.2" />
@@ -242,7 +255,7 @@
                 dragSub.subIdx < subIdx}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
-                draggable="true"
+                draggable={dragSubArmedId === sub.id}
                 ondragstart={(e) => onSubDragStart(e, item.id, subIdx)}
                 ondragover={(e) => onSubDragOver(e, item.id, subIdx)}
                 ondrop={(e) => onSubDrop(e, item.id, subIdx)}
@@ -254,10 +267,15 @@
                   : ''}"
               >
                 <span
+                  role="presentation"
                   data-drag-handle
                   title="Drag to reorder subtask"
+                  onpointerdown={(e) => {
+                    e.stopPropagation();
+                    dragSubArmedId = sub.id;
+                  }}
+                  onpointerup={() => (dragSubArmedId = null)}
                   class="-ml-1 flex h-4 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-0 transition-opacity group-hover/sub:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
-                  aria-hidden="true"
                 >
                   <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor">
                     <circle cx="5.5" cy="4" r="1.2" />

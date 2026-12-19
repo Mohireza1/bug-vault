@@ -81,16 +81,19 @@ func DefaultStandards() []StandardItem {
 }
 
 // ReadStandards loads <vaultPath>/.bugvault/standards.json, returning
-// DefaultStandards() when the file does not exist yet.
+// DefaultStandards() only when the file does not exist yet.
 func ReadStandards(vaultPath string) []StandardItem {
 	path := filepath.Join(vaultPath, metaDirName, standardsFileName)
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return DefaultStandards()
+		if os.IsNotExist(err) {
+			return DefaultStandards()
+		}
+		return []StandardItem{}
 	}
 	var items []StandardItem
 	if err := json.Unmarshal(b, &items); err != nil || items == nil {
-		return DefaultStandards()
+		return []StandardItem{}
 	}
 	return normalizeStandards(items)
 }

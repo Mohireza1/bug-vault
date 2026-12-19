@@ -237,6 +237,7 @@
 
   function handleWindowMouseUp(): void {
     dragSelecting = false;
+    dragArmedId = null;
   }
 
   function handleWindowKey(e: KeyboardEvent): void {
@@ -303,6 +304,8 @@
 
 <svelte:window
   onmouseup={handleWindowMouseUp}
+  onpointerup={handleWindowMouseUp}
+  onpointercancel={handleWindowMouseUp}
   onblur={handleWindowMouseUp}
   onkeydown={handleWindowKey}
 />

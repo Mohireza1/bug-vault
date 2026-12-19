@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -92,20 +93,31 @@ func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID strin
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	entry, err := vault.CreateVault(parentDir, name, templateID, sources...)
-	if err != nil {
-		return VaultState{}, mapVaultError(err)
-	}
-
+	var selectedProto *vault.Protocol
 	if protocolID != "" {
 		proto, ok := vault.FindProtocol(s.dataDir, protocolID)
 		if !ok {
 			return VaultState{}, apperr.New(apperr.KindNotFound, "protocol not found: "+protocolID)
 		}
-		if err := vault.ApplyProtocolMeta(entry.Path, proto.ID, proto.RequireZeroOpenBugs); err != nil {
+		selectedProto = &proto
+	}
+
+	entry, err := vault.CreateVault(parentDir, name, templateID, sources...)
+	if err != nil {
+		return VaultState{}, mapVaultError(err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(entry.Path)
+		}
+	}()
+
+	if selectedProto != nil {
+		if err := vault.ApplyProtocolMeta(entry.Path, selectedProto.ID, selectedProto.RequireZeroOpenBugs); err != nil {
 			return VaultState{}, mapVaultError(err)
 		}
-		if _, err := vault.SaveStandards(entry.Path, proto.Standards); err != nil {
+		if _, err := vault.SaveStandards(entry.Path, selectedProto.Standards); err != nil {
 			return VaultState{}, mapVaultError(err)
 		}
 	} else {
@@ -120,6 +132,7 @@ func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID strin
 	if err := vault.SaveRegistry(s.dataDir, reg); err != nil {
 		return VaultState{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	cleanup = false
 	return s.snapshot(reg), nil
 }
 

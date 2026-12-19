@@ -57,6 +57,21 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 		t.Fatal("expected FindProtocol to locate web-api-qa")
 	}
 
+	// Updating an existing custom protocol replaces it in place.
+	updated, err := SaveCustomProtocol(dataDir, Protocol{
+		ID:          "web-api-qa",
+		Name:        "Web API QA v2",
+		Description: "Updated flow",
+		AskSources:  false,
+		Standards:   []StandardItem{{ID: "s1", Title: "Contract tested"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated) != 4 || updated[1].Name != "Web API QA v2" || len(updated[1].Standards) != 1 {
+		t.Fatalf("expected in-place update for web-api-qa, got %+v", updated)
+	}
+
 	// Delete custom protocol.
 	after, err := DeleteCustomProtocol(dataDir, "web-api-qa")
 	if err != nil {
@@ -67,6 +82,29 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 	}
 	if _, err := DeleteCustomProtocol(dataDir, "does-not-exist"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound deleting missing protocol, got %v", err)
+	}
+}
+
+func TestLoadProtocolsFiltersBlankDuplicateAndShadowingIDs(t *testing.T) {
+	dataDir := t.TempDir()
+	raw := `[
+		{"id": "", "name": "Blank"},
+		{"id": "example", "name": "Shadow"},
+		{"id": "custom-1", "name": "First"},
+		{"id": "custom-1", "name": "Duplicate"}
+	]`
+	if err := os.WriteFile(filepath.Join(dataDir, protocolsFileName), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadProtocols(dataDir)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 protocols (example + custom-1), got %+v", got)
+	}
+	if got[0].ID != "example" || !got[0].BuiltIn || got[0].Name != "Example" {
+		t.Fatalf("expected built-in example untouched, got %+v", got[0])
+	}
+	if got[1].ID != "custom-1" || got[1].Name != "First" {
+		t.Fatalf("expected first custom-1 kept, got %+v", got[1])
 	}
 }
 

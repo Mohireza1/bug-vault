@@ -16,6 +16,7 @@
     type QaseStep,
     type QaseSuite,
   } from "../editor/qase";
+  import { tick } from "svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
 
   interface Props {
@@ -59,16 +60,15 @@
     onCommit();
   }
 
-  function addStepAndFocus(tc: QaseCase, insertAt?: number): void {
+  async function addStepAndFocus(tc: QaseCase, insertAt?: number): Promise<void> {
     const existing = tc.steps ?? [];
     const targetIdx = insertAt !== undefined ? insertAt : existing.length;
     const next = [...existing];
     next.splice(targetIdx, 0, createStep(targetIdx + 1));
     tc.steps = renumberSteps(next);
     onCommit();
-    queueMicrotask(() => {
-      document.getElementById(`step-action-${tc.id}-${targetIdx}`)?.focus();
-    });
+    await tick();
+    document.getElementById(`step-action-${tc.id}-${targetIdx}`)?.focus();
   }
 
   function handleStepKeydown(e: KeyboardEvent, tc: QaseCase, sIdx: number, isData = false): void {

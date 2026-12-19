@@ -9,8 +9,8 @@ Write, organize and share the bugs you find as a QA engineer. A fast, light, nat
 
 - **Project vaults, custom protocols & linked sources**
   - Create single-project vaults with a configurable protocol and template (`QA Standard`, `Playwright (TS)`, `Playwright (Python)`, or `Blank`).
-  - Built-in protocols: **`Game QA`** (sources step, zero-open-bugs finish gate, and 9 default release standards) and **`Basic`** (neutral minimal checklist).
-  - Create, edit, duplicate, and delete your own custom protocols in **Settings → Protocols** (`Ctrl+,`).
+  - New vaults start with **no protocol** (`None`) by default; a single read-only **`Example`** template is included to duplicate and customize.
+  - Create, edit, duplicate, drag-to-reorder standards/subtasks, and delete your own custom protocols in **Settings → Protocols** (`Ctrl+,`).
   - Link scattered external **folders and individual files** into the Explorer (`@src/<id>`), with one-click **bulk copy** of all source paths.
   - Switch between recent vaults quickly from the sidebar dropdown (`Ctrl+Shift+N` for a new vault).
 - **In-app file tree**

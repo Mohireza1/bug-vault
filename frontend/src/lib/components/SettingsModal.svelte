@@ -263,6 +263,7 @@
       protoError = vaultStore.error ?? "Could not save protocol.";
       return;
     }
+    resetDragState();
     editing = false;
   }
 
@@ -279,6 +280,7 @@
     if (e.key === "Escape") {
       e.preventDefault();
       if (editing) {
+        resetDragState();
         editing = false;
         protoError = null;
       } else {
@@ -306,7 +308,21 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window
+  onkeydown={handleKeydown}
+  onpointerup={() => {
+    dragStdArmedKey = null;
+    dragSubArmedKey = null;
+  }}
+  onpointercancel={() => {
+    dragStdArmedKey = null;
+    dragSubArmedKey = null;
+  }}
+  onblur={() => {
+    dragStdArmedKey = null;
+    dragSubArmedKey = null;
+  }}
+/>
 
 {#if uiStore.settingsOpen}
   <div
@@ -356,6 +372,7 @@
           aria-selected={activeTab === "general"}
           onclick={() => {
             activeTab = "general";
+            resetDragState();
             editing = false;
             protoError = null;
           }}
@@ -914,6 +931,7 @@
             <button
               type="button"
               onclick={() => {
+                resetDragState();
                 editing = false;
                 protoError = null;
               }}

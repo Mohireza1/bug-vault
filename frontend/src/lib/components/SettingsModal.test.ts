@@ -16,13 +16,13 @@ describe("SettingsModal protocols tab", () => {
     vaultStore.error = null;
     vaultStore.protocols = [
       {
-        id: "game-qa",
-        name: "Game QA",
-        description: "Full game workflow",
+        id: "example",
+        name: "Example",
+        description: "Sample template",
         builtIn: true,
-        askSources: true,
+        askSources: false,
         requireZeroOpenBugs: true,
-        standards: [{ id: "tile", title: "Game tile", done: false, subtasks: [] }],
+        standards: [{ id: "smoke", title: "Smoke tests checked", done: false, subtasks: [] }],
       },
       {
         id: "web-qa",
@@ -41,7 +41,7 @@ describe("SettingsModal protocols tab", () => {
     render(SettingsModal, { info: { name: "Bug Vault", version: "0.3.0", os: "windows" } });
 
     await fireEvent.click(screen.getByRole("tab", { name: "Protocols" }));
-    expect(screen.getByText("Game QA")).toBeTruthy();
+    expect(screen.getByText("Example")).toBeTruthy();
     expect(screen.getByText("Web QA")).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "New protocol" }));
@@ -73,7 +73,7 @@ describe("SettingsModal protocols tab", () => {
     await fireEvent.click(dupButtons[0]!);
 
     const nameInput = screen.getByLabelText("Protocol name") as HTMLInputElement;
-    expect(nameInput.value).toBe("Game QA Copy");
+    expect(nameInput.value).toBe("Example Copy");
   });
 
   it("deletes a custom protocol", async () => {

@@ -175,10 +175,9 @@
           </p>
           <div class="grid grid-cols-2 gap-2">
             <div class="rounded-md border border-accent/60 bg-surface/70 p-2.5">
-              <div class="text-[12.5px] font-medium text-text">Game QA</div>
+              <div class="text-[12.5px] font-medium text-text">None</div>
               <div class="mt-1 flex items-center gap-1.5 text-[10.5px] text-subtle">
-                <span class="rounded bg-bg px-1.5 py-0.5 tabular-nums">9 standards</span>
-                <span class="rounded bg-bg px-1.5 py-0.5 text-accent">sources</span>
+                <span class="rounded bg-bg px-1.5 py-0.5">default</span>
               </div>
             </div>
             <div class="rounded-md border border-border bg-bg/60 p-2.5">
