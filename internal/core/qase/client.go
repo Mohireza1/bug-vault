@@ -16,6 +16,7 @@ import (
 
 const (
 	pageLimit     = 100
+	maxPages      = 100
 	bulkChunkSize = 200
 )
 
@@ -44,11 +45,19 @@ func NewClient(cfg Config) (*Client, error) {
 	if token == "" {
 		return nil, ErrMissingToken
 	}
+	baseURL, err := ValidateBaseURL(cfg.BaseURL)
+	if err != nil {
+		return nil, err
+	}
 	return &Client{
-		baseURL: normalizeBaseURL(cfg.BaseURL),
+		baseURL: baseURL,
 		token:   token,
 		httpClient: &http.Client{
 			Timeout: 20 * time.Second,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				// Never forward the custom Token header across redirects.
+				return http.ErrUseLastResponse
+			},
 		},
 	}, nil
 }
@@ -232,27 +241,50 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body, out any)
 		return ErrRateLimited
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("qase API error (%d): %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		snippet := strings.TrimSpace(string(raw))
+		if len(snippet) > 512 {
+			snippet = snippet[:512] + "…"
+		}
+		return fmt.Errorf("qase API error (%d): %s", resp.StatusCode, snippet)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
 			return fmt.Errorf("decode qase response: %w", err)
 		}
+		var statusCheck struct {
+			Status       *bool  `json:"status"`
+			ErrorMessage string `json:"errorMessage"`
+		}
+		if err := json.Unmarshal(raw, &statusCheck); err == nil && statusCheck.Status != nil && !*statusCheck.Status {
+			msg := strings.TrimSpace(statusCheck.ErrorMessage)
+			if msg == "" {
+				msg = "Qase API returned status=false"
+			}
+			return errors.New(msg)
+		}
 	}
 	return nil
+}
+
+func pageTarget(filtered, total int) int {
+	if filtered > 0 {
+		return filtered
+	}
+	return total
 }
 
 // ListProjects fetches all accessible Qase projects.
 func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
 	var all []Project
-	for offset := 0; ; offset += pageLimit {
+	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
 		var env apiEnvelope[pagedResult[Project]]
 		q := fmt.Sprintf("/project?limit=%d&offset=%d", pageLimit, offset)
 		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
 			return nil, err
 		}
 		all = append(all, env.Result.Entities...)
-		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+		target := pageTarget(env.Result.Filtered, env.Result.Total)
+		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
 			break
 		}
 	}
@@ -278,14 +310,15 @@ func (c *Client) ListSuites(ctx context.Context, projectCode string) ([]SuiteSum
 func (c *Client) fetchAllSuites(ctx context.Context, projectCode string) ([]rawSuite, error) {
 	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
 	var all []rawSuite
-	for offset := 0; ; offset += pageLimit {
+	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
 		var env apiEnvelope[pagedResult[rawSuite]]
 		q := fmt.Sprintf("/suite/%s?limit=%d&offset=%d", code, pageLimit, offset)
 		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
 			return nil, err
 		}
 		all = append(all, env.Result.Entities...)
-		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+		target := pageTarget(env.Result.Filtered, env.Result.Total)
+		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
 			break
 		}
 	}
@@ -295,14 +328,15 @@ func (c *Client) fetchAllSuites(ctx context.Context, projectCode string) ([]rawS
 func (c *Client) fetchAllCases(ctx context.Context, projectCode string) ([]rawCase, error) {
 	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
 	var all []rawCase
-	for offset := 0; ; offset += pageLimit {
+	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
 		var env apiEnvelope[pagedResult[rawCase]]
 		q := fmt.Sprintf("/case/%s?limit=%d&offset=%d", code, pageLimit, offset)
 		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
 			return nil, err
 		}
 		all = append(all, env.Result.Entities...)
-		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+		target := pageTarget(env.Result.Filtered, env.Result.Total)
+		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
 			break
 		}
 	}
@@ -354,10 +388,15 @@ func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuite
 		}
 	}
 
+	visited := make(map[int64]bool, len(suites))
 	var build func(id int64) ExportSuite
 	build = func(id int64) ExportSuite {
+		visited[id] = true
 		node := *byID[id]
 		for _, cid := range childrenOf[id] {
+			if visited[cid] {
+				continue
+			}
 			node.Suites = append(node.Suites, build(cid))
 		}
 		return node
@@ -373,7 +412,15 @@ func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuite
 	}
 
 	for _, rid := range rootIDs {
-		doc.Suites = append(doc.Suites, build(rid))
+		if !visited[rid] {
+			doc.Suites = append(doc.Suites, build(rid))
+		}
+	}
+	// Promote any cyclic suites so none of their cases are silently dropped.
+	for _, s := range suites {
+		if !visited[s.ID] {
+			doc.Suites = append(doc.Suites, build(s.ID))
+		}
 	}
 	if len(ungrouped) > 0 {
 		doc.Suites = append(doc.Suites, ExportSuite{

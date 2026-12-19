@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"bug-vault/internal/apperr"
 	"bug-vault/internal/core/plugins"
@@ -93,14 +94,29 @@ func (s *QaseService) ListSuites(projectCode string) ([]qase.SuiteSummary, error
 // PullCases fetches suites and cases from Qase and writes them as formatted
 // *.cases.json into the active vault's targetRelPath.
 func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRelPath string) (string, error) {
-	client, err := s.newClient()
-	if err != nil {
-		return "", err
+	if strings.TrimSpace(projectCode) == "" {
+		return "", apperr.New(apperr.KindInvalid, "Qase project code is required")
+	}
+	lowerPath := strings.ToLower(strings.TrimSpace(targetRelPath))
+	if !strings.HasSuffix(lowerPath, ".cases.json") && !strings.HasSuffix(lowerPath, ".json") {
+		return "", apperr.New(apperr.KindInvalid, "target file must be a .cases.json or .json file")
 	}
 	if err := rejectSourceVirtualPath(targetRelPath); err != nil {
 		return "", err
 	}
-	doc, err := client.PullDocument(context.Background(), projectCode, rootSuiteID)
+	s.mu.Lock()
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if active == "" {
+		return "", apperr.New(apperr.KindNotFound, "no active vault")
+	}
+	client, err := s.newClient()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	doc, err := client.PullDocument(ctx, projectCode, rootSuiteID)
 	if err != nil {
 		return "", mapQaseError(err)
 	}
@@ -109,14 +125,6 @@ func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRel
 		return "", apperr.New(apperr.KindIO, err.Error())
 	}
 	text := string(b) + "\n"
-
-	s.mu.Lock()
-	reg := vault.LoadRegistry(s.dataDir)
-	active := reg.ActivePath
-	s.mu.Unlock()
-	if active == "" {
-		return "", apperr.New(apperr.KindNotFound, "no active vault")
-	}
 	if err := vault.WriteFile(active, targetRelPath, text); err != nil {
 		return "", mapVaultError(err)
 	}
@@ -139,6 +147,9 @@ func (s *QaseService) ListRuns(projectCode string) ([]qase.RunSummary, error) {
 // PushRun pushes runner results to an existing run (if runID > 0) or creates a
 // new Qase test run titled runTitle first.
 func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results []qase.ResultInput) (qase.PushRunSummary, error) {
+	if strings.TrimSpace(projectCode) == "" {
+		return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "Qase project code is required")
+	}
 	client, err := s.newClient()
 	if err != nil {
 		return qase.PushRunSummary{}, err
@@ -146,7 +157,8 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 	if len(results) == 0 {
 		return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "no executed test results to push")
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
 	created := false
 	targetRunID := runID
 	if targetRunID <= 0 {
@@ -154,11 +166,16 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 		if title == "" {
 			return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "run title is required")
 		}
+		seen := make(map[int64]bool, len(results))
 		caseIDs := make([]int64, 0, len(results))
 		for _, r := range results {
-			if r.CaseID > 0 {
+			if r.CaseID > 0 && !seen[r.CaseID] {
+				seen[r.CaseID] = true
 				caseIDs = append(caseIDs, r.CaseID)
 			}
+		}
+		if len(caseIDs) == 0 {
+			return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "results contain no valid Qase case IDs")
 		}
 		id, err := client.CreateRun(ctx, projectCode, title, caseIDs)
 		if err != nil {
@@ -168,10 +185,11 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 		created = true
 	}
 	pushed, err := client.PushResultsBulk(ctx, projectCode, targetRunID, results)
+	summary := qase.PushRunSummary{RunID: targetRunID, Pushed: pushed, Created: created}
 	if err != nil {
-		return qase.PushRunSummary{}, mapQaseError(err)
+		return summary, mapQaseError(err)
 	}
-	return qase.PushRunSummary{RunID: targetRunID, Pushed: pushed, Created: created}, nil
+	return summary, nil
 }
 
 func (s *QaseService) newClient() (*qase.Client, error) {

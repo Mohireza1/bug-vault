@@ -141,12 +141,21 @@ class EditorStore {
 
   setLoadedText(relPath: string, text: string): void {
     if (this.file?.relPath === relPath) {
+      this.clearSaveTimer();
+      this.file = { ...this.file, text };
       this.draftText = text;
       this.dirty = false;
+      this.saveError = null;
     }
     const idx = this.tabs.findIndex((t) => t.relPath === relPath);
     if (idx !== -1) {
-      this.tabs[idx] = { ...this.tabs[idx]!, draftText: text, dirty: false };
+      const existing = this.tabs[idx]!;
+      this.tabs[idx] = {
+        ...existing,
+        file: { ...existing.file, text },
+        draftText: text,
+        dirty: false,
+      };
     }
   }
 

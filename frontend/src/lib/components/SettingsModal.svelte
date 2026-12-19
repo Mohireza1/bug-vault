@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Browser } from "@wailsio/runtime";
   import {
     QaseService,
     call,
@@ -89,6 +90,13 @@
     }
   }
 
+  function resetQaseForm(): void {
+    qaseToken = "";
+    qaseError = null;
+    qaseStatus = null;
+    qaseProjects = [];
+  }
+
   async function saveAndTestQase(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     qaseBusy = true;
@@ -103,6 +111,7 @@
         qaseProjects = list;
         if (!qaseProject && list[0]) {
           qaseProject = list[0].code;
+          qaseConfig = await call(QaseService.SaveConfig("", qaseProject, qaseBaseUrl));
         }
         qaseStatus = `Connected — ${list.length} project${list.length === 1 ? "" : "s"} accessible.`;
       } else {
@@ -147,6 +156,8 @@
     if (uiStore.settingsOpen) {
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       activeTab = "general";
+      configuringPluginId = null;
+      resetQaseForm();
       editing = false;
       protoError = null;
       queueMicrotask(() => {
@@ -356,7 +367,10 @@
     if (!uiStore.settingsOpen) return;
     if (e.key === "Escape") {
       e.preventDefault();
-      if (editing) {
+      if (configuringPluginId) {
+        configuringPluginId = null;
+        resetQaseForm();
+      } else if (editing) {
         resetDragState();
         editing = false;
         protoError = null;
@@ -636,10 +650,9 @@
               >
                 <span class="flex items-center gap-2">
                   <span>API token</span>
-                  <a
-                    href="https://app.qase.io/user/api/token"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onclick={() => void Browser.OpenURL("https://app.qase.io/user/api/token")}
                     class="inline-flex items-center gap-0.5 text-[11px] font-normal text-accent hover:underline"
                     title="Open Qase API tokens page in browser"
                   >
@@ -658,7 +671,7 @@
                         d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
                       />
                     </svg>
-                  </a>
+                  </button>
                 </span>
                 {#if qaseConfig?.hasToken}
                   <span class="font-mono text-[10.5px] text-h2">{qaseConfig.maskedToken}</span>

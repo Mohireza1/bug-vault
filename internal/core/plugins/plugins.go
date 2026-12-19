@@ -107,11 +107,12 @@ func loadState(dataDir string) stateFile {
 	path := filepath.Join(dataDir, stateFileName)
 	b, err := os.ReadFile(path)
 	if err != nil {
-		// If plugins.json does not exist yet, auto-enable Qase only when the
-		// user already configured qase.json so existing setups keep working.
 		st := stateFile{Enabled: map[string]bool{}}
-		if _, qErr := os.Stat(filepath.Join(dataDir, "qase.json")); qErr == nil {
-			st.Enabled[IDQase] = true
+		if errors.Is(err, os.ErrNotExist) {
+			// Auto-enable Qase only when plugins.json is absent and legacy qase.json exists.
+			if _, qErr := os.Stat(filepath.Join(dataDir, "qase.json")); qErr == nil {
+				st.Enabled[IDQase] = true
+			}
 		}
 		return st
 	}

@@ -6,6 +6,7 @@
     type QaseResultInput,
     type QaseSuiteSummary,
   } from "../ipc";
+  import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
 
   interface Props {
@@ -20,7 +21,10 @@
 
   let projectCode = $state("");
   let hasToken = $state(false);
+  let connected = $state(false);
   let loading = $state(true);
+  let suitesLoading = $state(false);
+  let confirmingOverwrite = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let statusMsg = $state<string | null>(null);
@@ -28,6 +32,7 @@
   let projects = $state<QaseProject[]>([]);
   let suites = $state<QaseSuiteSummary[]>([]);
   let selectedSuiteId = $state(0);
+  let suiteSeq = 0;
   let runTitle = $state(`Bug Vault Run — ${new Date().toISOString().slice(0, 10)}`);
 
   $effect(() => {
@@ -43,6 +48,7 @@
       projectCode = cfg.defaultProject;
       if (hasToken) {
         projects = (await call(QaseService.ListProjects())) ?? [];
+        connected = true;
         if (!projectCode && projects[0]) {
           projectCode = projects[0].code;
         }
@@ -51,6 +57,7 @@
         }
       }
     } catch (e) {
+      connected = false;
       error = e instanceof Error ? e.message : String(e);
     } finally {
       loading = false;
@@ -59,12 +66,17 @@
 
   async function loadSuites(code: string): Promise<void> {
     if (!code) return;
+    const seq = ++suiteSeq;
+    suitesLoading = true;
     suites = [];
     selectedSuiteId = 0;
     try {
-      suites = (await call(QaseService.ListSuites(code))) ?? [];
+      const list = (await call(QaseService.ListSuites(code))) ?? [];
+      if (seq === suiteSeq) suites = list;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (seq === suiteSeq) error = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (seq === suiteSeq) suitesLoading = false;
     }
   }
 
@@ -168,8 +180,9 @@
     {:else if !hasToken}
       <div class="space-y-3 py-2">
         <p class="text-[12.5px] text-muted">
-          Add your Qase API token in <strong class="text-text">Settings → Qase</strong> to pull suites
-          and push test run results.
+          Add your Qase API token in
+          <strong class="text-text">Settings → Plugins → Qase</strong> to pull suites and push test run
+          results.
         </p>
         <div class="flex justify-end gap-1.5">
           <button
@@ -178,6 +191,28 @@
             class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
           >
             Cancel
+          </button>
+          <button
+            type="button"
+            onclick={openSettings}
+            class="h-8 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90"
+          >
+            Open Settings
+          </button>
+        </div>
+      </div>
+    {:else if !connected}
+      <div class="space-y-3 py-2">
+        <p class="rounded border border-danger/30 bg-danger/10 px-2.5 py-2 text-[12px] text-danger">
+          {error ?? "Could not connect to Qase."}
+        </p>
+        <div class="flex justify-end gap-1.5">
+          <button
+            type="button"
+            onclick={onClose}
+            class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+          >
+            Close
           </button>
           <button
             type="button"
@@ -235,6 +270,9 @@
               >
                 All suites
               </button>
+              {#if suitesLoading}
+                <span class="px-1 py-0.5 text-[11px] text-subtle">Loading suites…</span>
+              {/if}
               {#each suites as s (s.id)}
                 <button
                   type="button"
@@ -250,7 +288,11 @@
               {/each}
             </div>
             <p class="mt-1.5 text-[11px] text-subtle">
-              Replaces <span class="font-mono text-muted">{relPath}</span> with the pulled Qase JSON.
+              Replaces <span class="font-mono text-muted">{relPath}</span> with the pulled Qase
+              JSON.
+              {#if editorStore.dirty}
+                <span class="text-danger"> Unsaved local edits will be discarded.</span>
+              {/if}
             </p>
           </div>
         {:else}
@@ -295,18 +337,35 @@
             {statusMsg ? "Done" : "Cancel"}
           </button>
           {#if !statusMsg}
-            <button
-              type="button"
-              disabled={busy}
-              onclick={() => void (mode === "pull" ? doPull() : doPush())}
-              class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
-            >
-              {#if busy}
-                {mode === "pull" ? "Pulling…" : "Pushing…"}
-              {:else}
-                {mode === "pull" ? "Pull cases" : "Push run"}
-              {/if}
-            </button>
+            {#if mode === "pull" && confirmingOverwrite}
+              <button
+                type="button"
+                disabled={busy}
+                onclick={() => void doPull()}
+                class="h-8 rounded bg-danger px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? "Pulling…" : "Overwrite file"}
+              </button>
+            {:else}
+              <button
+                type="button"
+                disabled={busy || suitesLoading}
+                onclick={() => {
+                  if (mode === "pull") {
+                    confirmingOverwrite = true;
+                  } else {
+                    void doPush();
+                  }
+                }}
+                class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              >
+                {#if busy}
+                  {mode === "pull" ? "Pulling…" : "Pushing…"}
+                {:else}
+                  {mode === "pull" ? "Pull cases" : "Push run"}
+                {/if}
+              </button>
+            {/if}
           {/if}
         </div>
       </div>

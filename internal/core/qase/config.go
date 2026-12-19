@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,9 @@ func SaveConfig(dataDir string, cfg Config) error {
 	cfg.Token = strings.TrimSpace(cfg.Token)
 	cfg.DefaultProject = strings.ToUpper(strings.TrimSpace(cfg.DefaultProject))
 	cfg.BaseURL = normalizeBaseURL(cfg.BaseURL)
+	if _, err := ValidateBaseURL(cfg.BaseURL); err != nil {
+		return err
+	}
 
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -111,15 +115,39 @@ func (c Config) View() ConfigView {
 	}
 }
 
+func ValidateBaseURL(raw string) (string, error) {
+	u := normalizeBaseURL(raw)
+	parsed, err := url.Parse(u)
+	if err != nil {
+		return "", fmt.Errorf("invalid Qase API URL: %w", err)
+	}
+	if parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", errors.New("invalid Qase API URL: expected scheme and host without query or credentials")
+	}
+	switch parsed.Scheme {
+	case "https":
+		return u, nil
+	case "http":
+		host := strings.ToLower(parsed.Hostname())
+		if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+			return u, nil
+		}
+		return "", errors.New("Qase API URL must use https://")
+	default:
+		return "", errors.New("Qase API URL must use https://")
+	}
+}
+
 func maskToken(token string) string {
 	t := strings.TrimSpace(token)
 	if t == "" {
 		return ""
 	}
-	if len(t) <= 6 {
+	runes := []rune(t)
+	if len(runes) <= 10 {
 		return "••••"
 	}
-	return t[:3] + "••••" + t[len(t)-3:]
+	return string(runes[:3]) + "••••" + string(runes[len(runes)-3:])
 }
 
 func normalizeBaseURL(raw string) string {

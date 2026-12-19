@@ -68,7 +68,7 @@
       (item.tc.steps ?? []).forEach((st, idx) => {
         const status = state.steps[idx];
         if (status && status !== "untested") {
-          steps.push({ position: st.position ?? idx + 1, status });
+          steps.push({ position: st.position > 0 ? st.position : idx + 1, status });
         }
       });
       out.push({
@@ -82,9 +82,11 @@
   });
 
   function handlePulled(text: string): void {
-    editorStore.draftText = text;
-    if (editorStore.file) {
-      editorStore.file.text = text;
+    const relPath = editorStore.file?.relPath;
+    if (relPath) {
+      editorStore.setLoadedText(relPath, text);
+    } else {
+      editorStore.draftText = text;
     }
     const parsed = parseQase(text);
     doc = parsed.doc;
@@ -92,6 +94,12 @@
     runnerCaseId = null;
     if (mode === "source") mode = "rich";
   }
+
+  $effect(() => {
+    if (syncModal && !pluginsStore.isEnabled("qase")) {
+      syncModal = null;
+    }
+  });
 
   // Non-serialized stable identity per step object (auto-GC'd when removed).
   let nextStepKey = 0;
