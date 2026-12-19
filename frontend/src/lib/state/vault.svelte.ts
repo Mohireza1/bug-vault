@@ -201,10 +201,13 @@ class VaultStore {
     }
   }
 
-  async createFile(relPath: string): Promise<boolean> {
+  async createFile(relPath: string, initialContent = ""): Promise<boolean> {
     this.error = null;
     try {
       this.tree = (await call(VaultService.CreateFile(relPath))) ?? [];
+      if (initialContent) {
+        await call(VaultService.WriteFile(relPath, initialContent));
+      }
       this.selectedPath = relPath;
       this.expandParents(relPath);
       return true;

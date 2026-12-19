@@ -5,7 +5,9 @@
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   let creatingKind = $state<"file" | "folder" | null>(null);
+  let createPrefix = $state<string>("");
   let createExt = $state<string>("");
+  let createStarter = $state<string>("");
   let createValue = $state("");
   let createInput = $state<HTMLInputElement | null>(null);
   let treeEl = $state<HTMLElement | null>(null);
@@ -48,9 +50,11 @@
     }
   });
 
-  function startCreate(kind: "file" | "folder", ext = ""): void {
+  function startCreate(kind: "file" | "folder", ext = "", prefix = "", starter = ""): void {
     createValue = "";
     createExt = ext;
+    createPrefix = prefix;
+    createStarter = starter;
     creatingKind = kind;
   }
 
@@ -64,13 +68,32 @@
     quickAddMenu = { x: rect.left, y: rect.bottom + 4 };
   }
 
+  const PW_TS_STARTER = `import { test, expect } from '@playwright/test';
+
+test.describe('Suite', () => {
+  test('should work @smoke', async ({ page }) => {
+    await page.goto('https://example.com');
+    await expect(page).toHaveTitle(/Example/);
+  });
+});
+`;
+
+  const PW_PY_STARTER = `from playwright.sync_api import Page, expect
+
+
+def test_example(page: Page) -> None:
+    """Describe what this test verifies."""
+    page.goto("https://example.com")
+    expect(page).to_have_title("Example Domain")
+`;
+
   const quickAddItems = $derived.by((): MenuItem[] => [
     {
       kind: "action",
       label: "Bug tracker",
       icon: "file",
       shortcut: ".bugs.md",
-      onSelect: () => startCreate("file", ".bugs.md"),
+      onSelect: () => startCreate("file", ".bugs.md", "", "# Bug Tracker\n"),
     },
     {
       kind: "action",
@@ -78,6 +101,36 @@
       icon: "file",
       shortcut: ".md",
       onSelect: () => startCreate("file", ".md"),
+    },
+    { kind: "separator" },
+    {
+      kind: "action",
+      label: "Playwright (TS)",
+      icon: "codeBlock",
+      shortcut: ".spec.ts",
+      onSelect: () => startCreate("file", ".spec.ts", "", PW_TS_STARTER),
+    },
+    {
+      kind: "action",
+      label: "Playwright (Python)",
+      icon: "codeBlock",
+      shortcut: "test_*.py",
+      onSelect: () => startCreate("file", ".py", "test_", PW_PY_STARTER),
+    },
+    { kind: "separator" },
+    {
+      kind: "action",
+      label: "TypeScript",
+      icon: "code",
+      shortcut: ".ts",
+      onSelect: () => startCreate("file", ".ts"),
+    },
+    {
+      kind: "action",
+      label: "Python",
+      icon: "code",
+      shortcut: ".py",
+      onSelect: () => startCreate("file", ".py"),
     },
     {
       kind: "action",
@@ -105,16 +158,23 @@
   async function commitCreate(): Promise<void> {
     const kind = creatingKind;
     const ext = createExt;
+    const prefix = createPrefix;
+    const starter = createStarter;
     if (!kind) return;
     let name = createValue.trim();
     creatingKind = null;
     createExt = "";
+    createPrefix = "";
+    createStarter = "";
     if (!name) return;
     if (kind === "file") {
+      if (prefix && !name.startsWith(prefix)) {
+        name = prefix + name;
+      }
       if (ext && !name.includes(".")) {
         name = name + ext;
       }
-      await vaultStore.createFile(name);
+      await vaultStore.createFile(name, starter);
     } else {
       await vaultStore.createFolder(name);
     }
@@ -446,7 +506,7 @@
           onkeydown={handleCreateKey}
           placeholder={creatingKind === "file"
             ? createExt
-              ? `name${createExt}`
+              ? `${createPrefix}name${createExt}`
               : "note.md"
             : "folder"}
           class="h-5 w-full rounded border border-accent bg-bg px-1.5 text-[12.5px] text-text outline-none"

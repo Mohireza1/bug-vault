@@ -130,7 +130,25 @@ describe("FileTree", () => {
     await fireEvent.input(input, { target: { value: "checkout" } });
     await fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(createSpy).toHaveBeenCalledWith("checkout.bugs.md");
+    expect(createSpy).toHaveBeenCalledWith("checkout.bugs.md", "# Bug Tracker\n");
+    createSpy.mockRestore();
+  });
+
+  it("quick-adds Playwright (Python) with test_ prefix and .py extension", async () => {
+    const createSpy = vi.spyOn(vaultStore, "createFile").mockResolvedValue(true);
+    render(FileTree);
+
+    await fireEvent.click(screen.getByRole("button", { name: "New file" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: /Playwright \(Python\)/ }));
+
+    const input = screen.getByLabelText("New file name");
+    await fireEvent.input(input, { target: { value: "login" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createSpy).toHaveBeenCalledWith(
+      "test_login.py",
+      expect.stringContaining("def test_example"),
+    );
     createSpy.mockRestore();
   });
 
