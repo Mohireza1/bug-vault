@@ -97,22 +97,12 @@ func ReadStandards(vaultPath string) []StandardItem {
 // SaveStandards persists the checklist atomically to .bugvault/standards.json.
 func SaveStandards(vaultPath string, items []StandardItem) ([]StandardItem, error) {
 	normalized := normalizeStandards(items)
-	dir := filepath.Join(vaultPath, metaDirName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create metadata dir: %w", err)
-	}
 	b, err := json.MarshalIndent(normalized, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal standards: %w", err)
 	}
-	final := filepath.Join(dir, standardsFileName)
-	tmp := final + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return nil, fmt.Errorf("write temp standards: %w", err)
-	}
-	if err := os.Rename(tmp, final); err != nil {
-		_ = os.Remove(tmp)
-		return nil, fmt.Errorf("commit standards: %w", err)
+	if err := writeFileAtomic(filepath.Join(vaultPath, metaDirName, standardsFileName), b, 0o644); err != nil {
+		return nil, err
 	}
 	return normalized, nil
 }
@@ -206,6 +196,9 @@ func FinishProject(vaultPath string) (ProjectReadiness, error) {
 	}
 	m, err := readMeta(vaultPath)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return ProjectReadiness{}, fmt.Errorf("read vault metadata: %w", err)
+		}
 		m = Meta{Name: filepath.Base(vaultPath), Template: "existing"}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -220,6 +213,9 @@ func FinishProject(vaultPath string) (ProjectReadiness, error) {
 // ReopenProject clears finishedAt on the vault.
 func ReopenProject(vaultPath string) (ProjectReadiness, error) {
 	m, err := readMeta(vaultPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return ProjectReadiness{}, fmt.Errorf("read vault metadata: %w", err)
+	}
 	if err == nil {
 		m.FinishedAt = ""
 		if err := writeMeta(vaultPath, m); err != nil {
@@ -264,12 +260,31 @@ func scanBugFiles(vaultPath string) (files []BugFileStatus, openTotal, allTotal 
 }
 
 func countBugLines(content string) (open, done int) {
+	inFence := false
 	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
 		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(trimmed, "- [ ] "):
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || len(trimmed) < 5 {
+			continue
+		}
+		bullet := trimmed[0]
+		if (bullet != '-' && bullet != '*' && bullet != '+') || trimmed[1] != ' ' {
+			continue
+		}
+		rest := strings.TrimSpace(trimmed[2:])
+		if !strings.HasPrefix(rest, "[") || len(rest) < 3 || rest[2] != ']' {
+			continue
+		}
+		if len(rest) > 3 && rest[3] != ' ' && rest[3] != '\t' {
+			continue
+		}
+		switch rest[1] {
+		case ' ':
 			open++
-		case strings.HasPrefix(trimmed, "- [x] "), strings.HasPrefix(trimmed, "- [X] "):
+		case 'x', 'X':
 			done++
 		}
 	}

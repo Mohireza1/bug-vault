@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -46,22 +47,11 @@ func LoadRegistry(dataDir string) Registry {
 
 // SaveRegistry writes <dataDir>/vaults.json atomically.
 func SaveRegistry(dataDir string, r Registry) error {
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		return fmt.Errorf("create registry dir: %w", err)
-	}
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal registry: %w", err)
 	}
-	final := filepath.Join(dataDir, registryFileName)
-	tmp := final + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return fmt.Errorf("write temp registry: %w", err)
-	}
-	if err := os.Rename(tmp, final); err != nil {
-		return fmt.Errorf("commit registry: %w", err)
-	}
-	return nil
+	return writeFileAtomic(filepath.Join(dataDir, registryFileName), b, 0o644)
 }
 
 // Upsert moves entry to the front of the list (deduplicated by path) and sets
@@ -107,5 +97,9 @@ func (r *Registry) Remove(path string) {
 }
 
 func cleanPathKey(p string) string {
-	return strings.ToLower(filepath.Clean(p))
+	cleaned := filepath.Clean(p)
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(cleaned)
+	}
+	return cleaned
 }

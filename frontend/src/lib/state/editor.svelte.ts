@@ -20,14 +20,17 @@ class EditorStore {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private loadSeq = 0;
+  private saveSeq = 0;
 
   async open(relPath: string): Promise<void> {
-    if (this.dirty) {
-      await this.saveNow();
-    }
     if (this.file?.relPath === relPath && !this.saveError) return;
 
     const seq = ++this.loadSeq;
+    if (this.dirty) {
+      const ok = await this.saveNow();
+      if (!ok || seq !== this.loadSeq) return;
+    }
+
     this.loading = true;
     this.saveError = null;
     try {
@@ -51,10 +54,12 @@ class EditorStore {
   }
 
   close(): void {
+    this.loadSeq++;
     this.clearSaveTimer();
     this.file = null;
     this.draftText = "";
     this.dirty = false;
+    this.loading = false;
     this.saveError = null;
   }
 
@@ -67,12 +72,15 @@ class EditorStore {
     this.scheduleSave();
   }
 
-  async saveNow(): Promise<void> {
+  async saveNow(): Promise<boolean> {
     this.clearSaveTimer();
     const current = this.file;
-    if (!current || !this.dirty) return;
-    if (current.kind !== "markdown" && current.kind !== "bugs" && current.kind !== "text") return;
+    if (!current || !this.dirty) return true;
+    if (current.kind !== "markdown" && current.kind !== "bugs" && current.kind !== "text") {
+      return true;
+    }
 
+    const seq = ++this.saveSeq;
     const payload = this.draftText;
     this.saving = true;
     this.saveError = null;
@@ -85,10 +93,16 @@ class EditorStore {
         }
         this.savedAt = Date.now();
       }
+      return true;
     } catch (e) {
-      this.saveError = e instanceof Error ? e.message : String(e);
+      if (this.file?.relPath === current.relPath) {
+        this.saveError = e instanceof Error ? e.message : String(e);
+      }
+      return false;
     } finally {
-      this.saving = false;
+      if (seq === this.saveSeq) {
+        this.saving = false;
+      }
     }
   }
 

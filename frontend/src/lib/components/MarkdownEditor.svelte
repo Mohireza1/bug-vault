@@ -95,6 +95,7 @@
   let editor: Editor | null = null;
   let mode = $state<"rich" | "source">("rich");
   let hasFrontmatter = $state(initialParsed.hasFrontmatter);
+  let rawFrontmatter = $state(initialParsed.rawBlock);
   let fields = $state<FrontmatterField[]>(initialParsed.fields);
   let propsOpen = $state(true);
   let tick = $state(0);
@@ -132,7 +133,7 @@
   }
 
   function pushUpdate(body: string): void {
-    editorStore.updateText(serializeFrontmatter(hasFrontmatter, fields, body));
+    editorStore.updateText(serializeFrontmatter(hasFrontmatter, fields, body, rawFrontmatter));
   }
 
   function currentBody(): string {
@@ -170,6 +171,7 @@
     } else if (next === "rich" && editor) {
       const parsed = parseFrontmatter(editorStore.draftText);
       hasFrontmatter = parsed.hasFrontmatter;
+      rawFrontmatter = parsed.rawBlock;
       fields = parsed.fields;
       editor.commands.setContent(parsed.body, { contentType: "markdown" });
     }

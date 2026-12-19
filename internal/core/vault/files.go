@@ -192,18 +192,11 @@ func WriteFile(root, relPath, content string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		return fmt.Errorf("create parent dir: %w", err)
-	}
-	tmp := full + ".tmp"
-	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
-		return fmt.Errorf("write temp %q: %w", relPath, err)
-	}
-	if err := os.Rename(tmp, full); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("commit %q: %w", relPath, err)
-	}
-	return nil
+	return writeFileAtomic(full, []byte(content), 0o644)
+}
+
+var allowedAttachmentExts = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true,
 }
 
 // SaveAttachment decodes base64 image data and stores it in attachments/,
@@ -218,16 +211,19 @@ func SaveAttachment(root, fileName, dataBase64 string) (string, error) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(fileName)))
-	if ext == "" {
+	if !allowedAttachmentExts[ext] {
 		ext = ".png"
 	}
-	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(fileName)), ext)
+	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(fileName)), filepath.Ext(strings.TrimSpace(fileName)))
 	base = sanitizeStem(base)
 	if base == "" {
 		base = "image-" + time.Now().Format("20060102-150405")
 	}
 
-	attachDir := filepath.Join(filepath.Clean(root), "attachments")
+	attachDir, err := resolveInside(root, "attachments")
+	if err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(attachDir, 0o755); err != nil {
 		return "", fmt.Errorf("create attachments dir: %w", err)
 	}
@@ -235,13 +231,25 @@ func SaveAttachment(root, fileName, dataBase64 string) (string, error) {
 	candidate := base + ext
 	for i := 1; ; i++ {
 		full := filepath.Join(attachDir, candidate)
-		if _, err := os.Stat(full); os.IsNotExist(err) {
-			if err := os.WriteFile(full, raw, 0o644); err != nil {
-				return "", fmt.Errorf("write attachment: %w", err)
-			}
-			return "attachments/" + candidate, nil
+		f, err := os.OpenFile(full, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if os.IsExist(err) {
+			candidate = fmt.Sprintf("%s-%d%s", base, i, ext)
+			continue
 		}
-		candidate = fmt.Sprintf("%s-%d%s", base, i, ext)
+		if err != nil {
+			return "", fmt.Errorf("write attachment: %w", err)
+		}
+		_, writeErr := f.Write(raw)
+		closeErr := f.Close()
+		if writeErr != nil {
+			_ = os.Remove(full)
+			return "", fmt.Errorf("write attachment: %w", writeErr)
+		}
+		if closeErr != nil {
+			_ = os.Remove(full)
+			return "", fmt.Errorf("close attachment: %w", closeErr)
+		}
+		return "attachments/" + candidate, nil
 	}
 }
 

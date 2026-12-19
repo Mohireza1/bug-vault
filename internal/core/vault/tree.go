@@ -79,12 +79,18 @@ func CreateVault(parentDir, name, templateID string, sources ...Source) (Entry, 
 	}
 
 	vaultPath := filepath.Join(filepath.Clean(parent), trimmedName)
-	if _, err := os.Stat(vaultPath); err == nil {
-		return Entry{}, fmt.Errorf("vault folder %q: %w", trimmedName, ErrExists)
-	}
-	if err := os.MkdirAll(vaultPath, 0o755); err != nil {
+	if err := os.Mkdir(vaultPath, 0o755); err != nil {
+		if os.IsExist(err) {
+			return Entry{}, fmt.Errorf("vault folder %q: %w", trimmedName, ErrExists)
+		}
 		return Entry{}, fmt.Errorf("create vault dir: %w", err)
 	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(vaultPath)
+		}
+	}()
 
 	if err := applyTemplate(vaultPath, trimmedName, tpl); err != nil {
 		return Entry{}, err
@@ -99,6 +105,7 @@ func CreateVault(parentDir, name, templateID string, sources ...Source) (Entry, 
 	}); err != nil {
 		return Entry{}, err
 	}
+	cleanup = false
 
 	return Entry{
 		Name:       trimmedName,
@@ -256,7 +263,8 @@ func Rename(root, oldRel, newName string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(src); err != nil {
+	srcInfo, err := os.Stat(src)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("%q: %w", oldRel, ErrNotFound)
 		}
@@ -267,7 +275,8 @@ func Rename(root, oldRel, newName string) (string, error) {
 		return "", fmt.Errorf("new name: %w", err)
 	}
 
-	parentRel := filepath.ToSlash(filepath.Dir(filepath.FromSlash(oldRel)))
+	normalizedOld := strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(oldRel), "\\", "/"), "/")
+	parentRel := filepath.ToSlash(filepath.Dir(filepath.FromSlash(normalizedOld)))
 	newRel := trimmed
 	if parentRel != "." && parentRel != "" {
 		newRel = parentRel + "/" + trimmed
@@ -276,11 +285,11 @@ func Rename(root, oldRel, newName string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(src, dst) && src == dst {
+	if src == dst {
 		return newRel, nil
 	}
-	if !strings.EqualFold(src, dst) {
-		if _, err := os.Stat(dst); err == nil {
+	if dstInfo, err := os.Stat(dst); err == nil {
+		if !os.SameFile(srcInfo, dstInfo) {
 			return "", fmt.Errorf("%q: %w", newRel, ErrExists)
 		}
 	}
@@ -315,7 +324,11 @@ func resolveInside(root, relPath string) (string, error) {
 	if trimmed == "" || trimmed == "." {
 		return "", fmt.Errorf("empty path: %w", ErrInvalidName)
 	}
-	for _, seg := range strings.Split(trimmed, "/") {
+	segments := strings.Split(trimmed, "/")
+	if strings.EqualFold(segments[0], metaDirName) {
+		return "", fmt.Errorf("%q: %w", relPath, ErrOutsideVault)
+	}
+	for _, seg := range segments {
 		if seg == ".." {
 			return "", fmt.Errorf("%q: %w", relPath, ErrOutsideVault)
 		}
@@ -328,7 +341,46 @@ func resolveInside(root, relPath string) (string, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%q: %w", relPath, ErrOutsideVault)
 	}
+
+	// Verify symlinks do not escape root by resolving the deepest existing ancestor.
+	realRoot, rootErr := filepath.EvalSymlinks(cleanedRoot)
+	if rootErr != nil {
+		return full, nil
+	}
+	if err := checkSymlinkContainment(realRoot, full, relPath); err != nil {
+		return "", err
+	}
 	return full, nil
+}
+
+func checkSymlinkContainment(realRoot, target, rawRel string) error {
+	probe := target
+	for {
+		resolved, err := filepath.EvalSymlinks(probe)
+		if err == nil {
+			rel, relErr := filepath.Rel(realRoot, resolved)
+			if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return fmt.Errorf("%q: %w", rawRel, ErrOutsideVault)
+			}
+			return nil
+		}
+		if !os.IsNotExist(err) {
+			return nil
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return nil
+		}
+		probe = parent
+	}
+}
+
+var reservedWinNames = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
 }
 
 func validateEntryName(name string) error {
@@ -338,25 +390,30 @@ func validateEntryName(name string) error {
 	if strings.ContainsAny(name, `/\:*?"<>|`) {
 		return ErrInvalidName
 	}
+	for _, r := range name {
+		if r < 0x20 {
+			return ErrInvalidName
+		}
+	}
 	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+		return ErrInvalidName
+	}
+	stem := name
+	if dot := strings.IndexByte(stem, '.'); dot > 0 {
+		stem = stem[:dot]
+	}
+	if reservedWinNames[strings.ToUpper(stem)] {
 		return ErrInvalidName
 	}
 	return nil
 }
 
 func writeMeta(vaultPath string, m Meta) error {
-	dir := filepath.Join(vaultPath, metaDirName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create metadata dir: %w", err)
-	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal metadata: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, metaFileName), b, 0o644); err != nil {
-		return fmt.Errorf("write metadata: %w", err)
-	}
-	return nil
+	return writeFileAtomic(filepath.Join(vaultPath, metaDirName, metaFileName), b, 0o644)
 }
 
 func readMeta(vaultPath string) (Meta, error) {

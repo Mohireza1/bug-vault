@@ -30,8 +30,18 @@ class VaultStore {
   newModalOpen = $state(false);
 
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private beforeVaultChange: (() => Promise<boolean>) | null = null;
 
   activeVault = $derived(this.vaults.find((v) => v.path === this.activePath) ?? null);
+
+  setBeforeVaultChange(fn: (() => Promise<boolean>) | null): void {
+    this.beforeVaultChange = fn;
+  }
+
+  private async flushBeforeChange(): Promise<boolean> {
+    if (!this.beforeVaultChange) return true;
+    return this.beforeVaultChange();
+  }
 
   private applyState(s: VaultState): void {
     const switched = this.activePath !== s.activePath;
@@ -85,6 +95,7 @@ class VaultStore {
     templateId: string,
     sources: VaultSource[] = [],
   ): Promise<boolean> {
+    if (!(await this.flushBeforeChange())) return false;
     this.busy = true;
     this.error = null;
     try {
@@ -146,6 +157,7 @@ class VaultStore {
   }
 
   async switchVault(path: string): Promise<boolean> {
+    if (path !== this.activePath && !(await this.flushBeforeChange())) return false;
     this.busy = true;
     this.error = null;
     try {
@@ -161,6 +173,7 @@ class VaultStore {
   }
 
   async removeVault(path: string): Promise<void> {
+    if (path === this.activePath && !(await this.flushBeforeChange())) return;
     this.error = null;
     try {
       const s = await call(VaultService.RemoveVault(path));

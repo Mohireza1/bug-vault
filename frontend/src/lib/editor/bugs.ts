@@ -4,6 +4,11 @@ export type BugPriority = "p0" | "p1" | "p2" | "p3";
 export const SEVERITIES: readonly BugSeverity[] = ["critical", "high", "medium", "low"];
 export const PRIORITIES: readonly BugPriority[] = ["p0", "p1", "p2", "p3"];
 
+export interface ExtraField {
+  key: string;
+  value: string;
+}
+
 export interface BugEntry {
   id: string;
   done: boolean;
@@ -12,14 +17,18 @@ export interface BugEntry {
   priority: BugPriority;
   created: string;
   completed: string | null;
+  extras?: ExtraField[];
 }
 
 export interface ParsedBugFile {
   headerLines: string[];
+  /** Non-task lines appearing after the first task (sections, notes, etc.) preserved verbatim. */
+  trailingLines: string[];
   bugs: BugEntry[];
 }
 
 const TASK_RE = /^-\s+\[([ xX])\]\s+(.*)$/;
+const CODE_SPAN_RE = /`[^`]*`/g;
 const FIELD_RE = /\[([a-zA-Z_]+)::\s*([^\]]*)\]/g;
 
 /** Format a local Date as `YYYY-MM-DD HH:mm`. */
@@ -70,12 +79,13 @@ export function toggleBugDone(bug: BugEntry, now: Date = new Date()): BugEntry {
 }
 
 /**
- * Parse an Obsidian-Tasks-compatible `.bugs.md` file.
- * Any missing severity, priority, or created field is enforced with defaults.
+ * Parse an Obsidian-Tasks-compatible `.bugs.md` file without losing unknown
+ * `[key:: value]` fields, backtick-quoted metadata, or non-task trailing lines.
  */
 export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   const headerLines: string[] = [];
+  const trailingLines: string[] = [];
   const bugs: BugEntry[] = [];
   let seenTask = false;
   const fallbackTs = formatTimestamp(now);
@@ -85,6 +95,8 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
     if (!match || match[1] === undefined || match[2] === undefined) {
       if (!seenTask) {
         headerLines.push(line);
+      } else {
+        trailingLines.push(line);
       }
       continue;
     }
@@ -93,19 +105,43 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
     const done = match[1].toLowerCase() === "x";
     const rest = match[2];
     const fields: Record<string, string> = {};
+    const extras: ExtraField[] = [];
 
-    const title = rest
+    // Protect inline code spans so literal `[priority:: p0]` inside backticks is never parsed.
+    const codes: string[] = [];
+    const masked = rest.replace(CODE_SPAN_RE, (span) => {
+      const idx = codes.length;
+      codes.push(span);
+      return `@@BV_BUGCODE_${idx}@@`;
+    });
+
+    const stripped = masked
       .replace(FIELD_RE, (_all, k: string, v: string) => {
-        fields[k.toLowerCase()] = v.trim();
+        const keyLower = k.toLowerCase();
+        const trimmedVal = v.trim();
+        if (
+          keyLower === "severity" ||
+          keyLower === "priority" ||
+          keyLower === "created" ||
+          keyLower === "completed"
+        ) {
+          fields[keyLower] = trimmedVal;
+        } else {
+          extras.push({ key: k, value: trimmedVal });
+        }
         return "";
       })
       .replace(/\s{2,}/g, " ")
       .trim();
 
+    const title = stripped.replace(
+      /@@BV_BUGCODE_(\d+)@@/g,
+      (_m, i: string) => codes[Number(i)] ?? "",
+    );
     const created = fields.created || fallbackTs;
     const completed = done ? fields.completed || fallbackTs : null;
 
-    bugs.push({
+    const entry: BugEntry = {
       id: nextId(),
       done,
       title,
@@ -113,15 +149,25 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
       priority: normalizePriority(fields.priority),
       created,
       completed,
-    });
+    };
+    if (extras.length > 0) {
+      entry.extras = extras;
+    }
+    bugs.push(entry);
   }
 
-  // Trim trailing empty lines from header.
+  // Trim trailing empty lines from header & trailing blocks.
   while (headerLines.length > 0 && headerLines[headerLines.length - 1]?.trim() === "") {
     headerLines.pop();
   }
+  while (trailingLines.length > 0 && trailingLines[trailingLines.length - 1]?.trim() === "") {
+    trailingLines.pop();
+  }
+  while (trailingLines.length > 0 && trailingLines[0]?.trim() === "") {
+    trailingLines.shift();
+  }
 
-  return { headerLines, bugs };
+  return { headerLines, trailingLines, bugs };
 }
 
 /** Serialize a single bug entry to Obsidian-Tasks-compatible markdown. */
@@ -136,13 +182,17 @@ export function formatBugLine(bug: BugEntry): string {
   if (bug.done && bug.completed) {
     parts.push(`[completed:: ${bug.completed}]`);
   }
+  for (const extra of bug.extras ?? []) {
+    parts.push(`[${extra.key}:: ${extra.value}]`);
+  }
   return parts.join(" ");
 }
 
-/** Serialize header and bugs back into `.bugs.md` content. */
+/** Serialize header, bugs, and preserved trailing lines back into `.bugs.md` content. */
 export function serializeBugFile(
   headerLines: readonly string[],
   bugs: readonly BugEntry[],
+  trailingLines: readonly string[] = [],
 ): string {
   const sections: string[] = [];
   if (headerLines.length > 0) {
@@ -150,6 +200,9 @@ export function serializeBugFile(
   }
   if (bugs.length > 0) {
     sections.push(bugs.map(formatBugLine).join("\n"));
+  }
+  if (trailingLines.length > 0) {
+    sections.push(trailingLines.join("\n"));
   }
   return sections.length > 0 ? sections.join("\n\n") + "\n" : "";
 }

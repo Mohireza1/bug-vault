@@ -153,8 +153,12 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 
 	save := func() {
 		mu.Lock()
+		defer mu.Unlock()
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
 		s := snapshot()
-		mu.Unlock()
 		if err := platform.SaveWindowState(dir, s); err != nil {
 			logger.Warn("save window state failed", "err", err)
 		}

@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"bug-vault/internal/apperr"
@@ -158,11 +159,22 @@ func (s *VaultService) RefreshTree() ([]vault.Node, error) {
 	return tree, nil
 }
 
+func rejectSourceVirtualPath(relPath string) error {
+	norm := strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/"), "/")
+	if strings.HasPrefix(norm, vault.SourcePrefix) {
+		return apperr.New(apperr.KindInvalid, "cannot modify linked source structure from vault tree")
+	}
+	return nil
+}
+
 // CreateFile creates an empty file inside the active vault and returns the new tree.
 func (s *VaultService) CreateFile(relPath string) ([]vault.Node, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := rejectSourceVirtualPath(relPath); err != nil {
+		return nil, err
+	}
 	active, err := s.requireActive()
 	if err != nil {
 		return nil, err
@@ -182,6 +194,9 @@ func (s *VaultService) CreateFolder(relPath string) ([]vault.Node, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := rejectSourceVirtualPath(relPath); err != nil {
+		return nil, err
+	}
 	active, err := s.requireActive()
 	if err != nil {
 		return nil, err
@@ -201,6 +216,9 @@ func (s *VaultService) RenameEntry(oldRel, newName string) ([]vault.Node, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := rejectSourceVirtualPath(oldRel); err != nil {
+		return nil, err
+	}
 	active, err := s.requireActive()
 	if err != nil {
 		return nil, err
@@ -220,6 +238,9 @@ func (s *VaultService) DeleteEntry(relPath string) ([]vault.Node, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := rejectSourceVirtualPath(relPath); err != nil {
+		return nil, err
+	}
 	active, err := s.requireActive()
 	if err != nil {
 		return nil, err

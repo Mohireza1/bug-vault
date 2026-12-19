@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -59,13 +60,16 @@ func NormalizeSources(inputs []Source) []Source {
 		if name == "" {
 			name = filepath.Base(cleaned)
 		}
-		baseID := sanitizeStem(name)
-		if baseID == "" {
-			baseID = "source"
-		}
-		id := baseID
-		for i := 2; seenID[id]; i++ {
-			id = fmt.Sprintf("%s-%d", baseID, i)
+		id := sanitizeStem(in.ID)
+		if id == "" || seenID[id] {
+			baseID := sanitizeStem(name)
+			if baseID == "" {
+				baseID = "source"
+			}
+			id = baseID
+			for i := 2; seenID[id]; i++ {
+				id = fmt.Sprintf("%s-%d", baseID, i)
+			}
 		}
 		seenID[id] = true
 		out = append(out, Source{ID: id, Name: name, Path: cleaned})
@@ -92,6 +96,9 @@ func AddSource(vaultPath, dirPath, displayName string) ([]Source, error) {
 
 	m, err := readMeta(vaultPath)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read vault metadata: %w", err)
+		}
 		m = Meta{Name: filepath.Base(vaultPath), Template: "existing"}
 	}
 	next := append(m.Sources, Source{Name: displayName, Path: cleaned})
@@ -107,7 +114,10 @@ func AddSource(vaultPath, dirPath, displayName string) ([]Source, error) {
 func RemoveSource(vaultPath, id string) ([]Source, error) {
 	m, err := readMeta(vaultPath)
 	if err != nil {
-		return []Source{}, nil
+		if errors.Is(err, os.ErrNotExist) {
+			return []Source{}, nil
+		}
+		return nil, fmt.Errorf("read vault metadata: %w", err)
 	}
 	next := make([]Source, 0, len(m.Sources))
 	for _, s := range m.Sources {

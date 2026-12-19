@@ -55,6 +55,7 @@
 
   onMount(async () => {
     uiStore.apply();
+    vaultStore.setBeforeVaultChange(() => editorStore.saveNow());
     await Promise.all([
       vaultStore.load(),
       call(AppService.Info())

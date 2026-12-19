@@ -17,6 +17,7 @@
   const initial = parseBugFile(editorStore.draftText);
 
   let headerLines = $state<string[]>(initial.headerLines);
+  let trailingLines = $state<string[]>(initial.trailingLines);
   let bugs = $state<BugEntry[]>(initial.bugs);
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
@@ -59,7 +60,7 @@
   });
 
   function commit(): void {
-    editorStore.updateText(serializeBugFile(headerLines, bugs));
+    editorStore.updateText(serializeBugFile(headerLines, bugs, trailingLines));
   }
 
   function addBug(e: SubmitEvent): void {
@@ -194,6 +195,7 @@
     if (next === "tracker") {
       const parsed = parseBugFile(editorStore.draftText);
       headerLines = parsed.headerLines;
+      trailingLines = parsed.trailingLines;
       bugs = parsed.bugs;
     }
     mode = next;
