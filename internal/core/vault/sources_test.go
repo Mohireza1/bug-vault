@@ -75,3 +75,28 @@ func TestBuildSourceTreesMarksMissing(t *testing.T) {
 		t.Fatalf("expected missing flag true, got %+v", trees)
 	}
 }
+
+func TestVaultFileSource(t *testing.T) {
+	parent := t.TempDir()
+	singleFile := filepath.Join(t.TempDir(), "smoke.spec.ts")
+	if err := os.WriteFile(singleFile, []byte("test('ok', () => {})"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	entry, err := CreateVault(parent, "FileSrc", "blank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := AddSource(entry.Path, singleFile, "")
+	if err != nil {
+		t.Fatalf("AddSource should allow files: %v", err)
+	}
+	trees := BuildSourceTrees(sources)
+	if len(trees) != 1 || trees[0].Missing || trees[0].IsDir {
+		t.Fatalf("expected single file SourceNode, got %+v", trees)
+	}
+	base, inner, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID)
+	if err != nil || base != filepath.Dir(singleFile) || inner != "smoke.spec.ts" {
+		t.Fatalf("ResolveTarget file got (%q, %q, %v)", base, inner, err)
+	}
+}

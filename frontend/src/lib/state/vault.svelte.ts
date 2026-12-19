@@ -92,6 +92,15 @@ class VaultStore {
     }
   }
 
+  async pickFile(title: string, startDir = ""): Promise<string> {
+    try {
+      return await call(VaultService.PickFile(title, startDir));
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return "";
+    }
+  }
+
   async createVault(
     parentDir: string,
     name: string,
@@ -151,6 +160,12 @@ class VaultStore {
       this.error = e instanceof Error ? e.message : String(e);
       return false;
     }
+  }
+
+  async addSourceFile(): Promise<boolean> {
+    const target = await this.pickFile("Add Source File", "");
+    if (!target) return false;
+    return this.addSource(target, "");
   }
 
   async removeSource(id: string): Promise<void> {

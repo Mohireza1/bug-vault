@@ -14,18 +14,19 @@ const SourcePrefix = "@src/"
 
 const maxSourceDepth = 5
 
-// Source is an external directory linked into a project vault's file tree.
+// Source is an external directory or file linked into a project vault's file tree.
 type Source struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Path string `json:"path"`
 }
 
-// SourceNode pairs a Source with its scanned directory children.
+// SourceNode pairs a Source with its scanned directory children (or marks a single linked file).
 type SourceNode struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Path     string `json:"path"`
+	IsDir    bool   `json:"isDir"`
 	Missing  bool   `json:"missing"`
 	Children []Node `json:"children"`
 }
@@ -77,21 +78,17 @@ func NormalizeSources(inputs []Source) []Source {
 	return out
 }
 
-// AddSource appends an external directory to the vault's .bugvault/vault.json.
-func AddSource(vaultPath, dirPath, displayName string) ([]Source, error) {
-	cleaned := filepath.Clean(strings.TrimSpace(dirPath))
+// AddSource appends an external directory or file to the vault's .bugvault/vault.json.
+func AddSource(vaultPath, targetPath, displayName string) ([]Source, error) {
+	cleaned := filepath.Clean(strings.TrimSpace(targetPath))
 	if cleaned == "" || cleaned == "." {
 		return nil, fmt.Errorf("source path required: %w", ErrInvalidName)
 	}
-	st, err := os.Stat(cleaned)
-	if err != nil {
+	if _, err := os.Stat(cleaned); err != nil {
 		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("source %q: %w", cleaned, ErrNotFound)
 		}
 		return nil, fmt.Errorf("stat source: %w", err)
-	}
-	if !st.IsDir() {
-		return nil, fmt.Errorf("source path is not a directory: %w", ErrInvalidName)
 	}
 
 	m, err := readMeta(vaultPath)
@@ -144,11 +141,17 @@ func BuildSourceTrees(sources []Source) []SourceNode {
 			Children: []Node{},
 		}
 		st, err := os.Stat(s.Path)
-		if err != nil || !st.IsDir() {
+		if err != nil {
 			sn.Missing = true
 			out = append(out, sn)
 			continue
 		}
+		if !st.IsDir() {
+			sn.IsDir = false
+			out = append(out, sn)
+			continue
+		}
+		sn.IsDir = true
 		children, err := readDirNodesDepth(s.Path, "", SourcePrefix+s.ID, 0, maxSourceDepth)
 		if err != nil {
 			sn.Missing = true
@@ -176,6 +179,9 @@ func ResolveTarget(vaultRoot, relPath string) (baseDir, innerRel string, err err
 	for _, s := range ReadSources(vaultRoot) {
 		if s.ID == id {
 			if !hasSub || sub == "" {
+				if st, err := os.Stat(s.Path); err == nil && !st.IsDir() {
+					return filepath.Dir(s.Path), filepath.Base(s.Path), nil
+				}
 				return s.Path, "", nil
 			}
 			return s.Path, sub, nil

@@ -633,6 +633,27 @@ def test_example(page: Page) -> None:
           </button>
           <button
             type="button"
+            onclick={() => void vaultStore.addSourceFile()}
+            class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+            title="Link source file"
+            aria-label="Link source file"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+              <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+            </svg>
+          </button>
+          <button
+            type="button"
             onclick={() => void vaultStore.addSource()}
             class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
             title="Link source folder"
@@ -643,11 +664,14 @@ def test_example(page: Page) -> None:
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="1.75"
+              stroke-width="1.6"
               stroke-linecap="round"
+              stroke-linejoin="round"
               aria-hidden="true"
             >
-              <path d="M12 5v14M5 12h14" />
+              <path
+                d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+              />
             </svg>
           </button>
         </div>
@@ -655,55 +679,77 @@ def test_example(page: Page) -> None:
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if vaultStore.sources.length === 0}
-          <p class="px-2 py-1 text-[11.5px] text-subtle">No linked folders.</p>
+          <p class="px-2 py-1 text-[11.5px] text-subtle">No linked sources.</p>
         {:else}
           {#each vaultStore.sources as src (src.id)}
             {@const key = `@src/${src.id}`}
             {@const isOpen = !!vaultStore.expanded[key]}
             <div role="none">
               <div
-                class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] text-muted transition-colors hover:bg-hover/80 hover:text-text"
+                class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
+                  key && !src.isDir
+                  ? 'bg-surface text-text'
+                  : 'text-muted hover:bg-hover/80 hover:text-text'}"
                 title={src.path}
               >
                 <button
                   type="button"
                   role="treeitem"
-                  aria-selected={false}
-                  aria-expanded={isOpen}
+                  aria-selected={!src.isDir && vaultStore.selectedPath === key}
+                  aria-expanded={src.isDir ? isOpen : undefined}
                   aria-level={1}
                   tabindex={-1}
                   data-tree-path={key}
-                  data-tree-dir="true"
-                  onclick={() => vaultStore.toggleDir(key)}
+                  data-tree-dir={src.isDir ? "true" : "false"}
+                  onclick={() =>
+                    src.isDir ? vaultStore.toggleDir(key) : vaultStore.selectNode(key)}
                   class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
-                  <svg
-                    class="h-3 w-3 shrink-0 text-subtle transition-transform {isOpen
-                      ? 'rotate-90'
-                      : ''}"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                  <svg
-                    class="h-3.5 w-3.5 shrink-0 {src.missing ? 'text-danger' : 'text-h2'}"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                  </svg>
+                  {#if src.isDir}
+                    <svg
+                      class="h-3 w-3 shrink-0 text-subtle transition-transform {isOpen
+                        ? 'rotate-90'
+                        : ''}"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                    <svg
+                      class="h-3.5 w-3.5 shrink-0 {src.missing ? 'text-danger' : 'text-h2'}"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                    </svg>
+                  {:else}
+                    <svg
+                      class="ml-4 h-3.5 w-3.5 shrink-0 {src.missing
+                        ? 'text-danger'
+                        : 'text-accent'}"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                    </svg>
+                  {/if}
                   <span class="truncate">{src.name}</span>
                   {#if src.missing}
                     <span class="shrink-0 text-[10px] text-danger">(missing)</span>

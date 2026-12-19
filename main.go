@@ -54,13 +54,29 @@ func main() {
 		return dlg.PromptForSingleSelection()
 	}
 
+	pickFile := func(title, startDir string) (string, error) {
+		dlg := app.Dialog.OpenFile().
+			CanChooseDirectories(false).
+			CanChooseFiles(true).
+			SetTitle(title)
+		if startDir != "" {
+			dlg.SetDirectory(startDir)
+		}
+		if win != nil {
+			dlg.AttachToWindow(win)
+		}
+		return dlg.PromptForSingleSelection()
+	}
+
+	vaultSvc := services.NewVaultServiceWithPickers(dataDir, pickDir, pickFile)
+
 	app = application.New(application.Options{
 		Name:        "Bug Vault",
 		Description: "Write, organize and share QA bugs",
 		Logger:      logger,
 		Services: []application.Service{
 			application.NewService(services.NewAppService()),
-			application.NewService(services.NewVaultService(dataDir, pickDir)),
+			application.NewService(vaultSvc),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

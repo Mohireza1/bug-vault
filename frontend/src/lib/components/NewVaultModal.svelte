@@ -71,8 +71,15 @@
     localError = null;
   }
 
-  async function browseSource(): Promise<void> {
+  async function browseSourceFolder(): Promise<void> {
     const picked = await vaultStore.pickFolder("Add Source Folder", "");
+    if (picked) {
+      addSourcePath(picked);
+    }
+  }
+
+  async function browseSourceFile(): Promise<void> {
+    const picked = await vaultStore.pickFile("Add Source File", "");
     if (picked) {
       addSourcePath(picked);
     }
@@ -370,7 +377,7 @@
           <div class="flex gap-1.5">
             <input
               bind:value={sourceInput}
-              placeholder="Paste folder path…"
+              placeholder="Paste folder or file path…"
               aria-label="Source folder path"
               onkeydown={(e) => {
                 if (e.key === "Enter" && sourceInput.trim()) {
@@ -389,10 +396,46 @@
             </button>
             <button
               type="button"
-              onclick={browseSource}
-              class="h-8 shrink-0 rounded border border-border bg-surface px-2.5 text-[12px] text-text transition-colors hover:bg-hover"
+              onclick={browseSourceFolder}
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-surface text-muted transition-colors hover:bg-hover hover:text-text"
+              title="Browse folder"
+              aria-label="Browse folder"
             >
-              Browse…
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onclick={browseSourceFile}
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-surface text-muted transition-colors hover:bg-hover hover:text-text"
+              title="Browse file"
+              aria-label="Browse file"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+              </svg>
             </button>
           </div>
 
@@ -400,7 +443,7 @@
             <p
               class="rounded border border-dashed border-border py-6 text-center text-[12px] text-subtle"
             >
-              No source folders added. You can skip this or link folders later.
+              No sources added. You can skip this or link folders/files later.
             </p>
           {:else}
             <div

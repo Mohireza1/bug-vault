@@ -104,8 +104,8 @@ describe("FileTree", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     vaultStore.sources = [
-      { id: "web", name: "web", path: "C:\\repos\\web", missing: false, children: [] },
-      { id: "api", name: "api", path: "D:\\repos\\api", missing: false, children: [] },
+      { id: "web", name: "web", path: "C:\\repos\\web", isDir: true, missing: false, children: [] },
+      { id: "api", name: "api", path: "D:\\repos\\api", isDir: true, missing: false, children: [] },
     ];
 
     render(FileTree);

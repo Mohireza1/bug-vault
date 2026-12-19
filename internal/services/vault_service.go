@@ -27,9 +27,10 @@ type VaultState struct {
 
 // VaultService exposes vault switching, creation, and in-app file tree actions.
 type VaultService struct {
-	mu      sync.Mutex
-	dataDir string
-	pickDir DirPicker
+	mu       sync.Mutex
+	dataDir  string
+	pickDir  DirPicker
+	pickFile DirPicker
 }
 
 // NewVaultService creates a VaultService persisting its registry in dataDir.
@@ -37,6 +38,15 @@ func NewVaultService(dataDir string, pickDir DirPicker) *VaultService {
 	return &VaultService{
 		dataDir: dataDir,
 		pickDir: pickDir,
+	}
+}
+
+// NewVaultServiceWithPickers creates a VaultService with both folder and file pickers.
+func NewVaultServiceWithPickers(dataDir string, pickDir, pickFile DirPicker) *VaultService {
+	return &VaultService{
+		dataDir:  dataDir,
+		pickDir:  pickDir,
+		pickFile: pickFile,
 	}
 }
 
@@ -58,6 +68,19 @@ func (s *VaultService) PickFolder(title, startDir string) (string, error) {
 		return "", apperr.Wrap(err)
 	}
 	return dir, nil
+}
+
+// PickFile opens a native file picker for linking a single source file.
+// Returns "" if the user cancelled.
+func (s *VaultService) PickFile(title, startDir string) (string, error) {
+	if s.pickFile == nil {
+		return "", apperr.New(apperr.KindInternal, "file picker is not configured")
+	}
+	file, err := s.pickFile(title, startDir)
+	if err != nil {
+		return "", apperr.Wrap(err)
+	}
+	return file, nil
 }
 
 // CreateVault creates a new project vault from a template and protocol (with

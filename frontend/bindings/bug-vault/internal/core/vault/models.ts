@@ -93,7 +93,7 @@ export interface Protocol {
 }
 
 /**
- * Source is an external directory linked into a project vault's file tree.
+ * Source is an external directory or file linked into a project vault's file tree.
  */
 export interface Source {
     "id": string;
@@ -102,12 +102,13 @@ export interface Source {
 }
 
 /**
- * SourceNode pairs a Source with its scanned directory children.
+ * SourceNode pairs a Source with its scanned directory children (or marks a single linked file).
  */
 export interface SourceNode {
     "id": string;
     "name": string;
     "path": string;
+    "isDir": boolean;
     "missing": boolean;
     "children": Node[] | null;
 }

@@ -96,6 +96,14 @@ export function ParseTestFile(relPath: string): $CancellablePromise<tests$0.File
 }
 
 /**
+ * PickFile opens a native file picker for linking a single source file.
+ * Returns "" if the user cancelled.
+ */
+export function PickFile(title: string, startDir: string): $CancellablePromise<string> {
+    return $Call.ByID(421299603, title, startDir);
+}
+
+/**
  * PickFolder opens a native folder picker for selecting a parent directory or
  * an existing vault folder. Returns "" if the user cancelled.
  */
