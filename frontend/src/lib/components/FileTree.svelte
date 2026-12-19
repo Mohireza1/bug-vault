@@ -1,9 +1,24 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import { QASE_STARTER_JSON } from "../editor/qase";
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+
+  onMount(() => {
+    const silentRefresh = (): void => {
+      if (document.visibilityState !== "visible") return;
+      if (!vaultStore.activePath || creatingKind || pendingAction) return;
+      void vaultStore.refreshTree(true);
+    };
+    const timer = setInterval(silentRefresh, 3000);
+    window.addEventListener("focus", silentRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", silentRefresh);
+    };
+  });
 
   let creatingKind = $state<"file" | "folder" | null>(null);
   let createPrefix = $state<string>("");
@@ -502,28 +517,6 @@ def test_example(page: Page) -> None:
         >
           <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
           <path d="M12 11v4M10 13h4" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => vaultStore.refreshTree()}
-        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
-        title="Refresh"
-        aria-label="Refresh"
-        disabled={!vaultStore.activePath}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-          <path d="M21 3v6h-6" />
         </svg>
       </button>
     </div>

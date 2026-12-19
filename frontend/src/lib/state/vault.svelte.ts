@@ -33,6 +33,7 @@ class VaultStore {
 
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private beforeVaultChange: (() => Promise<boolean>) | null = null;
+  private refreshInFlight = false;
 
   activeVault = $derived(this.vaults.find((v) => v.path === this.activePath) ?? null);
 
@@ -233,14 +234,30 @@ class VaultStore {
     }
   }
 
-  async refreshTree(): Promise<void> {
-    if (!this.activePath) return;
-    this.error = null;
+  async refreshTree(silent = false): Promise<void> {
+    if (!this.activePath || this.refreshInFlight) return;
+    this.refreshInFlight = true;
+    if (!silent) this.error = null;
     try {
       const s = await call(VaultService.State());
-      this.applyState(s);
+      const nextTree = s.tree ?? [];
+      const nextSources = s.sources ?? [];
+      if (this.activePath !== s.activePath) {
+        this.applyState(s);
+        return;
+      }
+      if (JSON.stringify(this.tree) !== JSON.stringify(nextTree)) {
+        this.tree = nextTree;
+      }
+      if (JSON.stringify(this.sources) !== JSON.stringify(nextSources)) {
+        this.sources = nextSources;
+      }
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      if (!silent) {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
+    } finally {
+      this.refreshInFlight = false;
     }
   }
 
