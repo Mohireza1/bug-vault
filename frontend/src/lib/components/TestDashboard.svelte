@@ -1,0 +1,236 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { TestState, VaultService, call, type TestCase, type TestFileReport } from "../ipc";
+  import TestSuiteBlock from "./TestSuiteBlock.svelte";
+
+  interface Props {
+    relPath: string;
+  }
+
+  let { relPath }: Props = $props();
+
+  let report = $state<TestFileReport | null>(null);
+  let loading = $state(true);
+  let error = $state<string | null>(null);
+  let query = $state("");
+  let stateFilter = $state<"all" | "skipped">("all");
+  let tagFilter = $state<string | null>(null);
+
+  async function load(): Promise<void> {
+    loading = true;
+    error = null;
+    try {
+      report = await call(VaultService.ParseTestFile(relPath));
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(() => {
+    void load();
+  });
+
+  function matches(tc: TestCase): boolean {
+    if (stateFilter === "skipped" && tc.state !== TestState.StateSkipped) {
+      return false;
+    }
+    if (tagFilter && !(tc.tags ?? []).includes(tagFilter)) {
+      return false;
+    }
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      tc.title.toLowerCase().includes(q) ||
+      tc.description.toLowerCase().includes(q) ||
+      (tc.tags ?? []).some((t) => t.toLowerCase().includes(q)) ||
+      (tc.steps ?? []).some((s) => s.toLowerCase().includes(q))
+    );
+  }
+
+  const topTests = $derived((report?.tests ?? []).filter(matches));
+  const suites = $derived(report?.suites ?? []);
+  const tags = $derived(report?.tags ?? []);
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col bg-bg">
+  {#if loading}
+    <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+      Reading tests…
+    </div>
+  {:else if error}
+    <div class="flex h-full items-center justify-center p-8 text-[12.5px] text-danger">
+      {error}
+    </div>
+  {:else if report}
+    <!-- Summary & filter bar -->
+    <div
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-2"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          class="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] font-medium {report.language ===
+          'py'
+            ? 'text-h2'
+            : 'text-h1'}"
+        >
+          {report.language === "py" ? "Playwright · Python" : "Playwright · TS"}
+        </span>
+        <span class="font-mono text-[11.5px] text-muted">
+          {report.total}
+          {report.total === 1 ? "test" : "tests"}
+        </span>
+        {#if report.skipped > 0}
+          <span class="font-mono text-[11.5px] text-h3">
+            · {report.skipped} skipped
+          </span>
+        {/if}
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <input
+          bind:value={query}
+          placeholder="Filter tests…"
+          aria-label="Filter tests"
+          class="h-6 w-40 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+        />
+
+        <div class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]">
+          <button
+            type="button"
+            onclick={() => (stateFilter = "all")}
+            aria-pressed={stateFilter === "all"}
+            class="rounded-sm px-2 py-0.5 {stateFilter === 'all'
+              ? 'bg-surface text-text'
+              : 'text-subtle hover:text-text'}"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            onclick={() => (stateFilter = "skipped")}
+            aria-pressed={stateFilter === "skipped"}
+            class="rounded-sm px-2 py-0.5 {stateFilter === 'skipped'
+              ? 'bg-surface text-h3'
+              : 'text-subtle hover:text-text'}"
+          >
+            Skipped
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onclick={() => void load()}
+          class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted transition-colors hover:bg-hover hover:text-text"
+          title="Refresh tests"
+          aria-label="Refresh tests"
+        >
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    {#if tags.length > 0}
+      <div
+        class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-1.5"
+      >
+        {#each tags as tag (tag)}
+          <button
+            type="button"
+            onclick={() => (tagFilter = tagFilter === tag ? null : tag)}
+            aria-pressed={tagFilter === tag}
+            class="rounded px-2 py-0.5 font-mono text-[11px] transition-colors {tagFilter === tag
+              ? 'bg-italic/20 text-italic'
+              : 'bg-surface text-muted hover:text-text'}"
+          >
+            {tag}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    <!-- Suites and tests -->
+    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      {#if report.total === 0}
+        <p class="py-12 text-center text-[12.5px] text-subtle">
+          No tests detected in {report.name}.
+        </p>
+      {:else}
+        <div class="space-y-3">
+          {#if topTests.length > 0}
+            <section
+              class="rounded-md border border-border bg-sidebar/50 p-2"
+              aria-label="Top-level tests"
+            >
+              {#each topTests as tc (tc.id)}
+                <article class="rounded px-2.5 py-2 transition-colors hover:bg-hover/40">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span
+                      class="h-2 w-2 shrink-0 rounded-full {tc.state === TestState.StateSkipped
+                        ? 'bg-h3'
+                        : 'bg-subtle'}"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="text-[13px] font-medium text-text">{tc.title}</span>
+                    {#if tc.only}
+                      <span
+                        class="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] text-accent"
+                      >
+                        only
+                      </span>
+                    {/if}
+                    {#if tc.state === TestState.StateSkipped}
+                      <span class="rounded bg-h3/15 px-1.5 py-0.5 text-[10.5px] text-h3">
+                        skipped{tc.skipReason ? `: ${tc.skipReason}` : ""}
+                      </span>
+                    {/if}
+                    {#each tc.tags ?? [] as tag (tag)}
+                      <span
+                        class="rounded bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-italic"
+                      >
+                        {tag}
+                      </span>
+                    {/each}
+                    <span class="ml-auto font-mono text-[10.5px] text-subtle">L{tc.line}</span>
+                  </div>
+                  {#if tc.description}
+                    <p class="mt-1 pl-4 text-[12px] text-muted">{tc.description}</p>
+                  {/if}
+                  {#if tc.steps && tc.steps.length > 0}
+                    <ol class="mt-1.5 space-y-0.5 pl-4 text-[12px] text-muted">
+                      {#each tc.steps as step, idx (idx)}
+                        <li class="flex items-start gap-2">
+                          <span class="w-4 shrink-0 font-mono text-[11px] text-subtle">
+                            {idx + 1}.
+                          </span>
+                          <span>{step}</span>
+                        </li>
+                      {/each}
+                    </ol>
+                  {/if}
+                </article>
+              {/each}
+            </section>
+          {/if}
+
+          {#each suites as suite (suite.name + ":" + suite.line)}
+            <TestSuiteBlock {suite} depth={0} {matches} />
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
