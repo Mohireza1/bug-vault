@@ -84,6 +84,10 @@
 
   function handleMouseMove(e: MouseEvent): void {
     if (!resizing) return;
+    if ((e.buttons & 1) === 0) {
+      resizing = false;
+      return;
+    }
     uiStore.setSidebarWidth(e.clientX / (uiStore.scale || 1));
   }
 

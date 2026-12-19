@@ -42,6 +42,10 @@
 
   function handleSourcesMove(e: MouseEvent): void {
     if (!resizingSources) return;
+    if ((e.buttons & 1) === 0) {
+      resizingSources = false;
+      return;
+    }
     const scale = uiStore.scale || 1;
     const delta = (resizeStartY - e.clientY) / scale;
     uiStore.setSourcesHeight(resizeStartHeight + delta);
