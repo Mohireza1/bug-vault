@@ -84,6 +84,32 @@ describe("EditorPane", () => {
     expect(screen.queryByRole("menu", { name: "Editor actions" })).toBeNull();
   });
 
+  it("inserts and edits links via the inline link popover", async () => {
+    editorStore.file = {
+      relPath: "bugs/links.md",
+      name: "links.md",
+      kind: FileKind.KindMarkdown,
+      size: 20,
+      text: "",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = "";
+
+    const { container } = render(EditorPane);
+    await fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(screen.getByRole("dialog", { name: "Insert link" })).toBeTruthy();
+
+    await fireEvent.input(screen.getByLabelText("URL"), { target: { value: "example.com" } });
+    await fireEvent.input(screen.getByLabelText("Text"), { target: { value: "Example Site" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+
+    const anchor = container.querySelector("a");
+    expect(anchor?.getAttribute("href")).toBe("https://example.com");
+    expect(anchor?.textContent).toBe("Example Site");
+    expect(editorStore.draftText).toContain("[Example Site](https://example.com)");
+  });
+
   it("highlights fenced code blocks with lowlight tokens", () => {
     editorStore.file = {
       relPath: "bugs/code.md",

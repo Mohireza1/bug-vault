@@ -21,6 +21,7 @@
     | "quote"
     | "codeBlock"
     | "divider"
+    | "link"
     | "undo"
     | "redo"
     | "save"
@@ -296,6 +297,20 @@
       aria-hidden="true"
     >
       <path d="M4 12h16" />
+    </svg>
+  {:else if name === "link"}
+    <svg
+      class="h-3.5 w-3.5 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </svg>
   {:else if name === "undo"}
     <svg

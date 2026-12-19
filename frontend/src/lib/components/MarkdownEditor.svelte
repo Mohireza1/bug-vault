@@ -107,8 +107,126 @@
 
   let bubble = $state<{ x: number; y: number } | null>(null);
   let contextMenu = $state<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  let linkDialog = $state<{
+    x: number;
+    y: number;
+    url: string;
+    text: string;
+    hasExisting: boolean;
+    from: number;
+    to: number;
+  } | null>(null);
+  let linkUrlInput = $state<HTMLInputElement | null>(null);
   let isPointerSelecting = false;
   let bubbleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function normalizeLinkUrl(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    if (/^(https?:|mailto:|#|\/|\.\.?\/)/i.test(trimmed)) return trimmed;
+    if (/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(trimmed)) return `https://${trimmed}`;
+    return trimmed;
+  }
+
+  function isSafeExternalUrl(url: string): boolean {
+    return /^(https?:|mailto:)/i.test(url.trim());
+  }
+
+  function openLinkDialog(): void {
+    if (!editor || mode !== "rich") return;
+    contextMenu = null;
+    bubble = null;
+    clearBubbleTimer();
+
+    const active = editor.isActive("link");
+    if (active) {
+      editor.chain().focus().extendMarkRange("link").run();
+    }
+    const { from, to } = editor.state.selection;
+    const selectedText = from !== to ? editor.state.doc.textBetween(from, to, " ") : "";
+    const existingHref = active ? String(editor.getAttributes("link").href ?? "") : "";
+
+    const scale = uiStore.scale || 1;
+    let x = window.innerWidth / scale / 2;
+    let y = 120;
+    try {
+      const start = editor.view.coordsAtPos(from);
+      const end = editor.view.coordsAtPos(to);
+      x = (start.left + end.right) / 2 / scale;
+      y = (end.bottom + 8) / scale;
+      const maxX = window.innerWidth / scale - 165;
+      const maxY = window.innerHeight / scale - 180;
+      x = Math.max(165, Math.min(x, maxX));
+      y = Math.max(56, Math.min(y, maxY));
+    } catch {
+      // Fallback coordinates when coordsAtPos is unavailable (e.g. jsdom).
+    }
+
+    linkDialog = {
+      x,
+      y,
+      url: existingHref,
+      text: selectedText,
+      hasExisting: active,
+      from,
+      to,
+    };
+    queueMicrotask(() => {
+      linkUrlInput?.focus();
+      linkUrlInput?.select();
+    });
+  }
+
+  function closeLinkDialog(refocusEditor = true): void {
+    linkDialog = null;
+    if (refocusEditor && editor && mode === "rich") {
+      editor.commands.focus();
+    }
+  }
+
+  function applyLink(e: SubmitEvent): void {
+    e.preventDefault();
+    if (!editor || !linkDialog) return;
+    const url = normalizeLinkUrl(linkDialog.url);
+    const { from, to } = linkDialog;
+    if (!url) {
+      if (linkDialog.hasExisting) {
+        editor.chain().focus().setTextSelection({ from, to }).unsetLink().run();
+      }
+      linkDialog = null;
+      return;
+    }
+
+    const displayText = linkDialog.text.trim() || (from === to ? url : "");
+    const chain = editor.chain().focus().setTextSelection({ from, to });
+    if (displayText) {
+      chain
+        .insertContent({
+          type: "text",
+          text: displayText,
+          marks: [{ type: "link", attrs: { href: url } }],
+        })
+        .run();
+    } else {
+      chain.setLink({ href: url }).run();
+    }
+    linkDialog = null;
+  }
+
+  function removeLink(): void {
+    if (!editor || !linkDialog) return;
+    const { from, to } = linkDialog;
+    editor.chain().focus().setTextSelection({ from, to }).unsetLink().run();
+    linkDialog = null;
+  }
+
+  function openCurrentLink(): void {
+    if (!linkDialog) return;
+    const url = normalizeLinkUrl(linkDialog.url);
+    if (isSafeExternalUrl(url)) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
 
   function clearBubbleTimer(): void {
     if (bubbleTimer) {
@@ -372,6 +490,14 @@
             icon: "divider",
             onSelect: () => runCmd((e) => e.chain().focus().setHorizontalRule().run()),
           },
+          { kind: "separator" },
+          {
+            kind: "action",
+            label: "Link",
+            icon: "link",
+            shortcut: "Ctrl+K",
+            onSelect: () => openLinkDialog(),
+          },
         ],
       },
       { kind: "separator" },
@@ -419,8 +545,20 @@
 
   function handleWindowKey(e: KeyboardEvent): void {
     if (e.key === "Escape") {
+      if (linkDialog) {
+        e.preventDefault();
+        closeLinkDialog(true);
+        return;
+      }
       contextMenu = null;
       bubble = null;
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && mode === "rich") {
+      if (editor?.isFocused || linkDialog) {
+        e.preventDefault();
+        openLinkDialog();
+      }
     }
   }
 
@@ -500,6 +638,14 @@
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
           codeBlock: false,
+          link: {
+            openOnClick: false,
+            autolink: true,
+            linkOnPaste: true,
+            HTMLAttributes: {
+              rel: "noopener noreferrer nofollow",
+            },
+          },
         }),
         VaultCodeBlock.configure({ lowlight }),
         Markdown,
@@ -805,6 +951,30 @@
           <path d="M4 12h16" />
         </svg>
       </button>
+      <button
+        type="button"
+        onclick={openLinkDialog}
+        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive('link')
+          ? 'bg-surface text-accent'
+          : 'text-muted hover:bg-hover hover:text-text'}"
+        title="Insert or edit link (Ctrl+K)"
+        aria-label="Link"
+        aria-pressed={isActive("link")}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+      </button>
 
       <span class="mx-1 h-3.5 w-px bg-border" aria-hidden="true"></span>
 
@@ -1065,6 +1235,106 @@
         <path d="M3 21c3 0 7-1 7-8V5H4v8h4c0 2-1 4-5 4M14 21c3 0 7-1 7-8V5h-6v8h4c0 2-1 4-5 4" />
       </svg>
     </button>
+    <button
+      type="button"
+      onclick={openLinkDialog}
+      class="flex h-6 w-6 items-center justify-center rounded {isActive('link')
+        ? 'bg-hover text-accent'
+        : 'text-muted hover:bg-hover hover:text-text'}"
+      aria-label="Link"
+      title="Insert or edit link (Ctrl+K)"
+    >
+      <svg
+        class="h-3.5 w-3.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </svg>
+    </button>
+  </div>
+{/if}
+
+<!-- Inline link insert/edit popover -->
+{#if linkDialog && mode === "rich"}
+  <div
+    role="dialog"
+    aria-label={linkDialog.hasExisting ? "Edit link" : "Insert link"}
+    class="fixed z-50 w-80 -translate-x-1/2 rounded-md border border-border bg-sidebar p-3 shadow-2xl"
+    style="left: {linkDialog.x}px; top: {linkDialog.y}px"
+  >
+    <form onsubmit={applyLink}>
+      <div class="space-y-2">
+        <div>
+          <label for="link-url-input" class="mb-0.5 block text-[11px] font-medium text-muted">
+            URL
+          </label>
+          <input
+            id="link-url-input"
+            bind:this={linkUrlInput}
+            bind:value={linkDialog.url}
+            placeholder="https://example.com"
+            autocomplete="off"
+            class="h-7 w-full rounded border border-border bg-bg px-2 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+          />
+        </div>
+        <div>
+          <label for="link-text-input" class="mb-0.5 block text-[11px] font-medium text-muted">
+            Text
+          </label>
+          <input
+            id="link-text-input"
+            bind:value={linkDialog.text}
+            placeholder="Display text (optional)"
+            autocomplete="off"
+            class="h-7 w-full rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+          />
+        </div>
+      </div>
+      <div class="mt-2.5 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1">
+          {#if linkDialog.hasExisting}
+            <button
+              type="button"
+              onclick={removeLink}
+              class="h-7 rounded border border-border px-2 text-[11.5px] text-subtle hover:bg-hover hover:text-danger"
+            >
+              Unlink
+            </button>
+            {#if isSafeExternalUrl(normalizeLinkUrl(linkDialog.url))}
+              <button
+                type="button"
+                onclick={openCurrentLink}
+                class="h-7 rounded border border-border px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+              >
+                Open
+              </button>
+            {/if}
+          {/if}
+        </div>
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            onclick={() => closeLinkDialog(true)}
+            class="h-7 rounded border border-border px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="h-7 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90"
+          >
+            {linkDialog.hasExisting ? "Save" : "Insert"}
+          </button>
+        </div>
+      </div>
+    </form>
   </div>
 {/if}
 
