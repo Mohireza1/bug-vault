@@ -45,19 +45,20 @@
   const visibleCases = $derived(flatCases.filter(matchesCase));
   const summary = $derived(summarizeRun(flatCases, runMap));
 
-  // Group visible cases by suite breadcrumb path while preserving order.
+  // Group visible cases by unique suite ID path while preserving order.
   const groupedSuites = $derived.by(() => {
     const groups: { key: string; label: string; items: QaseFlatCase[] }[] = [];
     const byKey: Record<string, { key: string; label: string; items: QaseFlatCase[] }> =
       Object.create(null);
     for (const item of visibleCases) {
+      const key = item.suiteKey;
       const label = item.suitePath.join(" / ");
-      const existing = byKey[label];
+      const existing = byKey[key];
       if (existing) {
         existing.items.push(item);
       } else {
-        const group = { key: label, label, items: [item] };
-        byKey[label] = group;
+        const group = { key, label, items: [item] };
+        byKey[key] = group;
         groups.push(group);
       }
     }
@@ -68,16 +69,37 @@
     runnerCaseId !== null ? (flatCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
   );
 
+  // Navigate within visibleCases when the active case matches the active filter.
+  const navList = $derived.by(() => {
+    if (visibleCases.length === 0) return flatCases;
+    if (runnerCaseId !== null && visibleCases.some((c) => c.tc.id === runnerCaseId)) {
+      return visibleCases;
+    }
+    return visibleCases;
+  });
+
+  const activeNavIndex = $derived(
+    runnerCaseId !== null ? navList.findIndex((c) => c.tc.id === runnerCaseId) : -1,
+  );
+
+  const runnerFlatCase = $derived.by<QaseFlatCase | null>(() => {
+    if (!activeFlatCase) return null;
+    if (activeNavIndex !== -1) {
+      return { ...activeFlatCase, index: activeNavIndex };
+    }
+    return activeFlatCase;
+  });
+
   const activeRunState = $derived.by<QaseCaseRunState>(() => {
     if (!activeFlatCase) return { status: "untested", steps: {} };
     return runMap[activeFlatCase.tc.id] ?? { status: "untested", steps: {} };
   });
 
   const nextUntestedCase = $derived.by(() => {
-    if (flatCases.length === 0) return null;
-    const startIdx = activeFlatCase ? activeFlatCase.index + 1 : 0;
-    for (let offset = 0; offset < flatCases.length; offset++) {
-      const candidate = flatCases[(startIdx + offset) % flatCases.length]!;
+    if (navList.length === 0) return null;
+    const startIdx = activeNavIndex >= 0 ? activeNavIndex + 1 : 0;
+    for (let offset = 0; offset < navList.length; offset++) {
+      const candidate = navList[(startIdx + offset) % navList.length]!;
       const st = runMap[candidate.tc.id]?.status ?? "untested";
       if (st === "untested" && candidate.tc.id !== runnerCaseId) return candidate;
     }
@@ -107,8 +129,8 @@
     nextState.status = status;
     nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
-    if (advance && activeFlatCase.index < flatCases.length - 1) {
-      const next = flatCases[activeFlatCase.index + 1];
+    if (advance && activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
+      const next = navList[activeNavIndex + 1];
       if (next) onOpenRunner(next.tc.id);
     }
   }
@@ -116,14 +138,23 @@
   function setStepStatus(stepIndex: number, status: Exclude<QaseStepStatus, "untested">): void {
     if (!activeFlatCase) return;
     const id = activeFlatCase.tc.id;
+    const stepCount = (activeFlatCase.tc.steps ?? []).length;
     const nextState = ensureCaseState(id);
     nextState.steps[stepIndex] = nextState.steps[stepIndex] === status ? "untested" : status;
-    const derived = deriveCaseStatusFromSteps(
-      (activeFlatCase.tc.steps ?? []).length,
-      nextState.steps,
-    );
+    const derived = deriveCaseStatusFromSteps(stepCount, nextState.steps);
     if (derived) {
       nextState.status = derived;
+    } else if (nextState.status !== "invalid") {
+      let anyMarked = false;
+      for (let i = 0; i < stepCount; i++) {
+        if ((nextState.steps[i] ?? "untested") !== "untested") {
+          anyMarked = true;
+          break;
+        }
+      }
+      if (!anyMarked) {
+        nextState.status = "untested";
+      }
     }
     nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
@@ -138,14 +169,14 @@
   }
 
   function goPrev(): void {
-    if (!activeFlatCase || activeFlatCase.index <= 0) return;
-    const prev = flatCases[activeFlatCase.index - 1];
+    if (activeNavIndex <= 0) return;
+    const prev = navList[activeNavIndex - 1];
     if (prev) onOpenRunner(prev.tc.id);
   }
 
   function goNext(): void {
-    if (!activeFlatCase || activeFlatCase.index >= flatCases.length - 1) return;
-    const next = flatCases[activeFlatCase.index + 1];
+    if (activeNavIndex < 0 || activeNavIndex >= navList.length - 1) return;
+    const next = navList[activeNavIndex + 1];
     if (next) onOpenRunner(next.tc.id);
   }
 
@@ -247,7 +278,9 @@
     <!-- Collapsed Case List -->
     <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
       {#if groupedSuites.length === 0}
-        <p class="py-12 text-center text-[12.5px] text-subtle">No matching cases.</p>
+        <p class="py-12 text-center text-[12.5px] text-subtle">
+          {flatCases.length === 0 ? "No test cases yet." : "No matching cases."}
+        </p>
       {:else}
         {#each groupedSuites as group (group.key)}
           <section class="space-y-1.5">
@@ -487,11 +520,11 @@
   </div>
 
   <!-- Right: Qase-style Runner Wizard Panel -->
-  {#if activeFlatCase}
+  {#if runnerFlatCase}
     <div class="w-full shrink-0 lg:w-[46%] lg:max-w-[560px] lg:min-w-[380px]">
       <QaseRunnerPanel
-        flatCase={activeFlatCase}
-        totalCount={flatCases.length}
+        flatCase={runnerFlatCase}
+        totalCount={activeNavIndex !== -1 ? navList.length : flatCases.length}
         runState={activeRunState}
         {autoAdvance}
         hasNextUntested={nextUntestedCase !== null}

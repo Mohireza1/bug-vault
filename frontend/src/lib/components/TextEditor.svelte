@@ -46,9 +46,10 @@
     oninput={handleInput}
     onscroll={handleScroll}
     onkeydown={handleKeydown}
+    dir="ltr"
     wrap="off"
     spellcheck="false"
     aria-label="Text editor"
-    class="min-h-0 min-w-0 flex-1 resize-none overflow-auto bg-bg px-5 py-4 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
+    class="min-h-0 min-w-0 flex-1 resize-none overflow-auto bg-bg px-5 py-4 text-left font-mono text-[13px] leading-relaxed text-text outline-none [unicode-bidi:isolate] selection:bg-accent/25"
   ></textarea>
 </div>

@@ -79,6 +79,7 @@
   }
 
   function handleWindowKeydown(e: KeyboardEvent): void {
+    if (document.querySelector('[role="dialog"]')) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable='true']")) {
       return;
@@ -475,9 +476,8 @@
       </button>
       <button
         type="button"
-        disabled={!canNext}
-        onclick={onNext}
-        class="h-7 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-40"
+        onclick={canNext ? onNext : onClose}
+        class="h-7 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90"
       >
         {canNext ? "Next case" : "Done"}
       </button>

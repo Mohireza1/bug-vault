@@ -64,4 +64,29 @@ describe("tasks markdown parser/serializer", () => {
     expect(parsed.tasks[0]!.title).toBe("Fix `[priority:: p0]` parsing");
     expect(parsed.tasks[0]!.priority).toBe("p2");
   });
+
+  it("keeps indented checklists inside trailing notes and preserves subtask extras", () => {
+    const raw = [
+      "- [ ] Parent [priority:: p2] [created:: 2026-12-19 10:00]",
+      "\t- [ ] Sub [priority:: p0] [due:: 2026-12-20]",
+      "",
+      "## Notes",
+      "\t- [ ] Do not steal this note",
+      "",
+    ].join("\n");
+    const parsed = parseTaskFile(raw, now);
+    expect(parsed.tasks).toHaveLength(1);
+    expect(parsed.tasks[0]!.subtasks).toHaveLength(1);
+    expect(parsed.tasks[0]!.subtasks[0]!.extras).toEqual([
+      { key: "priority", value: "p0" },
+      { key: "due", value: "2026-12-20" },
+    ]);
+    expect(parsed.trailingLines).toEqual(["## Notes", "\t- [ ] Do not steal this note"]);
+  });
+
+  it("rejects impossible calendar due dates", () => {
+    const raw = "- [ ] Bad date [due:: 2026-02-30] [created:: 2026-12-19 10:00]\n";
+    const parsed = parseTaskFile(raw, now);
+    expect(parsed.tasks[0]!.due).toBeNull();
+  });
 });

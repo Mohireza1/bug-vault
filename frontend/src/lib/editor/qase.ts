@@ -255,27 +255,30 @@ export type QaseRunMap = Record<number, QaseCaseRunState>;
 export interface QaseFlatCase {
   tc: QaseCase;
   suitePath: string[];
+  suiteKey: string;
   index: number;
 }
 
 /**
  * Flattens all cases across nested suites in display order, recording each
- * case's suite breadcrumb path for the Preview page and Runner wizard.
+ * case's suite breadcrumb path and unique ID-based suite key.
  */
 export function flattenQaseCases(suites: QaseSuite[]): QaseFlatCase[] {
   const out: QaseFlatCase[] = [];
-  const walk = (list: QaseSuite[], path: string[]): void => {
+  const walk = (list: QaseSuite[], path: string[], idPath: number[]): void => {
     for (const suite of list) {
       const nextPath = [...path, suite.title || `Suite ${suite.id}`];
+      const nextIdPath = [...idPath, suite.id];
+      const suiteKey = nextIdPath.join(":");
       for (const tc of suite.cases ?? []) {
-        out.push({ tc, suitePath: nextPath, index: out.length });
+        out.push({ tc, suitePath: nextPath, suiteKey, index: out.length });
       }
       if (Array.isArray(suite.suites) && suite.suites.length > 0) {
-        walk(suite.suites, nextPath);
+        walk(suite.suites, nextPath, nextIdPath);
       }
     }
   };
-  walk(suites, []);
+  walk(suites, [], []);
   return out;
 }
 

@@ -52,7 +52,12 @@ function normalizePriority(raw: string | undefined): TaskPriority {
 
 function normalizeDue(raw: string | undefined): string | null {
   const trimmed = (raw ?? "").trim();
-  return DUE_RE.test(trimmed) ? trimmed : null;
+  if (!DUE_RE.test(trimmed)) return null;
+  const [y, m, d] = trimmed.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return trimmed;
 }
 
 export function dueState(
@@ -68,7 +73,10 @@ export function dueState(
   return "upcoming";
 }
 
-function extractFields(raw: string): {
+function extractFields(
+  raw: string,
+  allowedKeys: readonly string[] = ["priority", "due", "created", "completed"],
+): {
   title: string;
   fields: Record<string, string>;
   extras: ExtraField[];
@@ -86,12 +94,7 @@ function extractFields(raw: string): {
     .replace(FIELD_RE, (_all, k: string, v: string) => {
       const keyLower = k.toLowerCase();
       const val = v.trim();
-      if (
-        keyLower === "priority" ||
-        keyLower === "due" ||
-        keyLower === "created" ||
-        keyLower === "completed"
-      ) {
+      if (allowedKeys.includes(keyLower)) {
         fields[keyLower] = val;
       } else {
         extras.push({ key: k, value: val });
@@ -159,14 +162,15 @@ export function parseTaskFile(raw: string, now: Date = new Date()): ParsedTaskFi
   const trailingLines: string[] = [];
   const tasks: TaskEntry[] = [];
   let seenTask = false;
+  let inTrailing = false;
   const fallbackTs = formatTimestamp(now);
 
   for (const line of lines) {
-    if (seenTask && tasks.length > 0) {
+    if (seenTask && !inTrailing && tasks.length > 0) {
       const subMatch = SUB_TASK_RE.exec(line);
       if (subMatch && subMatch[1] !== undefined && subMatch[2] !== undefined) {
         const done = subMatch[1].toLowerCase() === "x";
-        const { title, fields, extras } = extractFields(subMatch[2]);
+        const { title, fields, extras } = extractFields(subMatch[2], ["completed"]);
         const sub: TaskSubtask = {
           id: nextTaskId("sub"),
           done,
@@ -179,11 +183,12 @@ export function parseTaskFile(raw: string, now: Date = new Date()): ParsedTaskFi
       }
     }
 
-    const match = TOP_TASK_RE.exec(line.trim());
+    const match = !inTrailing ? TOP_TASK_RE.exec(line) : null;
     if (!match || match[1] === undefined || match[2] === undefined) {
       if (!seenTask) {
         headerLines.push(line);
       } else {
+        inTrailing = true;
         trailingLines.push(line);
       }
       continue;

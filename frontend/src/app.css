@@ -228,7 +228,7 @@
 
 .bv-editor ul[data-type="taskList"] {
   list-style: none;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
 .bv-editor ul[data-type="taskList"] li {

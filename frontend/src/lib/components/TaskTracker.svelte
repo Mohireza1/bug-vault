@@ -75,6 +75,7 @@
     const title = newTitle.trim();
     if (!title) return;
     tasks = [createTask(title, newPriority, newDue || null), ...tasks];
+    if (statusFilter === "done") statusFilter = "open";
     newTitle = "";
     newDue = "";
     commit();
@@ -111,6 +112,7 @@
 
   function removeTask(id: string): void {
     confirmingDeleteId = null;
+    delete subtaskDrafts[id];
     tasks = tasks.filter((t) => t.id !== id);
     commit();
   }
@@ -207,6 +209,10 @@
       headerLines = parsed.headerLines;
       trailingLines = parsed.trailingLines;
       tasks = parsed.tasks;
+      editingId = null;
+      confirmingDeleteId = null;
+      subtaskDrafts = {};
+      resetDrag();
     }
     mode = next;
   }
@@ -493,7 +499,7 @@
                         onblur={() => commitEdit(task.id)}
                         onkeydown={(e) => {
                           handleFormatShortcut(e, (v) => (editValue = v));
-                          if (e.key === "Enter") commitEdit(task.id);
+                          if (e.key === "Enter" && !e.isComposing) commitEdit(task.id);
                           else if (e.key === "Escape") editingId = null;
                         }}
                         aria-label="Edit task title"
@@ -528,7 +534,11 @@
                           task.done,
                         )}"
                       >
-                        {dueState(task.due, task.done) === "overdue" ? "overdue · " : ""}due {task.due}
+                        {dueState(task.due, task.done) === "overdue"
+                          ? "overdue · "
+                          : dueState(task.due, task.done) === "today"
+                            ? "today · "
+                            : ""}due {task.due}
                       </span>
                     {/if}
 

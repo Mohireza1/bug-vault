@@ -103,6 +103,7 @@
             : 'text-muted hover:text-text'}"
           title={file.kind === "markdown" ||
           file.kind === "bugs" ||
+          file.kind === "tasks" ||
           file.kind === "cases" ||
           file.kind === "html" ||
           file.kind === "text"
