@@ -235,3 +235,164 @@ export function severityBadgeClass(severity: string): string {
       return "bg-surface text-subtle";
   }
 }
+
+export const QASE_RUN_STATUSES = ["passed", "failed", "blocked", "skipped", "invalid"] as const;
+export const QASE_STEP_STATUSES = ["passed", "failed", "blocked", "skipped"] as const;
+
+export type QaseRunResult = (typeof QASE_RUN_STATUSES)[number];
+export type QaseRunStatus = "untested" | QaseRunResult;
+export type QaseStepStatus = "untested" | (typeof QASE_STEP_STATUSES)[number];
+
+export interface QaseCaseRunState {
+  status: QaseRunStatus;
+  steps: Record<number, QaseStepStatus>;
+  note?: string;
+  updatedAt?: string;
+}
+
+export type QaseRunMap = Record<number, QaseCaseRunState>;
+
+export interface QaseFlatCase {
+  tc: QaseCase;
+  suitePath: string[];
+  index: number;
+}
+
+/**
+ * Flattens all cases across nested suites in display order, recording each
+ * case's suite breadcrumb path for the Preview page and Runner wizard.
+ */
+export function flattenQaseCases(suites: QaseSuite[]): QaseFlatCase[] {
+  const out: QaseFlatCase[] = [];
+  const walk = (list: QaseSuite[], path: string[]): void => {
+    for (const suite of list) {
+      const nextPath = [...path, suite.title || `Suite ${suite.id}`];
+      for (const tc of suite.cases ?? []) {
+        out.push({ tc, suitePath: nextPath, index: out.length });
+      }
+      if (Array.isArray(suite.suites) && suite.suites.length > 0) {
+        walk(suite.suites, nextPath);
+      }
+    }
+  };
+  walk(suites, []);
+  return out;
+}
+
+export function runStatusLabel(status: QaseRunStatus): string {
+  switch (status) {
+    case "passed":
+      return "Passed";
+    case "failed":
+      return "Failed";
+    case "blocked":
+      return "Blocked";
+    case "skipped":
+      return "Skipped";
+    case "invalid":
+      return "Invalid";
+    default:
+      return "Untested";
+  }
+}
+
+export function runStatusDotClass(status: QaseRunStatus): string {
+  switch (status) {
+    case "passed":
+      return "bg-h2";
+    case "failed":
+      return "bg-danger";
+    case "blocked":
+      return "bg-h3";
+    case "skipped":
+      return "bg-subtle";
+    case "invalid":
+      return "bg-italic";
+    default:
+      return "bg-border";
+  }
+}
+
+export function runStatusPillClass(status: QaseRunStatus): string {
+  switch (status) {
+    case "passed":
+      return "bg-h2/20 text-h2 border-h2/40";
+    case "failed":
+      return "bg-danger/20 text-danger border-danger/40";
+    case "blocked":
+      return "bg-h3/20 text-h3 border-h3/40";
+    case "skipped":
+      return "bg-surface text-muted border-subtle/40";
+    case "invalid":
+      return "bg-italic/20 text-italic border-italic/40";
+    default:
+      return "bg-surface text-subtle border-border";
+  }
+}
+
+export function runStatusSolidClass(status: QaseRunResult): string {
+  switch (status) {
+    case "passed":
+      return "bg-h2 text-bg border-h2";
+    case "failed":
+      return "bg-danger text-bg border-danger";
+    case "blocked":
+      return "bg-h3 text-bg border-h3";
+    case "skipped":
+      return "bg-subtle text-bg border-subtle";
+    case "invalid":
+      return "bg-italic text-bg border-italic";
+  }
+}
+
+export function deriveCaseStatusFromSteps(
+  stepCount: number,
+  steps: Record<number, QaseStepStatus>,
+): QaseRunStatus | null {
+  if (stepCount <= 0) return null;
+  let passedCount = 0;
+  let skippedCount = 0;
+  for (let i = 0; i < stepCount; i++) {
+    const st = steps[i] ?? "untested";
+    if (st === "failed") return "failed";
+    if (st === "blocked") return "blocked";
+    if (st === "passed") passedCount++;
+    else if (st === "skipped") skippedCount++;
+  }
+  if (passedCount + skippedCount === stepCount && passedCount > 0) return "passed";
+  if (skippedCount === stepCount) return "skipped";
+  return null;
+}
+
+export interface QaseRunSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  blocked: number;
+  skipped: number;
+  invalid: number;
+  untested: number;
+  executed: number;
+}
+
+export function summarizeRun(
+  flatCases: readonly QaseFlatCase[],
+  runMap: QaseRunMap,
+): QaseRunSummary {
+  const s: QaseRunSummary = {
+    total: flatCases.length,
+    passed: 0,
+    failed: 0,
+    blocked: 0,
+    skipped: 0,
+    invalid: 0,
+    untested: 0,
+    executed: 0,
+  };
+  for (const item of flatCases) {
+    const status = runMap[item.tc.id]?.status ?? "untested";
+    s[status]++;
+  }
+  s.executed = s.total - s.untested;
+  return s;
+}

@@ -435,6 +435,115 @@ describe("EditorPane", () => {
     expect(screen.getByLabelText("Text editor")).toBeTruthy();
   });
 
+  it("opens Qase Preview mode, expands steps inline, and runs cases step-by-step in the right panel", async () => {
+    localStorage.clear();
+    const qaseDoc = JSON.stringify({
+      suites: [
+        {
+          id: 1,
+          title: "Checkout",
+          description: "",
+          preconditions: "",
+          suites: [],
+          cases: [
+            {
+              id: 201,
+              title: "Card payment succeeds",
+              description: null,
+              preconditions: "User is logged in",
+              postconditions: null,
+              priority: "high",
+              severity: "critical",
+              type: "functional",
+              behavior: "positive",
+              automation: "is-not-automated",
+              status: "actual",
+              is_flaky: "no",
+              layer: "e2e",
+              milestone: null,
+              custom_fields: [],
+              steps_type: "classic",
+              steps: [
+                {
+                  position: 1,
+                  action: "Enter test card",
+                  expected_result: "Card accepted",
+                  data: "4242...",
+                  steps: [],
+                },
+              ],
+              tags: [],
+              params: [],
+              is_muted: "no",
+            },
+            {
+              id: 202,
+              title: "Promo code applied",
+              description: null,
+              preconditions: null,
+              postconditions: null,
+              priority: "medium",
+              severity: "normal",
+              type: "functional",
+              behavior: "positive",
+              automation: "is-not-automated",
+              status: "actual",
+              is_flaky: "no",
+              layer: "e2e",
+              milestone: null,
+              custom_fields: [],
+              steps_type: "classic",
+              steps: [],
+              tags: [],
+              params: [],
+              is_muted: "no",
+            },
+          ],
+        },
+      ],
+    });
+
+    editorStore.file = {
+      relPath: "tests/checkout.cases.json",
+      name: "checkout.cases.json",
+      kind: FileKind.KindCases,
+      size: qaseDoc.length,
+      text: qaseDoc,
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = qaseDoc;
+
+    render(EditorPane);
+    await fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+
+    // Collapsed by default: step action not visible yet.
+    expect(screen.queryByText("Enter test card")).toBeNull();
+
+    // Expand case inline.
+    await fireEvent.click(screen.getByRole("button", { name: /^#201\s+Card payment succeeds$/ }));
+    expect(screen.getByText("Enter test card")).toBeTruthy();
+
+    // Open right-hand runner wizard on #201.
+    await fireEvent.click(screen.getByRole("button", { name: "Run this case" }));
+    const runner = screen.getByRole("complementary", { name: "Test case runner" });
+    expect(within(runner).getByText("1 / 2")).toBeTruthy();
+
+    // Mark step 1 passed -> derives case #201 as Passed.
+    const stepGroup = within(runner).getByRole("group", { name: "Step 1 status" });
+    await fireEvent.click(within(stepGroup).getByRole("button", { name: "Passed" }));
+    expect(screen.getByText("1/2 run")).toBeTruthy();
+
+    // Mark overall Failed with auto-next -> advances to case #202.
+    const caseGroup = within(runner).getByRole("group", { name: "Case run status" });
+    await fireEvent.click(within(caseGroup).getByRole("button", { name: "Failed" }));
+    expect(within(runner).getByText("2 / 2")).toBeTruthy();
+    expect(screen.getByText("1 failed")).toBeTruthy();
+
+    // Source JSON stays pure Qase schema (no run status injected).
+    expect(editorStore.draftText).not.toContain('"failed"');
+  });
+
   it("renders HtmlViewer with Preview/Code toggle and Open button", async () => {
     editorStore.file = {
       relPath: "reports/summary.html",

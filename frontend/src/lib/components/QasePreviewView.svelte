@@ -1,0 +1,510 @@
+<script lang="ts">
+  import {
+    deriveCaseStatusFromSteps,
+    priorityBadgeClass,
+    runStatusDotClass,
+    runStatusLabel,
+    runStatusPillClass,
+    severityBadgeClass,
+    summarizeRun,
+    type QaseCaseRunState,
+    type QaseFlatCase,
+    type QaseRunMap,
+    type QaseRunResult,
+    type QaseStepStatus,
+  } from "../editor/qase";
+  import QaseRunnerPanel from "./QaseRunnerPanel.svelte";
+
+  interface Props {
+    flatCases: QaseFlatCase[];
+    runMap: QaseRunMap;
+    runnerCaseId: number | null;
+    matchesCase: (item: QaseFlatCase) => boolean;
+    onOpenRunner: (caseId: number) => void;
+    onCloseRunner: () => void;
+    onUpdateRun: (next: QaseRunMap) => void;
+    onResetRun: () => void;
+    onEditCase: (caseId: number) => void;
+  }
+
+  let {
+    flatCases,
+    runMap,
+    runnerCaseId,
+    matchesCase,
+    onOpenRunner,
+    onCloseRunner,
+    onUpdateRun,
+    onResetRun,
+    onEditCase,
+  }: Props = $props();
+
+  let expandedPreview = $state<Record<number, boolean>>({});
+  let autoAdvance = $state(true);
+
+  const visibleCases = $derived(flatCases.filter(matchesCase));
+  const summary = $derived(summarizeRun(flatCases, runMap));
+
+  // Group visible cases by suite breadcrumb path while preserving order.
+  const groupedSuites = $derived.by(() => {
+    const groups: { key: string; label: string; items: QaseFlatCase[] }[] = [];
+    const byKey: Record<string, { key: string; label: string; items: QaseFlatCase[] }> =
+      Object.create(null);
+    for (const item of visibleCases) {
+      const label = item.suitePath.join(" / ");
+      const existing = byKey[label];
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        const group = { key: label, label, items: [item] };
+        byKey[label] = group;
+        groups.push(group);
+      }
+    }
+    return groups;
+  });
+
+  const activeFlatCase = $derived(
+    runnerCaseId !== null ? (flatCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
+  );
+
+  const activeRunState = $derived.by<QaseCaseRunState>(() => {
+    if (!activeFlatCase) return { status: "untested", steps: {} };
+    return runMap[activeFlatCase.tc.id] ?? { status: "untested", steps: {} };
+  });
+
+  const nextUntestedCase = $derived.by(() => {
+    if (flatCases.length === 0) return null;
+    const startIdx = activeFlatCase ? activeFlatCase.index + 1 : 0;
+    for (let offset = 0; offset < flatCases.length; offset++) {
+      const candidate = flatCases[(startIdx + offset) % flatCases.length]!;
+      const st = runMap[candidate.tc.id]?.status ?? "untested";
+      if (st === "untested" && candidate.tc.id !== runnerCaseId) return candidate;
+    }
+    return null;
+  });
+
+  function togglePreview(id: number): void {
+    expandedPreview[id] = !expandedPreview[id];
+  }
+
+  function startRun(): void {
+    const first = nextUntestedCase ?? visibleCases[0] ?? flatCases[0];
+    if (first) onOpenRunner(first.tc.id);
+  }
+
+  function ensureCaseState(caseId: number): QaseCaseRunState {
+    const cur = runMap[caseId];
+    return cur
+      ? { status: cur.status, steps: { ...cur.steps }, note: cur.note, updatedAt: cur.updatedAt }
+      : { status: "untested", steps: {} };
+  }
+
+  function setCaseStatus(status: QaseRunResult, advance = false): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.status = status;
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+    if (advance && activeFlatCase.index < flatCases.length - 1) {
+      const next = flatCases[activeFlatCase.index + 1];
+      if (next) onOpenRunner(next.tc.id);
+    }
+  }
+
+  function setStepStatus(stepIndex: number, status: Exclude<QaseStepStatus, "untested">): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.steps[stepIndex] = nextState.steps[stepIndex] === status ? "untested" : status;
+    const derived = deriveCaseStatusFromSteps(
+      (activeFlatCase.tc.steps ?? []).length,
+      nextState.steps,
+    );
+    if (derived) {
+      nextState.status = derived;
+    }
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function setNote(note: string): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.note = note;
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function goPrev(): void {
+    if (!activeFlatCase || activeFlatCase.index <= 0) return;
+    const prev = flatCases[activeFlatCase.index - 1];
+    if (prev) onOpenRunner(prev.tc.id);
+  }
+
+  function goNext(): void {
+    if (!activeFlatCase || activeFlatCase.index >= flatCases.length - 1) return;
+    const next = flatCases[activeFlatCase.index + 1];
+    if (next) onOpenRunner(next.tc.id);
+  }
+
+  function goNextUntested(): void {
+    if (nextUntestedCase) onOpenRunner(nextUntestedCase.tc.id);
+  }
+</script>
+
+<div class="flex min-h-0 flex-1 overflow-hidden">
+  <!-- Left: Collapsed Cases Preview Page -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col {activeFlatCase ? 'hidden lg:flex' : 'flex'}">
+    <!-- Run Progress Summary Bar -->
+    <div
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-bg/90 px-5 py-2.5"
+    >
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+        <div class="h-1.5 w-28 overflow-hidden rounded-full bg-surface">
+          {#if summary.total > 0}
+            <div class="flex h-full w-full">
+              {#if summary.passed > 0}
+                <div
+                  class="h-full bg-h2"
+                  style="width: {(summary.passed / summary.total) * 100}%"
+                ></div>
+              {/if}
+              {#if summary.failed > 0}
+                <div
+                  class="h-full bg-danger"
+                  style="width: {(summary.failed / summary.total) * 100}%"
+                ></div>
+              {/if}
+              {#if summary.blocked > 0}
+                <div
+                  class="h-full bg-h3"
+                  style="width: {(summary.blocked / summary.total) * 100}%"
+                ></div>
+              {/if}
+              {#if summary.skipped > 0}
+                <div
+                  class="h-full bg-subtle"
+                  style="width: {(summary.skipped / summary.total) * 100}%"
+                ></div>
+              {/if}
+              {#if summary.invalid > 0}
+                <div
+                  class="h-full bg-italic"
+                  style="width: {(summary.invalid / summary.total) * 100}%"
+                ></div>
+              {/if}
+            </div>
+          {/if}
+        </div>
+        <span class="font-mono text-[11px] text-muted tabular-nums">
+          {summary.executed}/{summary.total} run
+        </span>
+        <div class="flex flex-wrap items-center gap-2 text-[10.5px] tabular-nums">
+          {#if summary.passed > 0}
+            <span class="text-h2">{summary.passed} passed</span>
+          {/if}
+          {#if summary.failed > 0}
+            <span class="text-danger">{summary.failed} failed</span>
+          {/if}
+          {#if summary.blocked > 0}
+            <span class="text-h3">{summary.blocked} blocked</span>
+          {/if}
+          {#if summary.skipped > 0}
+            <span class="text-subtle">{summary.skipped} skipped</span>
+          {/if}
+          {#if summary.invalid > 0}
+            <span class="text-italic">{summary.invalid} invalid</span>
+          {/if}
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1.5">
+        {#if summary.executed > 0}
+          <button
+            type="button"
+            onclick={onResetRun}
+            class="h-6 rounded border border-border px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
+          >
+            Reset run
+          </button>
+        {/if}
+        <button
+          type="button"
+          onclick={startRun}
+          disabled={flatCases.length === 0}
+          class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90 disabled:opacity-40"
+        >
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+          {summary.executed > 0 && summary.untested > 0 ? "Continue run" : "Start run"}
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsed Case List -->
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      {#if groupedSuites.length === 0}
+        <p class="py-12 text-center text-[12.5px] text-subtle">No matching cases.</p>
+      {:else}
+        {#each groupedSuites as group (group.key)}
+          <section class="space-y-1.5">
+            <div class="flex items-center gap-2 px-1">
+              <h3 dir="auto" class="truncate text-[12px] font-semibold text-muted">
+                {group.label}
+              </h3>
+              <span class="font-mono text-[10.5px] text-subtle tabular-nums">
+                {group.items.length}
+              </span>
+            </div>
+
+            <div
+              class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-sidebar/30"
+            >
+              {#each group.items as item (item.tc.id)}
+                {@const tc = item.tc}
+                {@const st = runMap[tc.id]?.status ?? "untested"}
+                {@const isExpanded = !!expandedPreview[tc.id]}
+                {@const isActiveInRunner = runnerCaseId === tc.id}
+                {@const steps = tc.steps ?? []}
+                <div
+                  class="transition-colors {isActiveInRunner
+                    ? 'bg-accent/10'
+                    : 'hover:bg-sidebar/70'}"
+                >
+                  <!-- Collapsed Row -->
+                  <div class="flex items-center gap-2 px-3 py-2">
+                    <button
+                      type="button"
+                      onclick={() => togglePreview(tc.id)}
+                      aria-expanded={isExpanded}
+                      class="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    >
+                      <svg
+                        class="h-3.5 w-3.5 shrink-0 text-subtle transition-transform {isExpanded
+                          ? 'rotate-90'
+                          : ''}"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                      <span
+                        class="h-2 w-2 shrink-0 rounded-full {runStatusDotClass(st)}"
+                        title={runStatusLabel(st)}
+                      ></span>
+                      <span class="shrink-0 font-mono text-[11px] text-subtle">#{tc.id}</span>
+                      <span
+                        dir="auto"
+                        class="min-w-0 flex-1 truncate text-[13px] font-medium text-text"
+                      >
+                        {tc.title}
+                      </span>
+                    </button>
+
+                    <div class="flex shrink-0 items-center gap-1.5">
+                      {#if st !== "untested"}
+                        <span
+                          class="hidden rounded border px-1.5 py-0.5 text-[10px] font-medium sm:inline {runStatusPillClass(
+                            st,
+                          )}"
+                        >
+                          {runStatusLabel(st)}
+                        </span>
+                      {/if}
+                      <span
+                        class="hidden rounded px-1.5 py-0.5 text-[10px] capitalize sm:inline {priorityBadgeClass(
+                          tc.priority,
+                        )}"
+                      >
+                        {tc.priority}
+                      </span>
+                      <span
+                        class="hidden rounded px-1.5 py-0.5 text-[10px] capitalize md:inline {severityBadgeClass(
+                          tc.severity,
+                        )}"
+                      >
+                        {tc.severity}
+                      </span>
+                      <span class="font-mono text-[10.5px] text-subtle tabular-nums">
+                        {steps.length}
+                        {steps.length === 1 ? "step" : "steps"}
+                      </span>
+                      <button
+                        type="button"
+                        onclick={() => onOpenRunner(tc.id)}
+                        class="inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px] transition-colors {isActiveInRunner
+                          ? 'border-accent bg-accent text-bg'
+                          : 'border-border bg-surface text-text hover:bg-hover'}"
+                        title="Run #{tc.id}"
+                        aria-label="Run case #{tc.id} {tc.title}"
+                      >
+                        <svg
+                          class="h-2.5 w-2.5"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M8 5v14l11-7z" />
+                        </svg>
+                        Run
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Expanded Inline Steps Preview -->
+                  {#if isExpanded}
+                    <div class="space-y-2.5 border-t border-border/60 bg-bg/50 px-9 py-3">
+                      {#if tc.preconditions}
+                        <div
+                          class="rounded border border-l-2 border-border/70 border-l-accent/60 bg-bg/60 px-2.5 py-1.5"
+                        >
+                          <div
+                            class="mb-0.5 text-[10px] font-semibold tracking-wide text-muted uppercase"
+                          >
+                            Preconditions
+                          </div>
+                          <p
+                            dir="auto"
+                            class="text-[12px] leading-relaxed whitespace-pre-wrap text-text"
+                          >
+                            {tc.preconditions}
+                          </p>
+                        </div>
+                      {/if}
+
+                      {#if tc.description}
+                        <p
+                          dir="auto"
+                          class="text-[12px] leading-relaxed whitespace-pre-wrap text-muted"
+                        >
+                          {tc.description}
+                        </p>
+                      {/if}
+
+                      {#if steps.length === 0}
+                        <p class="text-[11.5px] text-subtle italic">No steps defined.</p>
+                      {:else}
+                        <ol class="space-y-2">
+                          {#each steps as step, sIdx (sIdx)}
+                            <li class="flex gap-2.5">
+                              <span
+                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-surface font-mono text-[10.5px] font-medium text-muted tabular-nums"
+                              >
+                                {step.position ?? sIdx + 1}
+                              </span>
+                              <div class="min-w-0 flex-1 space-y-1">
+                                <p
+                                  dir="auto"
+                                  class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-text"
+                                >
+                                  {step.action || "—"}
+                                </p>
+                                {#if step.data}
+                                  <div
+                                    class="rounded bg-surface/60 px-2 py-0.5 font-mono text-[11px] whitespace-pre-wrap text-code"
+                                  >
+                                    {step.data}
+                                  </div>
+                                {/if}
+                                {#if step.expected_result}
+                                  <p
+                                    dir="auto"
+                                    class="border-l-2 border-border pl-2 text-[12px] leading-relaxed whitespace-pre-wrap text-muted"
+                                  >
+                                    <span
+                                      class="mr-1 text-[10px] font-semibold tracking-wide text-subtle uppercase"
+                                    >
+                                      Expected:
+                                    </span>
+                                    {step.expected_result}
+                                  </p>
+                                {/if}
+                              </div>
+                            </li>
+                          {/each}
+                        </ol>
+                      {/if}
+
+                      {#if tc.postconditions}
+                        <div
+                          class="rounded border border-l-2 border-border/70 border-l-h2/60 bg-bg/60 px-2.5 py-1.5"
+                        >
+                          <div
+                            class="mb-0.5 text-[10px] font-semibold tracking-wide text-muted uppercase"
+                          >
+                            Postconditions
+                          </div>
+                          <p
+                            dir="auto"
+                            class="text-[12px] leading-relaxed whitespace-pre-wrap text-muted"
+                          >
+                            {tc.postconditions}
+                          </p>
+                        </div>
+                      {/if}
+
+                      <div class="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onclick={() => onOpenRunner(tc.id)}
+                          class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90"
+                        >
+                          <svg
+                            class="h-2.5 w-2.5"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                          >
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                          Run this case
+                        </button>
+                        <button
+                          type="button"
+                          onclick={() => onEditCase(tc.id)}
+                          class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/each}
+      {/if}
+    </div>
+  </div>
+
+  <!-- Right: Qase-style Runner Wizard Panel -->
+  {#if activeFlatCase}
+    <div class="w-full shrink-0 lg:w-[46%] lg:max-w-[560px] lg:min-w-[380px]">
+      <QaseRunnerPanel
+        flatCase={activeFlatCase}
+        totalCount={flatCases.length}
+        runState={activeRunState}
+        {autoAdvance}
+        hasNextUntested={nextUntestedCase !== null}
+        onSetCaseStatus={setCaseStatus}
+        onSetStepStatus={setStepStatus}
+        onSetNote={setNote}
+        onToggleAutoAdvance={() => (autoAdvance = !autoAdvance)}
+        onPrev={goPrev}
+        onNext={goNext}
+        onNextUntested={goNextUntested}
+        {onEditCase}
+        onClose={onCloseRunner}
+      />
+    </div>
+  {/if}
+</div>

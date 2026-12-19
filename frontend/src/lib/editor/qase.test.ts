@@ -4,11 +4,14 @@ import {
   createCase,
   createStep,
   createSuite,
+  deriveCaseStatusFromSteps,
+  flattenQaseCases,
   nextCaseId,
   nextSuiteId,
   parseQase,
   renumberSteps,
   serializeQase,
+  summarizeRun,
 } from "./qase";
 
 describe("qase schema module", () => {
@@ -88,5 +91,31 @@ describe("qase schema module", () => {
   it("reports an error for invalid JSON or missing suites array", () => {
     expect(parseQase("{bad").error).toBeTruthy();
     expect(parseQase('{"hello": "world"}').error).toContain("suites");
+  });
+
+  it("flattens nested suites, derives case status from steps, and summarizes runs", () => {
+    const { doc } = parseQase(sample);
+    const flat = flattenQaseCases(doc!.suites);
+    expect(flat).toHaveLength(1);
+    expect(flat[0]!.suitePath).toEqual(["انتخاب هدف"]);
+    expect(flat[0]!.index).toBe(0);
+
+    expect(deriveCaseStatusFromSteps(2, { 0: "passed", 1: "passed" })).toBe("passed");
+    expect(deriveCaseStatusFromSteps(2, { 0: "passed", 1: "failed" })).toBe("failed");
+    expect(deriveCaseStatusFromSteps(2, { 0: "blocked" })).toBe("blocked");
+    expect(deriveCaseStatusFromSteps(2, { 0: "passed" })).toBeNull();
+    expect(deriveCaseStatusFromSteps(2, { 0: "skipped", 1: "skipped" })).toBe("skipped");
+
+    const summary = summarizeRun(flat, { 8981: { status: "passed", steps: { 0: "passed" } } });
+    expect(summary).toEqual({
+      total: 1,
+      passed: 1,
+      failed: 0,
+      blocked: 0,
+      skipped: 0,
+      invalid: 0,
+      untested: 0,
+      executed: 1,
+    });
   });
 });

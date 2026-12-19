@@ -4,6 +4,7 @@
     countSuiteCases,
     createCase,
     createSuite,
+    flattenQaseCases,
     nextCaseId,
     nextSuiteId,
     parseQase,
@@ -11,21 +12,46 @@
     serializeQase,
     type QaseCase,
     type QaseDocument,
+    type QaseFlatCase,
+    type QaseRunMap,
     type QaseStep,
     type QaseSuite,
   } from "../editor/qase";
   import { editorStore } from "../state/editor.svelte";
+  import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
   import TextEditor from "./TextEditor.svelte";
 
   const initial = parseQase(editorStore.draftText);
+  const runStorageKey = `bugvault:qase-run:${editorStore.file?.relPath ?? "default"}`;
 
-  let mode = $state<"rich" | "source">("rich");
+  function loadRunMap(): QaseRunMap {
+    try {
+      const raw = localStorage.getItem(runStorageKey);
+      if (!raw) return {};
+      const parsed: unknown = JSON.parse(raw);
+      return typeof parsed === "object" && parsed !== null ? (parsed as QaseRunMap) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveRunMap(map: QaseRunMap): void {
+    try {
+      localStorage.setItem(runStorageKey, JSON.stringify(map));
+    } catch {
+      // Storage may be unavailable or full.
+    }
+  }
+
+  let mode = $state<"rich" | "preview" | "source">("rich");
   let doc = $state<QaseDocument | null>(initial.doc);
   let parseError = $state<string | null>(initial.error);
   let query = $state("");
   let priorityFilter = $state<string>("all");
   let expandedCases = $state<Record<number, boolean>>({});
+  let runMap = $state<QaseRunMap>(loadRunMap());
+  let runnerCaseId = $state<number | null>(null);
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -45,6 +71,7 @@
     if (copiedTimer) clearTimeout(copiedTimer);
   });
 
+  const flatCases = $derived(doc ? flattenQaseCases(doc.suites) : []);
   const totalCases = $derived.by(() => {
     if (!doc) return 0;
     return doc.suites.reduce((sum, s) => sum + countSuiteCases(s), 0);
@@ -55,19 +82,63 @@
     editorStore.updateText(serializeQase(doc));
   }
 
-  function switchMode(next: "rich" | "source"): void {
+  function switchMode(next: "rich" | "preview" | "source"): void {
     if (next === mode) return;
     if (next === "source") {
       if (doc) {
         editorStore.updateText(serializeQase(doc));
       }
+      runnerCaseId = null;
       mode = "source";
       return;
     }
-    const parsed = parseQase(editorStore.draftText);
-    doc = parsed.doc;
-    parseError = parsed.error;
+    if (mode === "source") {
+      const parsed = parseQase(editorStore.draftText);
+      doc = parsed.doc;
+      parseError = parsed.error;
+    }
+    if (next !== "preview") {
+      runnerCaseId = null;
+    }
+    mode = next;
+  }
+
+  function openRunWizard(): void {
+    if (mode === "source") {
+      const parsed = parseQase(editorStore.draftText);
+      doc = parsed.doc;
+      parseError = parsed.error;
+    }
+    mode = "preview";
+    const cases = doc ? flattenQaseCases(doc.suites) : [];
+    const firstUntested = cases.find((c) => (runMap[c.tc.id]?.status ?? "untested") === "untested");
+    const target = firstUntested ?? cases[0];
+    if (target) {
+      runnerCaseId = target.tc.id;
+    }
+  }
+
+  function updateRun(next: QaseRunMap): void {
+    runMap = next;
+    saveRunMap(next);
+  }
+
+  function resetRun(): void {
+    runMap = {};
+    saveRunMap({});
+  }
+
+  function editCaseFromPreview(caseId: number): void {
+    expandedCases[caseId] = true;
+    runnerCaseId = null;
     mode = "rich";
+    queueMicrotask(() => {
+      document.getElementById(`case-title-${caseId}`)?.focus();
+    });
+  }
+
+  function matchesFlatCase(item: QaseFlatCase): boolean {
+    return matchesCase(item.tc);
   }
 
   function isCaseExpanded(id: number): boolean {
@@ -179,7 +250,7 @@
         </svg>
         Qase · {totalCases}
       </span>
-      {#if mode === "rich"}
+      {#if mode !== "source"}
         <div class="relative flex items-center">
           <svg
             class="pointer-events-none absolute left-2 h-3 w-3 text-subtle"
@@ -225,6 +296,19 @@
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5">
+      {#if totalCases > 0 && !parseError}
+        <button
+          type="button"
+          onclick={openRunWizard}
+          class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90"
+          title="Open test case runner wizard"
+        >
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+          Run
+        </button>
+      {/if}
       {#if mode === "rich"}
         <button
           type="button"
@@ -277,6 +361,30 @@
         role="group"
         aria-label="Test cases view mode"
       >
+        <button
+          type="button"
+          onclick={() => switchMode("preview")}
+          aria-pressed={mode === "preview"}
+          class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors {mode ===
+          'preview'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          Preview
+        </button>
         <button
           type="button"
           onclick={() => switchMode("rich")}
@@ -353,6 +461,18 @@
         New suite
       </button>
     </div>
+  {:else if mode === "preview"}
+    <QasePreviewView
+      {flatCases}
+      {runMap}
+      {runnerCaseId}
+      matchesCase={matchesFlatCase}
+      onOpenRunner={(id) => (runnerCaseId = id)}
+      onCloseRunner={() => (runnerCaseId = null)}
+      onUpdateRun={updateRun}
+      onResetRun={resetRun}
+      onEditCase={editCaseFromPreview}
+    />
   {:else}
     <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
       {#each doc.suites as suite (suite.id)}
