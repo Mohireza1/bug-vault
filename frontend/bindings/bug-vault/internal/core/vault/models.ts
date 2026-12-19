@@ -74,8 +74,22 @@ export interface ProjectReadiness {
     "standardsTotal": number;
     "subtasksDone": number;
     "subtasksTotal": number;
+    "requireZeroOpenBugs": boolean;
     "ready": boolean;
     "finishedAt": string;
+}
+
+/**
+ * Protocol defines a reusable QA workflow applied when creating a new vault.
+ */
+export interface Protocol {
+    "id": string;
+    "name": string;
+    "description": string;
+    "builtIn": boolean;
+    "askSources": boolean;
+    "requireZeroOpenBugs": boolean;
+    "standards": StandardItem[] | null;
 }
 
 /**

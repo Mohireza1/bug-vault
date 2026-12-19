@@ -47,6 +47,7 @@ describe("StandardsView & FinishProjectModal", () => {
       standardsTotal: 2,
       subtasksDone: 0,
       subtasksTotal: 1,
+      requireZeroOpenBugs: true,
       ready: false,
       finishedAt: "",
     };
@@ -93,6 +94,7 @@ describe("StandardsView & FinishProjectModal", () => {
       standardsTotal: 2,
       subtasksDone: 1,
       subtasksTotal: 1,
+      requireZeroOpenBugs: true,
       ready: true,
       finishedAt: "",
     };

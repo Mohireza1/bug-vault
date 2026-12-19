@@ -11,6 +11,7 @@ export type {
     FileContent,
     Node,
     ProjectReadiness,
+    Protocol,
     Source,
     SourceNode,
     StandardItem,

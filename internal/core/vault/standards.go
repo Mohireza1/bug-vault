@@ -41,15 +41,16 @@ type BugFileStatus struct {
 
 // ProjectReadiness is the live gate status required before finishing a project.
 type ProjectReadiness struct {
-	OpenBugs       int             `json:"openBugs"`
-	TotalBugs      int             `json:"totalBugs"`
-	BugFiles       []BugFileStatus `json:"bugFiles"`
-	StandardsDone  int             `json:"standardsDone"`
-	StandardsTotal int             `json:"standardsTotal"`
-	SubtasksDone   int             `json:"subtasksDone"`
-	SubtasksTotal  int             `json:"subtasksTotal"`
-	Ready          bool            `json:"ready"`
-	FinishedAt     string          `json:"finishedAt"`
+	OpenBugs            int             `json:"openBugs"`
+	TotalBugs           int             `json:"totalBugs"`
+	BugFiles            []BugFileStatus `json:"bugFiles"`
+	StandardsDone       int             `json:"standardsDone"`
+	StandardsTotal      int             `json:"standardsTotal"`
+	SubtasksDone        int             `json:"subtasksDone"`
+	SubtasksTotal       int             `json:"subtasksTotal"`
+	RequireZeroOpenBugs bool            `json:"requireZeroOpenBugs"`
+	Ready               bool            `json:"ready"`
+	FinishedAt          string          `json:"finishedAt"`
 }
 
 // DefaultStandards returns the standard pre-release QA checklist for each project.
@@ -167,21 +168,27 @@ func EvaluateReadiness(vaultPath string) (ProjectReadiness, error) {
 	}
 
 	finishedAt := ""
+	requireZeroOpen := true
 	if m, err := readMeta(vaultPath); err == nil {
 		finishedAt = m.FinishedAt
+		if m.RequireZeroOpenBugs != nil {
+			requireZeroOpen = *m.RequireZeroOpenBugs
+		}
 	}
 
-	ready := openBugs == 0 && len(items) > 0 && stdDone == len(items)
+	bugsOK := !requireZeroOpen || openBugs == 0
+	ready := bugsOK && (len(items) == 0 || stdDone == len(items))
 	return ProjectReadiness{
-		OpenBugs:       openBugs,
-		TotalBugs:      totalBugs,
-		BugFiles:       bugFiles,
-		StandardsDone:  stdDone,
-		StandardsTotal: len(items),
-		SubtasksDone:   subDone,
-		SubtasksTotal:  subTotal,
-		Ready:          ready,
-		FinishedAt:     finishedAt,
+		OpenBugs:            openBugs,
+		TotalBugs:           totalBugs,
+		BugFiles:            bugFiles,
+		StandardsDone:       stdDone,
+		StandardsTotal:      len(items),
+		SubtasksDone:        subDone,
+		SubtasksTotal:       subTotal,
+		RequireZeroOpenBugs: requireZeroOpen,
+		Ready:               ready,
+		FinishedAt:          finishedAt,
 	}, nil
 }
 

@@ -20,6 +20,7 @@ type VaultState struct {
 	DefaultParent string             `json:"defaultParent"`
 	Vaults        []vault.Entry      `json:"vaults"`
 	Templates     []vault.Template   `json:"templates"`
+	Protocols     []vault.Protocol   `json:"protocols"`
 	Tree          []vault.Node       `json:"tree"`
 	Sources       []vault.SourceNode `json:"sources"`
 }
@@ -59,16 +60,24 @@ func (s *VaultService) PickFolder(title, startDir string) (string, error) {
 	return dir, nil
 }
 
-// CreateVault creates a new project vault from a template (with optional
-// linked source directories), remembers its parent directory for next time,
-// activates it, and returns the updated state.
-func (s *VaultService) CreateVault(parentDir, name, templateID string, sources []vault.Source) (VaultState, error) {
+// CreateVault creates a new project vault from a template and protocol (with
+// optional linked source directories), remembers its parent directory for next
+// time, activates it, and returns the updated state.
+func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID string, sources []vault.Source) (VaultState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	entry, err := vault.CreateVault(parentDir, name, templateID, sources...)
 	if err != nil {
 		return VaultState{}, mapVaultError(err)
+	}
+
+	if protocolID != "" {
+		if proto, ok := vault.FindProtocol(s.dataDir, protocolID); ok {
+			reqZero := proto.RequireZeroOpenBugs
+			_ = vault.ApplyProtocolMeta(entry.Path, proto.ID, reqZero)
+			_, _ = vault.SaveStandards(entry.Path, proto.Standards)
+		}
 	}
 
 	reg := vault.LoadRegistry(s.dataDir)
@@ -78,6 +87,30 @@ func (s *VaultService) CreateVault(parentDir, name, templateID string, sources [
 		return VaultState{}, apperr.New(apperr.KindIO, err.Error())
 	}
 	return s.snapshot(reg), nil
+}
+
+// SaveProtocol creates or updates a custom user protocol.
+func (s *VaultService) SaveProtocol(p vault.Protocol) ([]vault.Protocol, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	list, err := vault.SaveCustomProtocol(s.dataDir, p)
+	if err != nil {
+		return nil, mapVaultError(err)
+	}
+	return list, nil
+}
+
+// DeleteProtocol deletes a custom user protocol by ID.
+func (s *VaultService) DeleteProtocol(id string) ([]vault.Protocol, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	list, err := vault.DeleteCustomProtocol(s.dataDir, id)
+	if err != nil {
+		return nil, mapVaultError(err)
+	}
+	return list, nil
 }
 
 // AddSource links an external source directory into the active vault.
@@ -434,6 +467,7 @@ func (s *VaultService) snapshot(reg vault.Registry) VaultState {
 		DefaultParent: reg.DefaultParent,
 		Vaults:        reg.Vaults,
 		Templates:     vault.Templates(),
+		Protocols:     vault.LoadProtocols(s.dataDir),
 		Tree:          tree,
 		Sources:       sources,
 	}
@@ -445,7 +479,8 @@ func mapVaultError(err error) *apperr.Error {
 		errors.Is(err, vault.ErrOutsideVault),
 		errors.Is(err, vault.ErrExists),
 		errors.Is(err, vault.ErrTooLarge),
-		errors.Is(err, vault.ErrProjectNotReady):
+		errors.Is(err, vault.ErrProjectNotReady),
+		errors.Is(err, vault.ErrBuiltinProtocol):
 		return apperr.New(apperr.KindInvalid, err.Error())
 	case errors.Is(err, vault.ErrNotFound):
 		return apperr.New(apperr.KindNotFound, err.Error())

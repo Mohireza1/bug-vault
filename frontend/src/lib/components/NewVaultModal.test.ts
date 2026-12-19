@@ -25,6 +25,26 @@ describe("NewVaultModal", () => {
         folders: ["bugs", "tests"],
       },
     ];
+    vaultStore.protocols = [
+      {
+        id: "game-qa",
+        name: "Game QA",
+        description: "Full game workflow",
+        builtIn: true,
+        askSources: true,
+        requireZeroOpenBugs: true,
+        standards: [{ id: "s1", title: "Tile", done: false, subtasks: [] }],
+      },
+      {
+        id: "basic",
+        name: "Basic",
+        description: "Minimal",
+        builtIn: true,
+        askSources: false,
+        requireZeroOpenBugs: true,
+        standards: [{ id: "b1", title: "Smoke", done: false, subtasks: [] }],
+      },
+    ];
   });
 
   it("renders nothing when closed", () => {
@@ -66,9 +86,26 @@ describe("NewVaultModal", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
-    expect(createSpy).toHaveBeenCalledWith("C:\\Projects", "checkout-app", "playwright-ts", [
-      { id: "", name: "web", path: "D:\\repos\\web" },
-    ]);
+    expect(createSpy).toHaveBeenCalledWith(
+      "C:\\Projects",
+      "checkout-app",
+      "playwright-ts",
+      "game-qa",
+      [{ id: "", name: "web", path: "D:\\repos\\web" }],
+    );
+    createSpy.mockRestore();
+  });
+
+  it("skips the sources step when the selected protocol has askSources disabled", async () => {
+    const createSpy = vi.spyOn(vaultStore, "createVault").mockResolvedValue(true);
+    vaultStore.newModalOpen = true;
+    render(NewVaultModal);
+
+    await fireEvent.click(screen.getByRole("button", { name: /Basic/ }));
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "notes-app" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(createSpy).toHaveBeenCalledWith("C:\\Projects", "notes-app", "qa-standard", "basic", []);
     createSpy.mockRestore();
   });
 

@@ -22,6 +22,7 @@ export interface VaultState {
     "defaultParent": string;
     "vaults": vault$0.Entry[] | null;
     "templates": vault$0.Template[] | null;
+    "protocols": vault$0.Protocol[] | null;
     "tree": vault$0.Node[] | null;
     "sources": vault$0.SourceNode[] | null;
 }

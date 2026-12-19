@@ -30,11 +30,13 @@ var ErrOutsideVault = errors.New("path escapes vault root")
 
 // Meta is persisted inside each vault at .bugvault/vault.json.
 type Meta struct {
-	Name       string   `json:"name"`
-	Template   string   `json:"template"`
-	CreatedAt  string   `json:"createdAt"`
-	Sources    []Source `json:"sources,omitempty"`
-	FinishedAt string   `json:"finishedAt,omitempty"`
+	Name                string   `json:"name"`
+	Template            string   `json:"template"`
+	ProtocolID          string   `json:"protocolId,omitempty"`
+	RequireZeroOpenBugs *bool    `json:"requireZeroOpenBugs,omitempty"`
+	CreatedAt           string   `json:"createdAt"`
+	Sources             []Source `json:"sources,omitempty"`
+	FinishedAt          string   `json:"finishedAt,omitempty"`
 }
 
 // Node represents a file or folder in the in-app file tree.

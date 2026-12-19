@@ -12,6 +12,7 @@ export type {
   FileContent,
   Node as TreeNode,
   ProjectReadiness,
+  Protocol as VaultProtocol,
   Source as VaultSource,
   SourceNode,
   StandardItem,

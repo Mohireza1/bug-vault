@@ -4,6 +4,7 @@ import {
   type SourceNode,
   type TreeNode,
   type VaultEntry,
+  type VaultProtocol,
   type VaultSource,
   type VaultState,
   type VaultTemplate,
@@ -18,6 +19,7 @@ class VaultStore {
   defaultParent = $state("");
   vaults = $state<VaultEntry[]>([]);
   templates = $state<VaultTemplate[]>([]);
+  protocols = $state<VaultProtocol[]>([]);
   tree = $state<TreeNode[]>([]);
   sources = $state<SourceNode[]>([]);
   selectedPath = $state<string | null>(null);
@@ -49,6 +51,7 @@ class VaultStore {
     this.defaultParent = s.defaultParent;
     this.vaults = s.vaults ?? [];
     this.templates = s.templates ?? [];
+    this.protocols = s.protocols ?? [];
     this.tree = s.tree ?? [];
     this.sources = s.sources ?? [];
     if (switched) {
@@ -93,13 +96,16 @@ class VaultStore {
     parentDir: string,
     name: string,
     templateId: string,
+    protocolId = "basic",
     sources: VaultSource[] = [],
   ): Promise<boolean> {
     if (!(await this.flushBeforeChange())) return false;
     this.busy = true;
     this.error = null;
     try {
-      const s = await call(VaultService.CreateVault(parentDir, name, templateId, sources));
+      const s = await call(
+        VaultService.CreateVault(parentDir, name, templateId, protocolId, sources),
+      );
       this.applyState(s);
       this.newModalOpen = false;
       return true;
@@ -108,6 +114,28 @@ class VaultStore {
       return false;
     } finally {
       this.busy = false;
+    }
+  }
+
+  async saveProtocol(protocol: VaultProtocol): Promise<boolean> {
+    this.error = null;
+    try {
+      this.protocols = (await call(VaultService.SaveProtocol(protocol))) ?? [];
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async deleteProtocol(id: string): Promise<boolean> {
+    this.error = null;
+    try {
+      this.protocols = (await call(VaultService.DeleteProtocol(id))) ?? [];
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
     }
   }
 

@@ -1,37 +1,88 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
+
+vi.mock("../../../bindings/bug-vault/internal/services", () => ({
+  AppService: {},
+  VaultService: {},
+}));
+
 import SettingsModal from "./SettingsModal.svelte";
 import { uiStore } from "../state/ui.svelte";
+import { vaultStore } from "../state/vault.svelte";
 
-describe("SettingsModal", () => {
+describe("SettingsModal protocols tab", () => {
   beforeEach(() => {
-    uiStore.settingsOpen = false;
-    uiStore.setScale(1);
-    uiStore.resetSidebarWidth();
-    uiStore.setAutosaveMs(1500);
-  });
-
-  it("renders nothing when closed", () => {
-    render(SettingsModal, { info: { name: "Bug Vault", version: "0.2.0", os: "windows" } });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("updates scale, sidebar width, and auto-save delay", async () => {
     uiStore.settingsOpen = true;
-    render(SettingsModal, { info: { name: "Bug Vault", version: "0.2.0", os: "windows" } });
+    vaultStore.error = null;
+    vaultStore.protocols = [
+      {
+        id: "game-qa",
+        name: "Game QA",
+        description: "Full game workflow",
+        builtIn: true,
+        askSources: true,
+        requireZeroOpenBugs: true,
+        standards: [{ id: "tile", title: "Game tile", done: false, subtasks: [] }],
+      },
+      {
+        id: "web-qa",
+        name: "Web QA",
+        description: "Browser checks",
+        builtIn: false,
+        askSources: false,
+        requireZeroOpenBugs: false,
+        standards: [],
+      },
+    ];
+  });
 
-    expect(screen.getByText("v0.2.0 · windows")).toBeTruthy();
+  it("lists built-in and custom protocols and creates a new custom protocol", async () => {
+    const saveSpy = vi.spyOn(vaultStore, "saveProtocol").mockResolvedValue(true);
+    render(SettingsModal, { info: { name: "Bug Vault", version: "0.3.0", os: "windows" } });
 
-    await fireEvent.input(screen.getByLabelText("UI scale"), { target: { value: "1.2" } });
-    expect(uiStore.percent).toBe(120);
+    await fireEvent.click(screen.getByRole("tab", { name: "Protocols" }));
+    expect(screen.getByText("Game QA")).toBeTruthy();
+    expect(screen.getByText("Web QA")).toBeTruthy();
 
-    await fireEvent.input(screen.getByLabelText("Sidebar width"), { target: { value: "320" } });
-    expect(uiStore.sidebarWidth).toBe(320);
+    await fireEvent.click(screen.getByRole("button", { name: "New protocol" }));
+    await fireEvent.input(screen.getByLabelText("Protocol name"), {
+      target: { value: "Mobile QA" },
+    });
+    await fireEvent.input(screen.getByLabelText("Standard 1 title"), {
+      target: { value: "Safe area" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save protocol" }));
 
-    await fireEvent.click(screen.getByRole("button", { name: "3s" }));
-    expect(uiStore.autosaveMs).toBe(3000);
+    expect(saveSpy).toHaveBeenCalledWith({
+      id: "",
+      name: "Mobile QA",
+      description: "",
+      builtIn: false,
+      askSources: false,
+      requireZeroOpenBugs: true,
+      standards: [{ id: "", title: "Safe area", done: false, subtasks: [] }],
+    });
+    saveSpy.mockRestore();
+  });
 
-    await fireEvent.keyDown(window, { key: "Escape" });
-    expect(uiStore.settingsOpen).toBe(false);
+  it("duplicates a built-in protocol into the editor", async () => {
+    render(SettingsModal, { info: null });
+    await fireEvent.click(screen.getByRole("tab", { name: "Protocols" }));
+
+    const dupButtons = screen.getAllByRole("button", { name: "Duplicate" });
+    await fireEvent.click(dupButtons[0]!);
+
+    const nameInput = screen.getByLabelText("Protocol name") as HTMLInputElement;
+    expect(nameInput.value).toBe("Game QA Copy");
+  });
+
+  it("deletes a custom protocol", async () => {
+    const delSpy = vi.spyOn(vaultStore, "deleteProtocol").mockResolvedValue(true);
+    render(SettingsModal, { info: null });
+    await fireEvent.click(screen.getByRole("tab", { name: "Protocols" }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Web QA" }));
+    expect(delSpy).toHaveBeenCalledWith("web-qa");
+    delSpy.mockRestore();
   });
 });

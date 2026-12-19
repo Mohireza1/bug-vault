@@ -43,12 +43,12 @@ export function CreateFolder(relPath: string): $CancellablePromise<vault$0.Node[
 }
 
 /**
- * CreateVault creates a new project vault from a template (with optional
- * linked source directories), remembers its parent directory for next time,
- * activates it, and returns the updated state.
+ * CreateVault creates a new project vault from a template and protocol (with
+ * optional linked source directories), remembers its parent directory for next
+ * time, activates it, and returns the updated state.
  */
-export function CreateVault(parentDir: string, name: string, templateID: string, sources: vault$0.Source[] | null): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(2082701260, parentDir, name, templateID, sources);
+export function CreateVault(parentDir: string, name: string, templateID: string, protocolID: string, sources: vault$0.Source[] | null): $CancellablePromise<$models.VaultState> {
+    return $Call.ByID(2082701260, parentDir, name, templateID, protocolID, sources);
 }
 
 /**
@@ -56,6 +56,13 @@ export function CreateVault(parentDir: string, name: string, templateID: string,
  */
 export function DeleteEntry(relPath: string): $CancellablePromise<vault$0.Node[] | null> {
     return $Call.ByID(4175569041, relPath);
+}
+
+/**
+ * DeleteProtocol deletes a custom user protocol by ID.
+ */
+export function DeleteProtocol(id: string): $CancellablePromise<vault$0.Protocol[] | null> {
+    return $Call.ByID(1639405843, id);
 }
 
 /**
@@ -152,6 +159,13 @@ export function ReopenProject(): $CancellablePromise<vault$0.ProjectReadiness> {
  */
 export function SaveAttachment(fileName: string, dataBase64: string): $CancellablePromise<string> {
     return $Call.ByID(160799036, fileName, dataBase64);
+}
+
+/**
+ * SaveProtocol creates or updates a custom user protocol.
+ */
+export function SaveProtocol(p: vault$0.Protocol): $CancellablePromise<vault$0.Protocol[] | null> {
+    return $Call.ByID(4032071073, p);
 }
 
 /**

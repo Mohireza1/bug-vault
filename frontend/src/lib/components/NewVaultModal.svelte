@@ -6,12 +6,18 @@
   let name = $state("");
   let parentDir = $state("");
   let templateId = $state("qa-standard");
+  let protocolId = $state("game-qa");
   let sources = $state<VaultSource[]>([]);
   let sourceInput = $state("");
   let localError = $state<string | null>(null);
   let nameInput = $state<HTMLInputElement | null>(null);
   let dialogEl = $state<HTMLFormElement | null>(null);
   let previousFocus: HTMLElement | null = null;
+
+  const selectedProtocol = $derived(
+    vaultStore.protocols.find((p) => p.id === protocolId) ?? vaultStore.protocols[0] ?? null,
+  );
+  const askSources = $derived(selectedProtocol ? selectedProtocol.askSources : false);
 
   const previewPath = $derived.by(() => {
     const p = parentDir.trim().replace(/[\\/]+$/, "");
@@ -27,6 +33,7 @@
       name = "";
       parentDir = vaultStore.defaultParent;
       templateId = vaultStore.templates[0]?.id ?? "qa-standard";
+      protocolId = vaultStore.protocols[0]?.id ?? "basic";
       sources = [];
       sourceInput = "";
       localError = null;
@@ -100,7 +107,7 @@
 
   async function submit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    if (step === 1) {
+    if (step === 1 && askSources) {
       nextStep();
       return;
     }
@@ -108,10 +115,16 @@
       step = 1;
       return;
     }
-    if (sourceInput.trim()) {
+    if (askSources && sourceInput.trim()) {
       addSourcePath(sourceInput);
     }
-    const ok = await vaultStore.createVault(parentDir.trim(), name.trim(), templateId, sources);
+    const ok = await vaultStore.createVault(
+      parentDir.trim(),
+      name.trim(),
+      templateId,
+      selectedProtocol?.id ?? protocolId,
+      askSources ? sources : [],
+    );
     if (!ok) {
       localError = vaultStore.error;
     }
@@ -163,8 +176,10 @@
           <h2 id="new-vault-title" class="text-[15px] font-semibold text-text">New vault</h2>
           <div class="mt-0.5 flex items-center gap-2 text-[11px] text-subtle">
             <span class={step === 1 ? "text-accent" : ""}>1. Project</span>
-            <span>·</span>
-            <span class={step === 2 ? "text-accent" : ""}>2. Sources</span>
+            {#if askSources}
+              <span>·</span>
+              <span class={step === 2 ? "text-accent" : ""}>2. Sources</span>
+            {/if}
           </div>
         </div>
         <button
@@ -226,6 +241,39 @@
               {/each}
             </div>
           </div>
+
+          {#if vaultStore.protocols.length > 0}
+            <div>
+              <span class="mb-1.5 block text-[12px] font-medium text-muted">Protocol</span>
+              <div class="grid grid-cols-2 gap-1.5">
+                {#each vaultStore.protocols as proto (proto.id)}
+                  <button
+                    type="button"
+                    onclick={() => (protocolId = proto.id)}
+                    aria-pressed={protocolId === proto.id}
+                    class="rounded border px-2.5 py-2 text-left transition-colors {protocolId ===
+                    proto.id
+                      ? 'border-accent bg-surface'
+                      : 'border-border bg-bg/60 hover:border-subtle'}"
+                  >
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="truncate text-[12.5px] font-medium text-text">{proto.name}</span>
+                      {#if proto.builtIn}
+                        <span class="shrink-0 text-[9.5px] tracking-wider text-subtle uppercase">
+                          built-in
+                        </span>
+                      {/if}
+                    </div>
+                    <div class="mt-0.5 truncate text-[10.5px] text-subtle">
+                      {(proto.standards ?? []).length} standards{proto.askSources
+                        ? " · sources"
+                        : ""}
+                    </div>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
 
           <div>
             <label for="vault-parent" class="mb-1 block text-[12px] font-medium text-muted">
@@ -361,7 +409,7 @@
           >
             Cancel
           </button>
-          {#if step === 1}
+          {#if step === 1 && askSources}
             <button
               type="button"
               onclick={nextStep}
