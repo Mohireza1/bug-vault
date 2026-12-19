@@ -118,7 +118,7 @@ class VaultStore {
     parentDir: string,
     name: string,
     templateId: string,
-    protocolId = "basic",
+    protocolId = "",
     sources: VaultSource[] = [],
   ): Promise<boolean> {
     if (!(await this.flushBeforeChange())) return false;

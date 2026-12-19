@@ -182,7 +182,7 @@
               </div>
             </div>
             <div class="rounded-md border border-border bg-bg/60 p-2.5">
-              <div class="text-[12.5px] font-medium text-text">Basic</div>
+              <div class="text-[12.5px] font-medium text-text">Example</div>
               <div class="mt-1 flex items-center gap-1.5 text-[10.5px] text-subtle">
                 <span class="rounded bg-surface px-1.5 py-0.5 tabular-nums">2 standards</span>
               </div>

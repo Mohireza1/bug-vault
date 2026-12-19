@@ -25,23 +25,15 @@ type Protocol struct {
 	Standards           []StandardItem `json:"standards"`
 }
 
-// BuiltInProtocols returns the shipped protocols. "game-qa" keeps the
-// author's full workflow available while "basic" gives new users a neutral start.
+// BuiltInProtocols returns the single read-only example protocol template.
+// New vaults start with no protocol by default; users duplicate this example
+// or create their own custom protocols stored in protocols.json.
 func BuiltInProtocols() []Protocol {
 	return []Protocol{
 		{
-			ID:                  "game-qa",
-			Name:                "Game QA",
-			Description:         "Sources step, zero-open-bugs gate, and full game release standards.",
-			BuiltIn:             true,
-			AskSources:          true,
-			RequireZeroOpenBugs: true,
-			Standards:           DefaultStandards(),
-		},
-		{
-			ID:                  "basic",
-			Name:                "Basic",
-			Description:         "Neutral starter protocol with a minimal release checklist.",
+			ID:                  "example",
+			Name:                "Example",
+			Description:         "Sample template — duplicate to build your own workflow.",
 			BuiltIn:             true,
 			AskSources:          false,
 			RequireZeroOpenBugs: true,

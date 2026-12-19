@@ -36,6 +36,52 @@
   let dragSelecting = false;
   let dragMode: "select" | "deselect" = "select";
 
+  let dragBugId = $state<string | null>(null);
+  let dropBugId = $state<string | null>(null);
+  let dragArmedId = $state<string | null>(null);
+
+  function resetBugDrag(): void {
+    dragBugId = null;
+    dropBugId = null;
+    dragArmedId = null;
+  }
+
+  function onBugDragStart(e: DragEvent, id: string): void {
+    dragSelecting = false;
+    dragBugId = id;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", id);
+    }
+  }
+
+  function onBugDragOver(e: DragEvent, id: string): void {
+    if (!dragBugId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropBugId = id;
+  }
+
+  function onBugDrop(e: DragEvent, targetId: string): void {
+    if (!dragBugId) return;
+    e.preventDefault();
+    const fromId = dragBugId;
+    resetBugDrag();
+    if (fromId === targetId) return;
+    const fromIdx = bugs.findIndex((b) => b.id === fromId);
+    const toIdx = bugs.findIndex((b) => b.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...bugs];
+    const [moved] = next.splice(fromIdx, 1);
+    if (moved) {
+      next.splice(toIdx, 0, moved);
+      bugs = next;
+      commit();
+    }
+  }
+
+  const dragBugIndex = $derived(dragBugId ? bugs.findIndex((b) => b.id === dragBugId) : -1);
+
   let copiedLabel = $state<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -173,7 +219,7 @@
   function handleCardMouseDown(e: MouseEvent, id: string): void {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest("button, input, label, select, textarea, a")) return;
+    if (target?.closest("button, input, label, select, textarea, a, [data-drag-handle]")) return;
     dragSelecting = true;
     dragMode = selectedIds[id] ? "deselect" : "select";
     setSelected(id, dragMode === "select");
@@ -502,15 +548,54 @@
         <div class="space-y-1.5">
           {#each visibleBugs as bug (bug.id)}
             {@const isSelected = !!selectedIds[bug.id]}
+            {@const isDraggingBug = dragBugId === bug.id}
+            {@const targetIdx = dropBugId === bug.id ? bugs.findIndex((b) => b.id === bug.id) : -1}
+            {@const isDropBefore =
+              dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex > targetIdx}
+            {@const isDropAfter =
+              dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex < targetIdx}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <article
+              draggable={dragArmedId === bug.id}
+              ondragstart={(e) => onBugDragStart(e, bug.id)}
+              ondragover={(e) => onBugDragOver(e, bug.id)}
+              ondrop={(e) => onBugDrop(e, bug.id)}
+              ondragend={resetBugDrag}
               onmousedown={(e) => handleCardMouseDown(e, bug.id)}
               onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
               class="group rounded-md border px-3 py-2.5 transition-colors {isSelected
                 ? 'border-accent/60 bg-accent/10'
-                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
+                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {isDraggingBug
+                ? 'opacity-45'
+                : ''} {isDropBefore ? 'border-t-2 border-t-accent' : ''} {isDropAfter
+                ? 'border-b-2 border-b-accent'
+                : ''}"
             >
-              <div class="flex items-start gap-2.5">
+              <div class="flex items-start gap-2">
+                <!-- Drag handle to reorder (isolated from drag-select) -->
+                <span
+                  role="presentation"
+                  data-drag-handle
+                  title="Drag to reorder"
+                  onpointerdown={() => (dragArmedId = bug.id)}
+                  onpointerup={() => (dragArmedId = null)}
+                  class="mt-0.5 -ml-1 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+                >
+                  <svg
+                    class="h-3.5 w-3.5"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3.5" r="1.2" />
+                    <circle cx="10.5" cy="3.5" r="1.2" />
+                    <circle cx="5.5" cy="8" r="1.2" />
+                    <circle cx="10.5" cy="8" r="1.2" />
+                    <circle cx="5.5" cy="12.5" r="1.2" />
+                    <circle cx="10.5" cy="12.5" r="1.2" />
+                  </svg>
+                </span>
+
                 <!-- Selection checkbox (Telegram-style bulk select) -->
                 <input
                   type="checkbox"

@@ -4,6 +4,75 @@
   let newItemTitle = $state("");
   let subtaskDrafts = $state<Record<string, string>>({});
 
+  let dragItemIdx = $state<number | null>(null);
+  let dropItemIdx = $state<number | null>(null);
+  let dragSub = $state<{ itemId: string; subIdx: number } | null>(null);
+  let dropSub = $state<{ itemId: string; subIdx: number } | null>(null);
+
+  function resetDrag(): void {
+    dragItemIdx = null;
+    dropItemIdx = null;
+    dragSub = null;
+    dropSub = null;
+  }
+
+  function onItemDragStart(e: DragEvent, index: number): void {
+    dragSub = null;
+    dropSub = null;
+    dragItemIdx = index;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `std:${index}`);
+    }
+  }
+
+  function onItemDragOver(e: DragEvent, index: number): void {
+    if (dragItemIdx === null) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropItemIdx = index;
+  }
+
+  function onItemDrop(e: DragEvent, index: number): void {
+    if (dragItemIdx === null) return;
+    e.preventDefault();
+    const from = dragItemIdx;
+    resetDrag();
+    if (from !== index) {
+      void standardsStore.reorderItems(from, index);
+    }
+  }
+
+  function onSubDragStart(e: DragEvent, itemId: string, subIdx: number): void {
+    e.stopPropagation();
+    dragItemIdx = null;
+    dropItemIdx = null;
+    dragSub = { itemId, subIdx };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `sub:${itemId}:${subIdx}`);
+    }
+  }
+
+  function onSubDragOver(e: DragEvent, itemId: string, subIdx: number): void {
+    if (!dragSub || dragSub.itemId !== itemId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropSub = { itemId, subIdx };
+  }
+
+  function onSubDrop(e: DragEvent, itemId: string, subIdx: number): void {
+    if (!dragSub || dragSub.itemId !== itemId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const from = dragSub.subIdx;
+    resetDrag();
+    if (from !== subIdx) {
+      void standardsStore.reorderSubtasks(itemId, from, subIdx);
+    }
+  }
+
   const pct = $derived(
     standardsStore.totalCount > 0
       ? Math.round((standardsStore.doneCount / standardsStore.totalCount) * 100)
@@ -70,14 +139,43 @@
         </p>
       {/if}
 
-      {#each standardsStore.items as item (item.id)}
+      {#each standardsStore.items as item, itemIdx (item.id)}
         {@const subs = item.subtasks ?? []}
         {@const blocked = subs.length > 0 && !subs.every((s) => s.done)}
+        {@const isDraggingItem = dragItemIdx === itemIdx}
+        {@const isDropBeforeItem =
+          dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx > itemIdx}
+        {@const isDropAfterItem =
+          dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx < itemIdx}
         <section
-          class="group rounded-md border border-border/80 bg-sidebar/50 px-3.5 py-2.5"
+          draggable="true"
+          ondragstart={(e) => onItemDragStart(e, itemIdx)}
+          ondragover={(e) => onItemDragOver(e, itemIdx)}
+          ondrop={(e) => onItemDrop(e, itemIdx)}
+          ondragend={resetDrag}
+          class="group rounded-md border border-border/80 bg-sidebar/50 px-3.5 py-2.5 transition-opacity {isDraggingItem
+            ? 'opacity-45'
+            : ''} {isDropBeforeItem ? 'border-t-2 border-t-accent' : ''} {isDropAfterItem
+            ? 'border-b-2 border-b-accent'
+            : ''}"
           aria-label={item.title}
         >
           <div class="flex items-center justify-between gap-2">
+            <span
+              data-drag-handle
+              title="Drag to reorder"
+              class="-ml-1.5 flex h-5 w-4 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-40 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+              aria-hidden="true"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="5.5" cy="3.5" r="1.2" />
+                <circle cx="10.5" cy="3.5" r="1.2" />
+                <circle cx="5.5" cy="8" r="1.2" />
+                <circle cx="10.5" cy="8" r="1.2" />
+                <circle cx="5.5" cy="12.5" r="1.2" />
+                <circle cx="10.5" cy="12.5" r="1.2" />
+              </svg>
+            </span>
             <label
               class="flex min-w-0 flex-1 items-center gap-2.5 {blocked
                 ? 'cursor-not-allowed'
@@ -128,8 +226,48 @@
           </div>
 
           <div class="mt-2 space-y-1 pl-6">
-            {#each subs as sub (sub.id)}
-              <div class="group/sub flex items-center justify-between gap-2">
+            {#each subs as sub, subIdx (sub.id)}
+              {@const isDraggingSub = dragSub?.itemId === item.id && dragSub?.subIdx === subIdx}
+              {@const isDropBeforeSub =
+                dropSub?.itemId === item.id &&
+                dropSub?.subIdx === subIdx &&
+                dragSub !== null &&
+                dragSub.itemId === item.id &&
+                dragSub.subIdx > subIdx}
+              {@const isDropAfterSub =
+                dropSub?.itemId === item.id &&
+                dropSub?.subIdx === subIdx &&
+                dragSub !== null &&
+                dragSub.itemId === item.id &&
+                dragSub.subIdx < subIdx}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                draggable="true"
+                ondragstart={(e) => onSubDragStart(e, item.id, subIdx)}
+                ondragover={(e) => onSubDragOver(e, item.id, subIdx)}
+                ondrop={(e) => onSubDrop(e, item.id, subIdx)}
+                ondragend={resetDrag}
+                class="group/sub flex items-center justify-between gap-2 rounded transition-opacity {isDraggingSub
+                  ? 'opacity-45'
+                  : ''} {isDropBeforeSub ? 'border-t-2 border-t-accent' : ''} {isDropAfterSub
+                  ? 'border-b-2 border-b-accent'
+                  : ''}"
+              >
+                <span
+                  data-drag-handle
+                  title="Drag to reorder subtask"
+                  class="-ml-1 flex h-4 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-0 transition-opacity group-hover/sub:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+                  aria-hidden="true"
+                >
+                  <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor">
+                    <circle cx="5.5" cy="4" r="1.2" />
+                    <circle cx="10.5" cy="4" r="1.2" />
+                    <circle cx="5.5" cy="8" r="1.2" />
+                    <circle cx="10.5" cy="8" r="1.2" />
+                    <circle cx="5.5" cy="12" r="1.2" />
+                    <circle cx="10.5" cy="12" r="1.2" />
+                  </svg>
+                </span>
                 <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"

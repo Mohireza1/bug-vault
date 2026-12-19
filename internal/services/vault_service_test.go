@@ -25,7 +25,7 @@ func TestVaultServiceLifecycle(t *testing.T) {
 		t.Fatalf("PickFolder got (%q, %v), want %q", picked, err, parentDir)
 	}
 
-	created, err := svc.CreateVault(parentDir, "ShopApp", "playwright-ts", "game-qa", nil)
+	created, err := svc.CreateVault(parentDir, "ShopApp", "playwright-ts", "example", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestVaultServiceLifecycle(t *testing.T) {
 	}
 
 	// Duplicate creation fails with an error.
-	if _, err := svc.CreateVault(parentDir, "ShopApp", "blank", "basic", nil); err == nil {
+	if _, err := svc.CreateVault(parentDir, "ShopApp", "blank", "", nil); err == nil {
 		t.Fatal("expected error for duplicate vault")
 	}
 

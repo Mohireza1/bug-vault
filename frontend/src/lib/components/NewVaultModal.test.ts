@@ -27,22 +27,22 @@ describe("NewVaultModal", () => {
     ];
     vaultStore.protocols = [
       {
-        id: "game-qa",
-        name: "Game QA",
-        description: "Full game workflow",
-        builtIn: true,
-        askSources: true,
-        requireZeroOpenBugs: true,
-        standards: [{ id: "s1", title: "Tile", done: false, subtasks: [] }],
-      },
-      {
-        id: "basic",
-        name: "Basic",
-        description: "Minimal",
+        id: "example",
+        name: "Example",
+        description: "Sample template",
         builtIn: true,
         askSources: false,
         requireZeroOpenBugs: true,
         standards: [{ id: "b1", title: "Smoke", done: false, subtasks: [] }],
+      },
+      {
+        id: "game-qa-copy",
+        name: "Game QA Copy",
+        description: "Full game workflow",
+        builtIn: false,
+        askSources: true,
+        requireZeroOpenBugs: true,
+        standards: [{ id: "s1", title: "Tile", done: false, subtasks: [] }],
       },
     ];
   });
@@ -57,19 +57,33 @@ describe("NewVaultModal", () => {
     vaultStore.newModalOpen = true;
     render(NewVaultModal);
 
-    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(screen.getByText("Name is required.")).toBeTruthy();
 
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "demo" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(screen.getByText("Pick a folder.")).toBeTruthy();
   });
 
-  it("selects a template, adds sources on step 2, and submits", async () => {
+  it("defaults to no protocol and submits empty protocolId", async () => {
     const createSpy = vi.spyOn(vaultStore, "createVault").mockResolvedValue(true);
     vaultStore.newModalOpen = true;
     render(NewVaultModal);
 
+    expect(screen.getByRole("button", { name: /None/ }).getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "fresh-app" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(createSpy).toHaveBeenCalledWith("C:\\Projects", "fresh-app", "qa-standard", "", []);
+    createSpy.mockRestore();
+  });
+
+  it("selects a custom protocol with sources step, adds sources on step 2, and submits", async () => {
+    const createSpy = vi.spyOn(vaultStore, "createVault").mockResolvedValue(true);
+    vaultStore.newModalOpen = true;
+    render(NewVaultModal);
+
+    await fireEvent.click(screen.getByRole("button", { name: /Game QA Copy/ }));
     const pwBtn = screen.getByRole("button", { name: /Playwright \(TS\)/ });
     await fireEvent.click(pwBtn);
     expect(pwBtn.getAttribute("aria-pressed")).toBe("true");
@@ -90,7 +104,7 @@ describe("NewVaultModal", () => {
       "C:\\Projects",
       "checkout-app",
       "playwright-ts",
-      "game-qa",
+      "game-qa-copy",
       [{ id: "", name: "web", path: "D:\\repos\\web" }],
     );
     createSpy.mockRestore();
@@ -101,11 +115,17 @@ describe("NewVaultModal", () => {
     vaultStore.newModalOpen = true;
     render(NewVaultModal);
 
-    await fireEvent.click(screen.getByRole("button", { name: /Basic/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /Example/ }));
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "notes-app" } });
     await fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
-    expect(createSpy).toHaveBeenCalledWith("C:\\Projects", "notes-app", "qa-standard", "basic", []);
+    expect(createSpy).toHaveBeenCalledWith(
+      "C:\\Projects",
+      "notes-app",
+      "qa-standard",
+      "example",
+      [],
+    );
     createSpy.mockRestore();
   });
 

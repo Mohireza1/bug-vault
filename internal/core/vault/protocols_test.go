@@ -11,15 +11,15 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 	dataDir := t.TempDir()
 
 	initial := LoadProtocols(dataDir)
-	if len(initial) != 2 || initial[0].ID != "game-qa" || initial[1].ID != "basic" {
+	if len(initial) != 1 || initial[0].ID != "example" {
 		t.Fatalf("unexpected built-in protocols: %+v", initial)
 	}
 
-	// Built-in protocols cannot be overwritten or deleted.
-	if _, err := SaveCustomProtocol(dataDir, Protocol{ID: "game-qa", Name: "Hack"}); !errors.Is(err, ErrBuiltinProtocol) {
+	// Built-in example template cannot be overwritten or deleted.
+	if _, err := SaveCustomProtocol(dataDir, Protocol{ID: "example", Name: "Hack"}); !errors.Is(err, ErrBuiltinProtocol) {
 		t.Fatalf("expected ErrBuiltinProtocol on save, got %v", err)
 	}
-	if _, err := DeleteCustomProtocol(dataDir, "basic"); !errors.Is(err, ErrBuiltinProtocol) {
+	if _, err := DeleteCustomProtocol(dataDir, "example"); !errors.Is(err, ErrBuiltinProtocol) {
 		t.Fatalf("expected ErrBuiltinProtocol on delete, got %v", err)
 	}
 
@@ -36,7 +36,7 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(saved) != 3 || saved[2].ID != "web-api-qa" {
+	if len(saved) != 2 || saved[1].ID != "web-api-qa" {
 		t.Fatalf("unexpected saved protocols: %+v", saved)
 	}
 
@@ -48,8 +48,8 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(afterTwo) != 5 || afterTwo[3].ID == afterTwo[4].ID {
-		t.Fatalf("expected unique IDs for non-ASCII names, got %+v", afterTwo[3:])
+	if len(afterTwo) != 4 || afterTwo[2].ID == afterTwo[3].ID {
+		t.Fatalf("expected unique IDs for non-ASCII names, got %+v", afterTwo[2:])
 	}
 
 	// FindProtocol finds custom entry.
@@ -62,8 +62,8 @@ func TestCustomProtocolsCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after) != 4 {
-		t.Fatalf("expected 4 protocols remaining, got %d", len(after))
+	if len(after) != 3 {
+		t.Fatalf("expected 3 protocols remaining, got %d", len(after))
 	}
 	if _, err := DeleteCustomProtocol(dataDir, "does-not-exist"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound deleting missing protocol, got %v", err)

@@ -15,14 +15,33 @@
   let { info }: Props = $props();
 
   interface DraftSubtask {
+    _key: number;
     id: string;
     title: string;
   }
 
   interface DraftStandard {
+    _key: number;
     id: string;
     title: string;
     subtasks: DraftSubtask[];
+  }
+
+  let draftKeySeq = 1;
+  function nextKey(): number {
+    return draftKeySeq++;
+  }
+
+  function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
+      return [...list];
+    }
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    if (moved !== undefined) {
+      next.splice(to, 0, moved);
+    }
+    return next;
   }
 
   let activeTab = $state<"general" | "protocols">("general");
@@ -35,6 +54,14 @@
   let draftStandards = $state<DraftStandard[]>([]);
   let protoError = $state<string | null>(null);
   let savingProto = $state(false);
+
+  // Drag-and-drop state for reordering standards and subtasks
+  let dragStdIndex = $state<number | null>(null);
+  let dropStdIndex = $state<number | null>(null);
+  let dragStdArmedKey = $state<number | null>(null);
+  let dragSub = $state<{ stdIndex: number; subIndex: number } | null>(null);
+  let dropSub = $state<{ stdIndex: number; subIndex: number } | null>(null);
+  let dragSubArmedKey = $state<number | null>(null);
 
   let dialogEl = $state<HTMLElement | null>(null);
   let previousFocus: HTMLElement | null = null;
@@ -61,9 +88,10 @@
 
   function toDraftStandards(items: StandardItem[] | null): DraftStandard[] {
     return (items ?? []).map((s) => ({
+      _key: nextKey(),
       id: s.id,
       title: s.title,
-      subtasks: (s.subtasks ?? []).map((st) => ({ id: st.id, title: st.title })),
+      subtasks: (s.subtasks ?? []).map((st) => ({ _key: nextKey(), id: st.id, title: st.title })),
     }));
   }
 
@@ -73,7 +101,7 @@
     draftDescription = "";
     draftAskSources = false;
     draftRequireZero = true;
-    draftStandards = [{ id: "", title: "", subtasks: [] }];
+    draftStandards = [{ _key: nextKey(), id: "", title: "", subtasks: [] }];
     protoError = null;
     editing = true;
   }
@@ -101,7 +129,7 @@
   }
 
   function addStandard(): void {
-    draftStandards = [...draftStandards, { id: "", title: "", subtasks: [] }];
+    draftStandards = [...draftStandards, { _key: nextKey(), id: "", title: "", subtasks: [] }];
   }
 
   function removeStandard(index: number): void {
@@ -116,8 +144,75 @@
   function addSubtask(stdIndex: number): void {
     const item = draftStandards[stdIndex];
     if (item) {
-      item.subtasks = [...item.subtasks, { id: "", title: "" }];
+      item.subtasks = [...item.subtasks, { _key: nextKey(), id: "", title: "" }];
     }
+  }
+
+  function resetDragState(): void {
+    dragStdIndex = null;
+    dropStdIndex = null;
+    dragStdArmedKey = null;
+    dragSub = null;
+    dropSub = null;
+    dragSubArmedKey = null;
+  }
+
+  function onStdDragStart(e: DragEvent, index: number): void {
+    dragSub = null;
+    dropSub = null;
+    dragStdIndex = index;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `std:${index}`);
+    }
+  }
+
+  function onStdDragOver(e: DragEvent, index: number): void {
+    if (dragStdIndex === null) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropStdIndex = index;
+  }
+
+  function onStdDrop(e: DragEvent, index: number): void {
+    if (dragStdIndex === null) return;
+    e.preventDefault();
+    if (dragStdIndex !== index) {
+      draftStandards = moveItem(draftStandards, dragStdIndex, index);
+    }
+    resetDragState();
+  }
+
+  function onSubDragStart(e: DragEvent, stdIndex: number, subIndex: number): void {
+    e.stopPropagation();
+    dragStdIndex = null;
+    dropStdIndex = null;
+    dragSub = { stdIndex, subIndex };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `sub:${stdIndex}:${subIndex}`);
+    }
+  }
+
+  function onSubDragOver(e: DragEvent, stdIndex: number, subIndex: number): void {
+    if (!dragSub || dragSub.stdIndex !== stdIndex) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    dropSub = { stdIndex, subIndex };
+  }
+
+  function onSubDrop(e: DragEvent, stdIndex: number, subIndex: number): void {
+    if (!dragSub || dragSub.stdIndex !== stdIndex) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dragSub.subIndex !== subIndex) {
+      const item = draftStandards[stdIndex];
+      if (item) {
+        item.subtasks = moveItem(item.subtasks, dragSub.subIndex, subIndex);
+      }
+    }
+    resetDragState();
   }
 
   function removeSubtask(stdIndex: number, subIndex: number): void {
@@ -654,9 +749,48 @@
                 </p>
               {:else}
                 <div class="space-y-2">
-                  {#each draftStandards as std, sIdx (sIdx)}
-                    <div class="rounded border border-border bg-bg/50 p-2">
+                  {#each draftStandards as std, sIdx (std._key)}
+                    {@const isDraggingStd = dragStdIndex === sIdx}
+                    {@const isDropBeforeStd =
+                      dropStdIndex === sIdx && dragStdIndex !== null && dragStdIndex > sIdx}
+                    {@const isDropAfterStd =
+                      dropStdIndex === sIdx && dragStdIndex !== null && dragStdIndex < sIdx}
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div
+                      draggable={dragStdArmedKey === std._key}
+                      ondragstart={(e) => onStdDragStart(e, sIdx)}
+                      ondragover={(e) => onStdDragOver(e, sIdx)}
+                      ondrop={(e) => onStdDrop(e, sIdx)}
+                      ondragend={resetDragState}
+                      class="rounded border border-border bg-bg/50 p-2 transition-opacity {isDraggingStd
+                        ? 'opacity-45'
+                        : ''} {isDropBeforeStd ? 'border-t-2 border-t-accent' : ''} {isDropAfterStd
+                        ? 'border-b-2 border-b-accent'
+                        : ''}"
+                    >
                       <div class="flex items-center gap-1.5">
+                        <span
+                          role="presentation"
+                          data-drag-handle
+                          title="Drag to reorder"
+                          onpointerdown={() => (dragStdArmedKey = std._key)}
+                          onpointerup={() => (dragStdArmedKey = null)}
+                          class="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-subtle hover:bg-hover hover:text-text active:cursor-grabbing"
+                        >
+                          <svg
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 16 16"
+                            fill="currentColor"
+                            aria-hidden="true"
+                          >
+                            <circle cx="5.5" cy="3.5" r="1.2" />
+                            <circle cx="10.5" cy="3.5" r="1.2" />
+                            <circle cx="5.5" cy="8" r="1.2" />
+                            <circle cx="10.5" cy="8" r="1.2" />
+                            <circle cx="5.5" cy="12.5" r="1.2" />
+                            <circle cx="10.5" cy="12.5" r="1.2" />
+                          </svg>
+                        </span>
                         <input
                           value={std.title}
                           oninput={(e) =>
@@ -683,9 +817,60 @@
                         </button>
                       </div>
                       {#if std.subtasks.length > 0}
-                        <div class="mt-1.5 space-y-1 pl-4">
-                          {#each std.subtasks as sub, subIdx (subIdx)}
-                            <div class="flex items-center gap-1.5">
+                        <div class="mt-1.5 space-y-1 pl-5">
+                          {#each std.subtasks as sub, subIdx (sub._key)}
+                            {@const isDraggingSub =
+                              dragSub?.stdIndex === sIdx && dragSub?.subIndex === subIdx}
+                            {@const isDropBeforeSub =
+                              dropSub?.stdIndex === sIdx &&
+                              dropSub?.subIndex === subIdx &&
+                              dragSub !== null &&
+                              dragSub.stdIndex === sIdx &&
+                              dragSub.subIndex > subIdx}
+                            {@const isDropAfterSub =
+                              dropSub?.stdIndex === sIdx &&
+                              dropSub?.subIndex === subIdx &&
+                              dragSub !== null &&
+                              dragSub.stdIndex === sIdx &&
+                              dragSub.subIndex < subIdx}
+                            <!-- svelte-ignore a11y_no_static_element_interactions -->
+                            <div
+                              draggable={dragSubArmedKey === sub._key}
+                              ondragstart={(e) => onSubDragStart(e, sIdx, subIdx)}
+                              ondragover={(e) => onSubDragOver(e, sIdx, subIdx)}
+                              ondrop={(e) => onSubDrop(e, sIdx, subIdx)}
+                              ondragend={resetDragState}
+                              class="flex items-center gap-1.5 rounded transition-opacity {isDraggingSub
+                                ? 'opacity-45'
+                                : ''} {isDropBeforeSub
+                                ? 'border-t-2 border-t-accent'
+                                : ''} {isDropAfterSub ? 'border-b-2 border-b-accent' : ''}"
+                            >
+                              <span
+                                role="presentation"
+                                data-drag-handle
+                                title="Drag to reorder subtask"
+                                onpointerdown={(e) => {
+                                  e.stopPropagation();
+                                  dragSubArmedKey = sub._key;
+                                }}
+                                onpointerup={() => (dragSubArmedKey = null)}
+                                class="flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle hover:bg-hover hover:text-text active:cursor-grabbing"
+                              >
+                                <svg
+                                  class="h-3 w-3"
+                                  viewBox="0 0 16 16"
+                                  fill="currentColor"
+                                  aria-hidden="true"
+                                >
+                                  <circle cx="5.5" cy="4" r="1.2" />
+                                  <circle cx="10.5" cy="4" r="1.2" />
+                                  <circle cx="5.5" cy="8" r="1.2" />
+                                  <circle cx="10.5" cy="8" r="1.2" />
+                                  <circle cx="5.5" cy="12" r="1.2" />
+                                  <circle cx="10.5" cy="12" r="1.2" />
+                                </svg>
+                              </span>
                               <input
                                 value={sub.title}
                                 oninput={(e) =>

@@ -149,6 +149,40 @@ class StandardsStore {
     );
   }
 
+  async reorderItems(fromIndex: number, toIndex: number): Promise<void> {
+    if (fromIndex === toIndex) return;
+    await this.persist((current) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= current.length ||
+        toIndex >= current.length
+      ) {
+        return current;
+      }
+      const next = [...current];
+      const [moved] = next.splice(fromIndex, 1);
+      if (moved) next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }
+
+  async reorderSubtasks(itemId: string, fromIndex: number, toIndex: number): Promise<void> {
+    if (fromIndex === toIndex) return;
+    await this.persist((current) =>
+      current.map((i) => {
+        if (i.id !== itemId) return i;
+        const subs = [...(i.subtasks ?? [])];
+        if (fromIndex < 0 || toIndex < 0 || fromIndex >= subs.length || toIndex >= subs.length) {
+          return i;
+        }
+        const [moved] = subs.splice(fromIndex, 1);
+        if (moved) subs.splice(toIndex, 0, moved);
+        return { ...i, subtasks: subs };
+      }),
+    );
+  }
+
   async finishProject(): Promise<boolean> {
     this.busy = true;
     this.error = null;

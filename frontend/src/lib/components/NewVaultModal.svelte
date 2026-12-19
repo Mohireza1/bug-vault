@@ -6,7 +6,7 @@
   let name = $state("");
   let parentDir = $state("");
   let templateId = $state("qa-standard");
-  let protocolId = $state("game-qa");
+  let protocolId = $state("");
   let sources = $state<VaultSource[]>([]);
   let sourceInput = $state("");
   let localError = $state<string | null>(null);
@@ -15,7 +15,7 @@
   let previousFocus: HTMLElement | null = null;
 
   const selectedProtocol = $derived(
-    vaultStore.protocols.find((p) => p.id === protocolId) ?? vaultStore.protocols[0] ?? null,
+    protocolId ? (vaultStore.protocols.find((p) => p.id === protocolId) ?? null) : null,
   );
   const askSources = $derived(selectedProtocol ? selectedProtocol.askSources : false);
 
@@ -34,7 +34,7 @@
       name = "";
       parentDir = vaultStore.defaultParent;
       templateId = vaultStore.templates[0]?.id ?? "qa-standard";
-      protocolId = vaultStore.protocols[0]?.id ?? "basic";
+      protocolId = "";
       sources = [];
       sourceInput = "";
       localError = null;
@@ -131,7 +131,7 @@
       parentDir.trim(),
       name.trim(),
       templateId,
-      selectedProtocol?.id ?? protocolId,
+      selectedProtocol?.id ?? "",
       askSources ? sources : [],
     );
     if (!ok) {
@@ -251,49 +251,39 @@
             </div>
           </div>
 
-          {#if vaultStore.protocols.length > 0}
-            <div>
-              <span class="mb-1.5 block text-[12px] font-medium text-muted">Protocol</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                {#each vaultStore.protocols as proto (proto.id)}
-                  <button
-                    type="button"
-                    onclick={() => (protocolId = proto.id)}
-                    aria-pressed={protocolId === proto.id}
-                    class="rounded border px-2.5 py-2 text-left transition-colors {protocolId ===
-                    proto.id
-                      ? 'border-accent bg-surface'
-                      : 'border-border bg-bg/60 hover:border-subtle'}"
-                  >
-                    <div class="flex items-center justify-between gap-1.5">
-                      <span class="flex min-w-0 items-center gap-1">
-                        <span class="truncate text-[12.5px] font-medium text-text">
-                          {proto.name}
-                        </span>
-                        {#if proto.builtIn}
-                          <span class="shrink-0 text-subtle" title="Built-in" aria-hidden="true">
-                            <svg
-                              class="h-3 w-3"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="1.8"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                            </svg>
-                          </span>
-                        {/if}
+          <div>
+            <span class="mb-1.5 block text-[12px] font-medium text-muted">Protocol</span>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onclick={() => (protocolId = "")}
+                aria-pressed={protocolId === ""}
+                class="rounded border px-2.5 py-2 text-left transition-colors {protocolId === ''
+                  ? 'border-accent bg-surface'
+                  : 'border-border bg-bg/60 hover:border-subtle'}"
+              >
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="truncate text-[12.5px] font-medium text-text">None</span>
+                  <span class="text-[10.5px] text-subtle">default</span>
+                </div>
+              </button>
+              {#each vaultStore.protocols as proto (proto.id)}
+                <button
+                  type="button"
+                  onclick={() => (protocolId = proto.id)}
+                  aria-pressed={protocolId === proto.id}
+                  class="rounded border px-2.5 py-2 text-left transition-colors {protocolId ===
+                  proto.id
+                    ? 'border-accent bg-surface'
+                    : 'border-border bg-bg/60 hover:border-subtle'}"
+                >
+                  <div class="flex items-center justify-between gap-1.5">
+                    <span class="flex min-w-0 items-center gap-1">
+                      <span class="truncate text-[12.5px] font-medium text-text">
+                        {proto.name}
                       </span>
-                      <span
-                        class="flex shrink-0 items-center gap-1 text-[10.5px] text-subtle tabular-nums"
-                      >
-                        <span
-                          class="inline-flex items-center gap-0.5"
-                          title="{(proto.standards ?? []).length} standards"
-                        >
+                      {#if proto.builtIn}
+                        <span class="shrink-0 text-subtle" title="Built-in" aria-hidden="true">
                           <svg
                             class="h-3 w-3"
                             viewBox="0 0 24 24"
@@ -302,51 +292,72 @@
                             stroke-width="1.8"
                             stroke-linecap="round"
                             stroke-linejoin="round"
-                            aria-hidden="true"
                           >
-                            <path d="m9 11 3 3L22 4" />
-                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                           </svg>
-                          {(proto.standards ?? []).length}
                         </span>
-                        {#if proto.askSources}
-                          <svg
-                            class="h-3 w-3 text-accent"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path
-                              d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-                            />
-                          </svg>
-                        {/if}
-                        {#if proto.requireZeroOpenBugs}
-                          <svg
-                            class="h-3 w-3 text-h2"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-                            <path d="m9 12 2 2 4-4" />
-                          </svg>
-                        {/if}
+                      {/if}
+                    </span>
+                    <span
+                      class="flex shrink-0 items-center gap-1 text-[10.5px] text-subtle tabular-nums"
+                    >
+                      <span
+                        class="inline-flex items-center gap-0.5"
+                        title="{(proto.standards ?? []).length} standards"
+                      >
+                        <svg
+                          class="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 11 3 3L22 4" />
+                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                        </svg>
+                        {(proto.standards ?? []).length}
                       </span>
-                    </div>
-                  </button>
-                {/each}
-              </div>
+                      {#if proto.askSources}
+                        <svg
+                          class="h-3 w-3 text-accent"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+                          />
+                        </svg>
+                      {/if}
+                      {#if proto.requireZeroOpenBugs}
+                        <svg
+                          class="h-3 w-3 text-h2"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+                          <path d="m9 12 2 2 4-4" />
+                        </svg>
+                      {/if}
+                    </span>
+                  </div>
+                </button>
+              {/each}
             </div>
-          {/if}
+          </div>
 
           <div>
             <label for="vault-parent" class="mb-1 block text-[12px] font-medium text-muted">

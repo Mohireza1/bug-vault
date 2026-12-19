@@ -108,6 +108,10 @@ func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID strin
 		if _, err := vault.SaveStandards(entry.Path, proto.Standards); err != nil {
 			return VaultState{}, mapVaultError(err)
 		}
+	} else {
+		if _, err := vault.SaveStandards(entry.Path, []vault.StandardItem{}); err != nil {
+			return VaultState{}, mapVaultError(err)
+		}
 	}
 
 	reg := vault.LoadRegistry(s.dataDir)
