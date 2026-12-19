@@ -15,6 +15,7 @@
     uiStore,
   } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
+  import { pluginsStore } from "../state/plugins.svelte";
 
   interface Props {
     info: AppInfo | null;
@@ -52,7 +53,8 @@
     return next;
   }
 
-  let activeTab = $state<"general" | "protocols" | "qase">("general");
+  let activeTab = $state<"general" | "protocols" | "plugins">("general");
+  let configuringPluginId = $state<string | null>(null);
   let editing = $state(false);
   let draftId = $state("");
   let draftName = $state("");
@@ -476,19 +478,20 @@
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "qase"}
+          aria-selected={activeTab === "plugins"}
           onclick={() => {
-            activeTab = "qase";
+            activeTab = "plugins";
+            configuringPluginId = null;
             resetDragState();
             editing = false;
-            void loadQaseTab();
+            void pluginsStore.load();
           }}
           class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
-          'qase'
+          'plugins'
             ? 'border-accent text-text'
             : 'border-transparent text-subtle hover:text-text'}"
         >
-          Qase
+          Plugins
         </button>
       </div>
 
@@ -602,127 +605,218 @@
             Done
           </button>
         </div>
-      {:else if activeTab === "qase"}
-        <form onsubmit={saveAndTestQase} class="space-y-3.5">
-          <p class="text-[11.5px] text-subtle">
-            Stored locally outside your vaults (<span class="font-mono text-muted">qase.json</span>)
-            so API tokens never enter git.
-          </p>
-
-          <div>
-            <label
-              for="qase-token"
-              class="mb-1 flex items-center justify-between text-[12px] font-medium text-muted"
-            >
-              <span>API token</span>
-              {#if qaseConfig?.hasToken}
-                <span class="font-mono text-[10.5px] text-h2">{qaseConfig.maskedToken}</span>
-              {/if}
-            </label>
-            <input
-              id="qase-token"
-              type="password"
-              dir="ltr"
-              bind:value={qaseToken}
-              placeholder={qaseConfig?.hasToken
-                ? "Leave blank to keep saved token"
-                : "Paste Qase API token…"}
-              autocomplete="off"
-              class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-2.5">
-            <div>
-              <label for="qase-project" class="mb-1 block text-[12px] font-medium text-muted">
-                Default project
-              </label>
-              <input
-                id="qase-project"
-                dir="ltr"
-                bind:value={qaseProject}
-                placeholder="S52"
-                autocomplete="off"
-                class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text uppercase placeholder:text-subtle focus:border-accent focus:outline-none"
-              />
-            </div>
-            <div>
-              <label for="qase-base-url" class="mb-1 block text-[12px] font-medium text-muted">
-                API URL
-              </label>
-              <input
-                id="qase-base-url"
-                dir="ltr"
-                bind:value={qaseBaseUrl}
-                autocomplete="off"
-                class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text focus:border-accent focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {#if qaseProjects.length > 0}
-            <div class="flex flex-wrap gap-1.5">
-              {#each qaseProjects as proj (proj.code)}
+      {:else if activeTab === "plugins"}
+        {#if configuringPluginId === "qase"}
+          <form onsubmit={saveAndTestQase} class="space-y-3.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  onclick={() => (qaseProject = proj.code)}
-                  aria-pressed={qaseProject.toUpperCase() === proj.code}
-                  class="rounded border px-2 py-0.5 text-[11px] {qaseProject.toUpperCase() ===
-                  proj.code
-                    ? 'border-accent bg-surface text-text'
-                    : 'border-border bg-bg/60 text-muted hover:text-text'}"
+                  onclick={() => (configuringPluginId = null)}
+                  class="rounded px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+                  aria-label="Back to plugins"
                 >
-                  <span class="font-mono text-accent">{proj.code}</span>
-                  <span class="ml-1">{proj.title}</span>
+                  ← Back
                 </button>
-              {/each}
+                <span class="text-[13px] font-semibold text-text">Qase</span>
+              </div>
+              <span class="font-mono text-[10.5px] text-subtle">v1.0.0</span>
             </div>
-          {/if}
 
-          {#if qaseError}
-            <p
-              class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger"
-            >
-              {qaseError}
+            <p class="text-[11.5px] text-subtle">
+              Stored locally outside your vaults (<span class="font-mono text-muted">
+                qase.json
+              </span>) so API tokens never enter git.
             </p>
-          {/if}
-          {#if qaseStatus}
-            <p class="rounded border border-h2/30 bg-h2/10 px-2.5 py-1.5 text-[12px] text-h2">
-              {qaseStatus}
-            </p>
-          {/if}
 
-          <div class="flex items-center justify-between pt-2">
-            {#if qaseConfig?.hasToken}
-              <button
-                type="button"
-                disabled={qaseBusy}
-                onclick={() => void clearQaseConfig()}
-                class="h-8 rounded border border-border px-3 text-[12px] text-danger hover:bg-danger/10 disabled:opacity-50"
+            <div>
+              <label
+                for="qase-token"
+                class="mb-1 flex items-center justify-between text-[12px] font-medium text-muted"
               >
-                Disconnect
-              </button>
-            {:else}
-              <span></span>
+                <span>API token</span>
+                {#if qaseConfig?.hasToken}
+                  <span class="font-mono text-[10.5px] text-h2">{qaseConfig.maskedToken}</span>
+                {/if}
+              </label>
+              <input
+                id="qase-token"
+                type="password"
+                dir="ltr"
+                bind:value={qaseToken}
+                placeholder={qaseConfig?.hasToken
+                  ? "Leave blank to keep saved token"
+                  : "Paste Qase API token…"}
+                autocomplete="off"
+                class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="qase-project" class="mb-1 block text-[12px] font-medium text-muted">
+                  Default project
+                </label>
+                <input
+                  id="qase-project"
+                  dir="ltr"
+                  bind:value={qaseProject}
+                  placeholder="S52"
+                  autocomplete="off"
+                  class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text uppercase placeholder:text-subtle focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
+                <label for="qase-base-url" class="mb-1 block text-[12px] font-medium text-muted">
+                  API URL
+                </label>
+                <input
+                  id="qase-base-url"
+                  dir="ltr"
+                  bind:value={qaseBaseUrl}
+                  autocomplete="off"
+                  class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text focus:border-accent focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {#if qaseProjects.length > 0}
+              <div class="flex flex-wrap gap-1.5">
+                {#each qaseProjects as proj (proj.code)}
+                  <button
+                    type="button"
+                    onclick={() => (qaseProject = proj.code)}
+                    aria-pressed={qaseProject.toUpperCase() === proj.code}
+                    class="rounded border px-2 py-0.5 text-[11px] {qaseProject.toUpperCase() ===
+                    proj.code
+                      ? 'border-accent bg-surface text-text'
+                      : 'border-border bg-bg/60 text-muted hover:text-text'}"
+                  >
+                    <span class="font-mono text-accent">{proj.code}</span>
+                    <span class="ml-1">{proj.title}</span>
+                  </button>
+                {/each}
+              </div>
             {/if}
-            <div class="flex gap-1.5">
-              <button
-                type="button"
-                onclick={close}
-                class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+
+            {#if qaseError}
+              <p
+                class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger"
               >
-                Done
-              </button>
-              <button
-                type="submit"
-                disabled={qaseBusy}
-                class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
-              >
-                {qaseBusy ? "Testing…" : "Save & Test"}
-              </button>
+                {qaseError}
+              </p>
+            {/if}
+            {#if qaseStatus}
+              <p class="rounded border border-h2/30 bg-h2/10 px-2.5 py-1.5 text-[12px] text-h2">
+                {qaseStatus}
+              </p>
+            {/if}
+
+            <div class="flex items-center justify-between pt-2">
+              {#if qaseConfig?.hasToken}
+                <button
+                  type="button"
+                  disabled={qaseBusy}
+                  onclick={() => void clearQaseConfig()}
+                  class="h-8 rounded border border-border px-3 text-[12px] text-danger hover:bg-danger/10 disabled:opacity-50"
+                >
+                  Disconnect
+                </button>
+              {:else}
+                <span></span>
+              {/if}
+              <div class="flex gap-1.5">
+                <button
+                  type="button"
+                  onclick={() => (configuringPluginId = null)}
+                  class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={qaseBusy}
+                  class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+                >
+                  {qaseBusy ? "Testing…" : "Save & Test"}
+                </button>
+              </div>
             </div>
+          </form>
+        {:else}
+          <div class="space-y-2">
+            {#if pluginsStore.plugins.length === 0}
+              <p
+                class="rounded border border-dashed border-border py-6 text-center text-[12px] text-subtle"
+              >
+                No plugins registered.
+              </p>
+            {:else}
+              {#each pluginsStore.plugins as plugin (plugin.id)}
+                <div
+                  class="flex items-start justify-between gap-3 rounded-md border border-border bg-bg/50 px-3 py-2.5"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-[13px] font-medium text-text">{plugin.name}</span>
+                      <span
+                        class="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-subtle"
+                      >
+                        v{plugin.version}
+                      </span>
+                      <span class="rounded bg-surface px-1.5 py-0.5 text-[10px] text-muted">
+                        {plugin.category}
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-[11.5px] text-subtle">{plugin.description}</p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    {#if plugin.configurable && plugin.enabled}
+                      <button
+                        type="button"
+                        onclick={() => {
+                          configuringPluginId = plugin.id;
+                          if (plugin.id === "qase") void loadQaseTab();
+                        }}
+                        class="h-7 rounded border border-border bg-surface px-2.5 text-[11.5px] text-text hover:bg-hover"
+                      >
+                        Configure
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={plugin.enabled}
+                      aria-label="Toggle {plugin.name} plugin"
+                      onclick={() => void pluginsStore.setEnabled(plugin.id, !plugin.enabled)}
+                      class="h-7 rounded border px-2.5 text-[11.5px] font-medium transition-colors {plugin.enabled
+                        ? 'border-h2/40 bg-h2/15 text-h2 hover:bg-h2/25'
+                        : 'border-border bg-bg text-subtle hover:text-text'}"
+                    >
+                      {plugin.enabled ? "On" : "Off"}
+                    </button>
+                  </div>
+                </div>
+              {/each}
+            {/if}
+            {#if pluginsStore.error}
+              <p
+                class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger"
+              >
+                {pluginsStore.error}
+              </p>
+            {/if}
           </div>
-        </form>
+          <div class="mt-5 flex justify-end">
+            <button
+              type="button"
+              onclick={close}
+              class="h-8 rounded border border-border bg-surface px-3.5 text-[12.5px] font-medium text-text hover:bg-hover"
+            >
+              Done
+            </button>
+          </div>
+        {/if}
       {:else if !editing}
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
           {#each vaultStore.protocols as proto (proto.id)}

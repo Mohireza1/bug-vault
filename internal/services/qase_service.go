@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"bug-vault/internal/apperr"
+	"bug-vault/internal/core/plugins"
 	"bug-vault/internal/core/qase"
 	"bug-vault/internal/core/vault"
 )
@@ -175,8 +176,12 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 
 func (s *QaseService) newClient() (*qase.Client, error) {
 	s.mu.Lock()
+	enabled := plugins.IsEnabled(s.dataDir, plugins.IDQase)
 	cfg := qase.LoadConfig(s.dataDir)
 	s.mu.Unlock()
+	if !enabled {
+		return nil, apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
+	}
 	client, err := qase.NewClient(cfg)
 	if err != nil {
 		return nil, mapQaseError(err)

@@ -1,0 +1,53 @@
+package plugins
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestPluginRegistryAndPersistence(t *testing.T) {
+	dir := t.TempDir()
+
+	initial := List(dir)
+	if len(initial) != 1 || initial[0].ID != IDQase {
+		t.Fatalf("expected Qase as first registered plugin, got %+v", initial)
+	}
+	if initial[0].Enabled {
+		t.Fatal("expected Qase disabled by default when no qase.json exists")
+	}
+
+	// Enabling persists across reloads.
+	afterOn, err := SetEnabled(dir, IDQase, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !afterOn[0].Enabled || !IsEnabled(dir, IDQase) {
+		t.Fatal("expected Qase enabled after SetEnabled(true)")
+	}
+
+	// Disabling persists.
+	afterOff, err := SetEnabled(dir, IDQase, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterOff[0].Enabled || IsEnabled(dir, IDQase) {
+		t.Fatal("expected Qase disabled after SetEnabled(false)")
+	}
+
+	// Unknown plugin ID fails cleanly.
+	if _, err := SetEnabled(dir, "does-not-exist", true); !errors.Is(err, ErrUnknownPlugin) {
+		t.Fatalf("expected ErrUnknownPlugin, got %v", err)
+	}
+}
+
+func TestAutoEnablesQaseWhenLegacyConfigExists(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "qase.json"), []byte(`{"token":"abc"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !IsEnabled(dir, IDQase) {
+		t.Fatal("expected Qase auto-enabled when legacy qase.json exists without plugins.json")
+	}
+}

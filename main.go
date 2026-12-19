@@ -77,6 +77,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(services.NewAppService()),
 			application.NewService(vaultSvc),
+			application.NewService(services.NewPluginService(dataDir)),
 			application.NewService(services.NewQaseService(dataDir)),
 		},
 		Assets: application.AssetOptions{

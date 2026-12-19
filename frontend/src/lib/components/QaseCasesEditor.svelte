@@ -19,6 +19,7 @@
   } from "../editor/qase";
   import type { QaseResultInput, QaseStepResultInput } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
+  import { pluginsStore } from "../state/plugins.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
   import QaseSyncModal from "./QaseSyncModal.svelte";
@@ -333,33 +334,12 @@
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5">
-      <button
-        type="button"
-        onclick={() => (syncModal = "pull")}
-        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
-        title="Pull suites & cases from Qase API"
-      >
-        <svg
-          class="h-3 w-3"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.75"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <path d="m7 10 5 5 5-5M12 15V3" />
-        </svg>
-        Pull
-      </button>
-      {#if pushResults.length > 0}
+      {#if pluginsStore.isEnabled("qase")}
         <button
           type="button"
-          onclick={() => (syncModal = "push")}
-          class="inline-flex h-6 items-center gap-1 rounded border border-h2/40 bg-h2/15 px-2 text-[11.5px] font-medium text-h2 hover:bg-h2/25"
-          title="Push {pushResults.length} executed result(s) to Qase"
+          onclick={() => (syncModal = "pull")}
+          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+          title="Pull suites & cases from Qase API"
         >
           <svg
             class="h-3 w-3"
@@ -372,10 +352,33 @@
             aria-hidden="true"
           >
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <path d="m17 8-5-5-5 5M12 3v12" />
+            <path d="m7 10 5 5 5-5M12 15V3" />
           </svg>
-          Push ({pushResults.length})
+          Pull
         </button>
+        {#if pushResults.length > 0}
+          <button
+            type="button"
+            onclick={() => (syncModal = "push")}
+            class="inline-flex h-6 items-center gap-1 rounded border border-h2/40 bg-h2/15 px-2 text-[11.5px] font-medium text-h2 hover:bg-h2/25"
+            title="Push {pushResults.length} executed result(s) to Qase"
+          >
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <path d="m17 8-5-5-5 5M12 3v12" />
+            </svg>
+            Push ({pushResults.length})
+          </button>
+        {/if}
       {/if}
       {#if totalCases > 0 && !parseError}
         <button

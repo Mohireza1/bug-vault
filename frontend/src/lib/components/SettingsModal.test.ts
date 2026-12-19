@@ -9,6 +9,7 @@ vi.mock("../../../bindings/bug-vault/internal/services", () => ({
 import SettingsModal from "./SettingsModal.svelte";
 import { uiStore } from "../state/ui.svelte";
 import { vaultStore } from "../state/vault.svelte";
+import { pluginsStore } from "../state/plugins.svelte";
 
 describe("SettingsModal protocols tab", () => {
   beforeEach(() => {
@@ -84,5 +85,33 @@ describe("SettingsModal protocols tab", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Delete Web QA" }));
     expect(delSpy).toHaveBeenCalledWith("web-qa");
     delSpy.mockRestore();
+  });
+
+  it("lists Qase in Plugins tab and toggles enabled state", async () => {
+    const loadSpy = vi.spyOn(pluginsStore, "load").mockResolvedValue();
+    const toggleSpy = vi.spyOn(pluginsStore, "setEnabled").mockResolvedValue(true);
+    pluginsStore.plugins = [
+      {
+        id: "qase",
+        name: "Qase",
+        description: "Pull suites and push test runs.",
+        version: "1.0.0",
+        author: "Bug Vault",
+        category: "test-management",
+        capabilities: ["pull-cases", "push-runs"],
+        builtIn: true,
+        configurable: true,
+        enabled: false,
+      },
+    ];
+
+    render(SettingsModal, { info: null });
+    await fireEvent.click(screen.getByRole("tab", { name: "Plugins" }));
+    expect(screen.getByText("Qase")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("switch", { name: "Toggle Qase plugin" }));
+    expect(toggleSpy).toHaveBeenCalledWith("qase", true);
+
+    loadSpy.mockRestore();
+    toggleSpy.mockRestore();
   });
 });

@@ -5,6 +5,7 @@
   import { vaultStore } from "./lib/state/vault.svelte";
   import { editorStore } from "./lib/state/editor.svelte";
   import { standardsStore } from "./lib/state/standards.svelte";
+  import { pluginsStore } from "./lib/state/plugins.svelte";
   import VaultSwitcher from "./lib/components/VaultSwitcher.svelte";
   import FileTree from "./lib/components/FileTree.svelte";
   import EditorPane from "./lib/components/EditorPane.svelte";
@@ -70,6 +71,7 @@
     );
     await Promise.all([
       vaultStore.load(),
+      pluginsStore.load(),
       call(AppService.Info())
         .then((i) => (info = i))
         .catch(() => {}),
