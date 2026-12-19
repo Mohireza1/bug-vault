@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Bug Vault
+Comment=Write, organize and share QA bugs
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/bug-vault %u
+Terminal=false
+Type=Application
+Icon=bug-vault
+Categories=Utility;
+StartupWMClass=bug-vault
+
+ 

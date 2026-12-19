@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - revive
+  exclusions:
+    paths:
+      - build
+
+formatters:
+  enable:
+    - gofumpt
+  settings:
+    gofumpt:
+      module-path: bug-vault
+  exclusions:
+    paths:
+      - build
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

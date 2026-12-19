@@ -1,0 +1,79 @@
+/**
+ * The ONLY module UI code should use to talk to Go.
+ * Components import from "lib/ipc", never from "bindings/" directly.
+ */
+import { AppService, VaultService } from "../../../bindings/bug-vault/internal/services";
+export { AppService, VaultService };
+export type { AppInfo, VaultState } from "../../../bindings/bug-vault/internal/services";
+export { FileKind } from "../../../bindings/bug-vault/internal/core/vault";
+export type {
+  BugFileStatus,
+  Entry as VaultEntry,
+  FileContent,
+  Node as TreeNode,
+  ProjectReadiness,
+  Source as VaultSource,
+  SourceNode,
+  StandardItem,
+  StandardSubtask,
+  Template as VaultTemplate,
+} from "../../../bindings/bug-vault/internal/core/vault";
+export { TestState } from "../../../bindings/bug-vault/internal/core/tests";
+export type {
+  FileReport as TestFileReport,
+  Suite as TestSuite,
+  TestCase,
+} from "../../../bindings/bug-vault/internal/core/tests";
+
+export type AppErrorKind = "invalid" | "not_found" | "io" | "internal";
+
+const KINDS: readonly AppErrorKind[] = ["invalid", "not_found", "io", "internal"];
+
+/** Typed error mirroring Go's apperr.Error. */
+export class AppError extends Error {
+  readonly kind: AppErrorKind;
+
+  constructor(kind: AppErrorKind, message: string) {
+    super(message);
+    this.name = "AppError";
+    this.kind = kind;
+  }
+}
+
+/**
+ * Convert whatever a Go call rejected with into an AppError.
+ * Go errors arrive as text; apperr.Error encodes {"kind","message"} as JSON,
+ * anything else becomes kind "internal".
+ */
+export function toAppError(e: unknown): AppError {
+  if (e instanceof AppError) return e;
+
+  const text = e instanceof Error ? e.message : String(e);
+  const json = extractJson(text);
+  if (json && typeof json.message === "string") {
+    const kind = KINDS.find((k) => k === json.kind) ?? "internal";
+    return new AppError(kind, json.message);
+  }
+  return new AppError("internal", text);
+}
+
+/** Await a Go call and rethrow failures as a typed AppError. */
+export async function call<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    throw toAppError(e);
+  }
+}
+
+function extractJson(text: string): { kind?: unknown; message?: unknown } | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    const v: unknown = JSON.parse(text.slice(start, end + 1));
+    return typeof v === "object" && v !== null ? v : null;
+  } catch {
+    return null;
+  }
+}
