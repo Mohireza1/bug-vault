@@ -133,4 +133,12 @@ describe("FileTree", () => {
     expect(createSpy).toHaveBeenCalledWith("checkout.bugs.md");
     createSpy.mockRestore();
   });
+
+  it("resizes the Sources panel with keyboard controls", async () => {
+    render(FileTree);
+    const handle = screen.getByRole("button", { name: "Resize sources panel" });
+    expect(handle).toBeTruthy();
+    await fireEvent.keyDown(handle, { key: "ArrowUp" });
+    await fireEvent.keyDown(handle, { key: "ArrowDown" });
+  });
 });

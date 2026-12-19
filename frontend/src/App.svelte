@@ -88,6 +88,9 @@
     if (e.shiftKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
       vaultStore.newModalOpen = true;
+    } else if (e.key === "\\") {
+      e.preventDefault();
+      uiStore.toggleSidebar();
     } else if (e.key === ",") {
       e.preventDefault();
       uiStore.settingsOpen = !uiStore.settingsOpen;
@@ -115,50 +118,21 @@
 />
 
 <div class="flex h-full bg-bg text-text {resizing ? 'cursor-col-resize' : ''}">
-  <aside
-    class="flex shrink-0 flex-col border-r border-border bg-sidebar"
-    style="width: {uiStore.sidebarWidth}px"
-  >
-    <VaultSwitcher />
-    <FileTree />
-    {#if vaultStore.activeVault}
-      <div class="flex items-center gap-1 border-t border-border px-2 py-1.5">
-        <button
-          type="button"
-          onclick={() => (standardsStore.viewOpen = !standardsStore.viewOpen)}
-          class="flex h-7 min-w-0 flex-1 items-center justify-between gap-1.5 rounded px-2 text-[11.5px] transition-colors {standardsStore.viewOpen
-            ? 'bg-surface text-text'
-            : 'text-muted hover:bg-hover hover:text-text'}"
-        >
-          <span class="truncate">Standards</span>
-          <span class="shrink-0 font-mono text-[10.5px] text-subtle">
-            {standardsStore.doneCount}/{standardsStore.totalCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          onclick={() => void standardsStore.openFinishModal()}
-          class="h-7 shrink-0 rounded px-2.5 text-[11.5px] font-medium transition-colors {standardsStore
-            .readiness?.finishedAt
-            ? 'bg-h2/20 text-h2'
-            : standardsStore.readiness?.ready
-              ? 'bg-accent text-bg hover:opacity-90'
-              : 'bg-surface text-muted hover:bg-hover hover:text-text'}"
-        >
-          {standardsStore.readiness?.finishedAt ? "Done" : "Finish"}
-        </button>
-      </div>
-    {/if}
-    <div
-      class="flex items-center justify-between border-t border-border px-2.5 py-1 font-mono text-[10.5px] text-subtle"
+  {#if !uiStore.sidebarHidden}
+    <aside
+      class="flex shrink-0 flex-col border-r border-border bg-sidebar"
+      style="width: {uiStore.sidebarWidth}px"
     >
-      <div class="flex items-center gap-1">
+      <div class="flex items-center">
+        <div class="min-w-0 flex-1">
+          <VaultSwitcher />
+        </div>
         <button
           type="button"
-          onclick={() => (uiStore.settingsOpen = true)}
-          class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
-          title="Settings (Ctrl+,)"
-          aria-label="Open settings"
+          onclick={() => uiStore.toggleSidebar()}
+          class="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+          title="Hide sidebar (Ctrl+\)"
+          aria-label="Hide sidebar"
         >
           <svg
             class="h-3.5 w-3.5"
@@ -170,66 +144,145 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <circle cx="12" cy="12" r="3" />
-            <path
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
-            />
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
           </svg>
         </button>
-        <span>{info ? `v${info.version}` : ""}</span>
       </div>
-      <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
-        <button
-          type="button"
-          onclick={() => uiStore.zoomOut()}
-          class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-          title="Zoom out (Ctrl+-)"
-          aria-label="Zoom out"
-        >
-          −
-        </button>
-        <button
-          type="button"
-          onclick={() => uiStore.resetZoom()}
-          class="rounded px-1 py-0.5 tabular-nums hover:bg-hover hover:text-text"
-          title="Reset zoom (Ctrl+0)"
-          aria-label="Reset zoom, currently {uiStore.percent}%"
-        >
-          {uiStore.percent}%
-        </button>
-        <button
-          type="button"
-          onclick={() => uiStore.zoomIn()}
-          class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-          title="Zoom in (Ctrl++)"
-          aria-label="Zoom in"
-        >
-          +
-        </button>
+      <FileTree />
+      {#if vaultStore.activeVault}
+        <div class="flex items-center gap-1 border-t border-border px-2 py-1.5">
+          <button
+            type="button"
+            onclick={() => (standardsStore.viewOpen = !standardsStore.viewOpen)}
+            class="flex h-7 min-w-0 flex-1 items-center justify-between gap-1.5 rounded px-2 text-[11.5px] transition-colors {standardsStore.viewOpen
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover hover:text-text'}"
+          >
+            <span class="truncate">Standards</span>
+            <span class="shrink-0 font-mono text-[10.5px] text-subtle">
+              {standardsStore.doneCount}/{standardsStore.totalCount}
+            </span>
+          </button>
+          <button
+            type="button"
+            onclick={() => void standardsStore.openFinishModal()}
+            class="h-7 shrink-0 rounded px-2.5 text-[11.5px] font-medium transition-colors {standardsStore
+              .readiness?.finishedAt
+              ? 'bg-h2/20 text-h2'
+              : standardsStore.readiness?.ready
+                ? 'bg-accent text-bg hover:opacity-90'
+                : 'bg-surface text-muted hover:bg-hover hover:text-text'}"
+          >
+            {standardsStore.readiness?.finishedAt ? "Done" : "Finish"}
+          </button>
+        </div>
+      {/if}
+      <div
+        class="flex items-center justify-between border-t border-border px-2.5 py-1 font-mono text-[10.5px] text-subtle"
+      >
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            onclick={() => (uiStore.settingsOpen = true)}
+            class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+            title="Settings (Ctrl+,)"
+            aria-label="Open settings"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+              />
+            </svg>
+          </button>
+          <span>{info ? `v${info.version}` : ""}</span>
+        </div>
+        <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
+          <button
+            type="button"
+            onclick={() => uiStore.zoomOut()}
+            class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
+            title="Zoom out (Ctrl+-)"
+            aria-label="Zoom out"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            onclick={() => uiStore.resetZoom()}
+            class="rounded px-1 py-0.5 tabular-nums hover:bg-hover hover:text-text"
+            title="Reset zoom (Ctrl+0)"
+            aria-label="Reset zoom, currently {uiStore.percent}%"
+          >
+            {uiStore.percent}%
+          </button>
+          <button
+            type="button"
+            onclick={() => uiStore.zoomIn()}
+            class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
+            title="Zoom in (Ctrl++)"
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+        </div>
       </div>
-    </div>
-  </aside>
+    </aside>
 
-  <!-- Draggable & keyboard-accessible panel resize handle -->
-  <button
-    type="button"
-    aria-label="Resize sidebar"
-    onmousedown={startResize}
-    onkeydown={(e) => {
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        uiStore.setSidebarWidth(uiStore.sidebarWidth - 16);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        uiStore.setSidebarWidth(uiStore.sidebarWidth + 16);
-      }
-    }}
-    class="group relative w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 {resizing
-      ? 'bg-accent'
-      : ''}"
-  ></button>
+    <!-- Draggable & keyboard-accessible panel resize handle -->
+    <button
+      type="button"
+      aria-label="Resize sidebar"
+      onmousedown={startResize}
+      onkeydown={(e) => {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          uiStore.setSidebarWidth(uiStore.sidebarWidth - 16);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          uiStore.setSidebarWidth(uiStore.sidebarWidth + 16);
+        }
+      }}
+      class="group relative w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 {resizing
+        ? 'bg-accent'
+        : ''}"
+    ></button>
+  {/if}
 
   <main class="relative flex min-w-0 flex-1 flex-col bg-bg">
+    {#if uiStore.sidebarHidden}
+      <button
+        type="button"
+        onclick={() => uiStore.toggleSidebar()}
+        class="fixed top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-muted shadow-md transition-colors hover:bg-hover hover:text-text"
+        title="Show sidebar (Ctrl+\)"
+        aria-label="Show sidebar"
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M9 4v16" />
+        </svg>
+      </button>
+    {/if}
     {#if vaultStore.error}
       <div
         class="flex items-center justify-between gap-3 border-b border-danger/25 bg-danger/10 px-4 py-1.5 text-[12px] text-danger"

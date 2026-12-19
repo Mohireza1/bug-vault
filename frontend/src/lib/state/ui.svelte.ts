@@ -1,5 +1,7 @@
 const SCALE_KEY = "bugvault:ui-scale";
 const SIDEBAR_KEY = "bugvault:sidebar-width";
+const SOURCES_KEY = "bugvault:sources-height";
+const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
 
 const MIN_SCALE = 0.8;
@@ -9,6 +11,10 @@ const SCALE_STEP = 0.1;
 export const MIN_SIDEBAR_WIDTH = 180;
 export const MAX_SIDEBAR_WIDTH = 480;
 export const DEFAULT_SIDEBAR_WIDTH = 240;
+
+export const MIN_SOURCES_HEIGHT = 72;
+export const MAX_SOURCES_HEIGHT = 500;
+export const DEFAULT_SOURCES_HEIGHT = 180;
 
 export const AUTOSAVE_OPTIONS = [500, 1000, 1500, 3000] as const;
 export const DEFAULT_AUTOSAVE_MS = 1500;
@@ -56,6 +62,16 @@ class UiStore {
     ),
   );
 
+  sourcesHeight = $state(
+    clamp(
+      Math.round(readNumber(SOURCES_KEY, DEFAULT_SOURCES_HEIGHT)),
+      MIN_SOURCES_HEIGHT,
+      MAX_SOURCES_HEIGHT,
+    ),
+  );
+
+  sidebarHidden = $state(readNumber(SIDEBAR_HIDDEN_KEY, 0) === 1);
+
   autosaveMs = $state(
     AUTOSAVE_OPTIONS.includes(readNumber(AUTOSAVE_KEY, DEFAULT_AUTOSAVE_MS) as 500)
       ? readNumber(AUTOSAVE_KEY, DEFAULT_AUTOSAVE_MS)
@@ -95,6 +111,16 @@ class UiStore {
 
   resetSidebarWidth(): void {
     this.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+  }
+
+  setSourcesHeight(height: number): void {
+    this.sourcesHeight = clamp(Math.round(height), MIN_SOURCES_HEIGHT, MAX_SOURCES_HEIGHT);
+    writeNumber(SOURCES_KEY, this.sourcesHeight);
+  }
+
+  toggleSidebar(): void {
+    this.sidebarHidden = !this.sidebarHidden;
+    writeNumber(SIDEBAR_HIDDEN_KEY, this.sidebarHidden ? 1 : 0);
   }
 
   setAutosaveMs(ms: number): void {

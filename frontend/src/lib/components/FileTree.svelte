@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -9,6 +10,28 @@
   let createInput = $state<HTMLInputElement | null>(null);
   let treeEl = $state<HTMLElement | null>(null);
   let quickAddMenu = $state<{ x: number; y: number } | null>(null);
+  let resizingSources = $state(false);
+  let resizeStartY = 0;
+  let resizeStartHeight = 0;
+
+  function startSourcesResize(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizingSources = true;
+    resizeStartY = e.clientY;
+    resizeStartHeight = uiStore.sourcesHeight;
+  }
+
+  function handleSourcesMove(e: MouseEvent): void {
+    if (!resizingSources) return;
+    const scale = uiStore.scale || 1;
+    const delta = (resizeStartY - e.clientY) / scale;
+    uiStore.setSourcesHeight(resizeStartHeight + delta);
+  }
+
+  function stopSourcesResize(): void {
+    resizingSources = false;
+  }
 
   let pendingAction = $state<{
     path: string;
@@ -32,6 +55,11 @@
   }
 
   function openQuickAdd(e: MouseEvent): void {
+    e.stopPropagation();
+    if (quickAddMenu) {
+      quickAddMenu = null;
+      return;
+    }
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     quickAddMenu = { x: rect.left, y: rect.bottom + 4 };
   }
@@ -320,7 +348,13 @@
   });
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col">
+<svelte:window
+  onmousemove={handleSourcesMove}
+  onmouseup={stopSourcesResize}
+  onblur={stopSourcesResize}
+/>
+
+<div class="flex min-h-0 flex-1 flex-col {resizingSources ? 'cursor-row-resize' : ''}">
   <div class="flex items-center justify-between px-3 pt-2.5 pb-1">
     <span class="text-[11px] font-medium text-subtle">Explorer</span>
     <div class="flex items-center gap-0.5">
@@ -436,73 +470,97 @@
         />
       {/each}
     {/if}
+  </div>
 
-    {#if vaultStore.activePath}
-      <div class="mt-3 border-t border-border/70 pt-2">
-        <div class="flex items-center justify-between px-1.5 pb-1">
-          <span class="text-[11px] font-medium text-subtle">Sources</span>
-          <div class="flex items-center gap-0.5">
-            <button
-              type="button"
-              onclick={() => void vaultStore.copyAllSourcePaths()}
-              disabled={vaultStore.sources.length === 0}
-              class="rounded p-1 transition-colors hover:bg-hover disabled:opacity-35 {vaultStore.sourcesCopied
-                ? 'text-h2'
-                : 'text-subtle hover:text-text'}"
-              title={vaultStore.sourcesCopied ? "Copied all source paths" : "Copy all source paths"}
-              aria-label="Copy all source paths"
-            >
-              {#if vaultStore.sourcesCopied}
-                <svg
-                  class="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              {:else}
-                <svg
-                  class="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="9" y="9" width="13" height="13" rx="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-              {/if}
-            </button>
-            <button
-              type="button"
-              onclick={() => void vaultStore.addSource()}
-              class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
-              title="Link source folder"
-              aria-label="Link source folder"
-            >
+  {#if vaultStore.activePath}
+    <!-- Draggable & keyboard-accessible Sources panel divider -->
+    <button
+      type="button"
+      aria-label="Resize sources panel"
+      onmousedown={startSourcesResize}
+      onkeydown={(e) => {
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          uiStore.setSourcesHeight(uiStore.sourcesHeight + 16);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          uiStore.setSourcesHeight(uiStore.sourcesHeight - 16);
+        }
+      }}
+      class="h-1 shrink-0 cursor-row-resize border-t border-border bg-transparent p-0 transition-colors hover:bg-accent/50 {resizingSources
+        ? 'bg-accent'
+        : ''}"
+    ></button>
+
+    <div
+      class="flex min-h-0 shrink-0 flex-col px-1.5 pt-1 pb-1.5"
+      style="height: {uiStore.sourcesHeight}px"
+    >
+      <div class="flex shrink-0 items-center justify-between px-1.5 pb-1">
+        <span class="text-[11px] font-medium text-subtle">Sources</span>
+        <div class="flex items-center gap-0.5">
+          <button
+            type="button"
+            onclick={() => void vaultStore.copyAllSourcePaths()}
+            disabled={vaultStore.sources.length === 0}
+            class="rounded p-1 transition-colors hover:bg-hover disabled:opacity-35 {vaultStore.sourcesCopied
+              ? 'text-h2'
+              : 'text-subtle hover:text-text'}"
+            title={vaultStore.sourcesCopied ? "Copied all source paths" : "Copy all source paths"}
+            aria-label="Copy all source paths"
+          >
+            {#if vaultStore.sourcesCopied}
               <svg
                 class="h-3.5 w-3.5"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.75"
+                stroke-width="2"
                 stroke-linecap="round"
+                stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <path d="M12 5v14M5 12h14" />
+                <path d="M20 6 9 17l-5-5" />
               </svg>
-            </button>
-          </div>
+            {:else}
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            {/if}
+          </button>
+          <button
+            type="button"
+            onclick={() => void vaultStore.addSource()}
+            class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+            title="Link source folder"
+            aria-label="Link source folder"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </div>
+      </div>
 
+      <div class="min-h-0 flex-1 overflow-y-auto">
         {#if vaultStore.sources.length === 0}
           <p class="px-2 py-1 text-[11.5px] text-subtle">No linked folders.</p>
         {:else}
@@ -623,8 +681,8 @@
           {/each}
         {/if}
       </div>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </div>
 
 {#if ctxMenu}
