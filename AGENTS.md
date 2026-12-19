@@ -80,4 +80,4 @@ wails3 task check     # go vet, golangci-lint, svelte-check, eslint, prettier
 wails3 task test      # go test ./... and vitest
 ```
 
-Both must pass. On Windows PowerShell use `pnpm.cmd` if script execution is blocked.
+- **Definition of done:** `wails3 task check` + `wails3 task test` pass. Bump `internal/version/version.go` and `build/config.yml` when shipping a milestone.

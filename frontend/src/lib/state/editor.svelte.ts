@@ -1,7 +1,6 @@
 import { VaultService, call, type FileContent } from "../ipc";
+import { uiStore } from "./ui.svelte";
 import { vaultStore } from "./vault.svelte";
-
-const AUTOSAVE_DELAY_MS = 1500;
 
 /**
  * Manages the currently open file, dirty/saving state, debounced auto-save,
@@ -154,7 +153,7 @@ class EditorStore {
     this.clearSaveTimer();
     this.saveTimer = setTimeout(() => {
       void this.saveNow();
-    }, AUTOSAVE_DELAY_MS);
+    }, uiStore.autosaveMs);
   }
 
   private clearSaveTimer(): void {

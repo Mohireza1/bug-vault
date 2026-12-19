@@ -1,31 +1,68 @@
-const STORAGE_KEY = "bugvault:ui-scale";
+const SCALE_KEY = "bugvault:ui-scale";
+const SIDEBAR_KEY = "bugvault:sidebar-width";
+const AUTOSAVE_KEY = "bugvault:autosave-ms";
+
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
-const STEP = 0.1;
+const SCALE_STEP = 0.1;
 
-function clampScale(value: number): number {
-  const rounded = Math.round(value * 10) / 10;
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, rounded));
+export const MIN_SIDEBAR_WIDTH = 180;
+export const MAX_SIDEBAR_WIDTH = 480;
+export const DEFAULT_SIDEBAR_WIDTH = 240;
+
+export const AUTOSAVE_OPTIONS = [500, 1000, 1500, 3000] as const;
+export const DEFAULT_AUTOSAVE_MS = 1500;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
-function readInitialScale(): number {
-  if (typeof localStorage === "undefined") return 1;
+function readNumber(key: string, fallback: number): number {
+  if (typeof localStorage === "undefined") return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? Number(raw) : NaN;
-    return Number.isFinite(parsed) ? clampScale(parsed) : 1;
+    return Number.isFinite(parsed) ? parsed : fallback;
   } catch {
-    return 1;
+    return fallback;
+  }
+}
+
+function writeNumber(key: string, value: number): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore storage quota or restricted-context errors.
   }
 }
 
 /**
- * Reactive UI zoom state persisted in localStorage.
- * Ctrl+= / Ctrl++ zooms in, Ctrl+- zooms out, Ctrl+0 resets to 100%.
+ * Reactive UI preferences persisted in localStorage:
+ * - UI zoom (Ctrl+= / Ctrl+- / Ctrl+0)
+ * - Resizable sidebar width
+ * - Auto-save debounce delay
+ * - Settings modal open state
  */
 class UiStore {
-  scale = $state(readInitialScale());
+  scale = $state(clamp(Math.round(readNumber(SCALE_KEY, 1) * 10) / 10, MIN_SCALE, MAX_SCALE));
   percent = $derived(Math.round(this.scale * 100));
+
+  sidebarWidth = $state(
+    clamp(
+      Math.round(readNumber(SIDEBAR_KEY, DEFAULT_SIDEBAR_WIDTH)),
+      MIN_SIDEBAR_WIDTH,
+      MAX_SIDEBAR_WIDTH,
+    ),
+  );
+
+  autosaveMs = $state(
+    AUTOSAVE_OPTIONS.includes(readNumber(AUTOSAVE_KEY, DEFAULT_AUTOSAVE_MS) as 500)
+      ? readNumber(AUTOSAVE_KEY, DEFAULT_AUTOSAVE_MS)
+      : DEFAULT_AUTOSAVE_MS,
+  );
+
+  settingsOpen = $state(false);
 
   apply(): void {
     if (typeof document !== "undefined") {
@@ -34,27 +71,35 @@ class UiStore {
   }
 
   setScale(value: number): void {
-    this.scale = clampScale(value);
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEY, String(this.scale));
-      } catch {
-        // Ignore storage quota or restricted-context errors.
-      }
-    }
+    this.scale = clamp(Math.round(value * 10) / 10, MIN_SCALE, MAX_SCALE);
+    writeNumber(SCALE_KEY, this.scale);
     this.apply();
   }
 
   zoomIn(): void {
-    this.setScale(this.scale + STEP);
+    this.setScale(this.scale + SCALE_STEP);
   }
 
   zoomOut(): void {
-    this.setScale(this.scale - STEP);
+    this.setScale(this.scale - SCALE_STEP);
   }
 
   resetZoom(): void {
     this.setScale(1);
+  }
+
+  setSidebarWidth(width: number): void {
+    this.sidebarWidth = clamp(Math.round(width), MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
+    writeNumber(SIDEBAR_KEY, this.sidebarWidth);
+  }
+
+  resetSidebarWidth(): void {
+    this.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+  }
+
+  setAutosaveMs(ms: number): void {
+    this.autosaveMs = ms;
+    writeNumber(AUTOSAVE_KEY, ms);
   }
 }
 

@@ -4,9 +4,11 @@
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   let creatingKind = $state<"file" | "folder" | null>(null);
+  let createExt = $state<string>("");
   let createValue = $state("");
   let createInput = $state<HTMLInputElement | null>(null);
   let treeEl = $state<HTMLElement | null>(null);
+  let quickAddMenu = $state<{ x: number; y: number } | null>(null);
 
   let pendingAction = $state<{
     path: string;
@@ -23,18 +25,67 @@
     }
   });
 
-  function startCreate(kind: "file" | "folder"): void {
+  function startCreate(kind: "file" | "folder", ext = ""): void {
     createValue = "";
+    createExt = ext;
     creatingKind = kind;
   }
 
+  function openQuickAdd(e: MouseEvent): void {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    quickAddMenu = { x: rect.left, y: rect.bottom + 4 };
+  }
+
+  const quickAddItems = $derived.by((): MenuItem[] => [
+    {
+      kind: "action",
+      label: "Bug tracker",
+      icon: "file",
+      shortcut: ".bugs.md",
+      onSelect: () => startCreate("file", ".bugs.md"),
+    },
+    {
+      kind: "action",
+      label: "Markdown note",
+      icon: "file",
+      shortcut: ".md",
+      onSelect: () => startCreate("file", ".md"),
+    },
+    {
+      kind: "action",
+      label: "Plain text",
+      icon: "text",
+      shortcut: ".txt",
+      onSelect: () => startCreate("file", ".txt"),
+    },
+    {
+      kind: "action",
+      label: "JSON",
+      icon: "code",
+      shortcut: ".json",
+      onSelect: () => startCreate("file", ".json"),
+    },
+    {
+      kind: "action",
+      label: "YAML",
+      icon: "code",
+      shortcut: ".yml",
+      onSelect: () => startCreate("file", ".yml"),
+    },
+  ]);
+
   async function commitCreate(): Promise<void> {
     const kind = creatingKind;
+    const ext = createExt;
     if (!kind) return;
-    const name = createValue.trim();
+    let name = createValue.trim();
     creatingKind = null;
+    createExt = "";
     if (!name) return;
     if (kind === "file") {
+      if (ext && !name.includes(".")) {
+        name = name + ext;
+      }
       await vaultStore.createFile(name);
     } else {
       await vaultStore.createFolder(name);
@@ -275,10 +326,11 @@
     <div class="flex items-center gap-0.5">
       <button
         type="button"
-        onclick={() => startCreate("file")}
+        onclick={openQuickAdd}
         class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
         title="New file"
         aria-label="New file"
+        aria-haspopup="menu"
         disabled={!vaultStore.activePath}
       >
         <svg
@@ -358,7 +410,11 @@
           bind:value={createValue}
           onblur={commitCreate}
           onkeydown={handleCreateKey}
-          placeholder={creatingKind === "file" ? "bug.md" : "folder"}
+          placeholder={creatingKind === "file"
+            ? createExt
+              ? `name${createExt}`
+              : "note.md"
+            : "folder"}
           class="h-5 w-full rounded border border-accent bg-bg px-1.5 text-[12.5px] text-text outline-none"
           aria-label="New {creatingKind} name"
         />
@@ -578,5 +634,15 @@
     label="File tree actions"
     items={treeMenuItems}
     onClose={() => (ctxMenu = null)}
+  />
+{/if}
+
+{#if quickAddMenu}
+  <ContextMenu
+    x={quickAddMenu.x}
+    y={quickAddMenu.y}
+    label="New file type"
+    items={quickAddItems}
+    onClose={() => (quickAddMenu = null)}
   />
 {/if}

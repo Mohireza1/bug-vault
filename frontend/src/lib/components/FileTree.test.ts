@@ -117,4 +117,20 @@ describe("FileTree", () => {
 
     vaultStore.sources = [];
   });
+
+  it("quick-adds supported file types with auto-appended extension", async () => {
+    const createSpy = vi.spyOn(vaultStore, "createFile").mockResolvedValue(true);
+    render(FileTree);
+
+    await fireEvent.click(screen.getByRole("button", { name: "New file" }));
+    expect(screen.getByRole("menu", { name: "New file type" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("menuitem", { name: /Bug tracker/ }));
+
+    const input = screen.getByLabelText("New file name");
+    await fireEvent.input(input, { target: { value: "checkout" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createSpy).toHaveBeenCalledWith("checkout.bugs.md");
+    createSpy.mockRestore();
+  });
 });

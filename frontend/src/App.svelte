@@ -11,9 +11,11 @@
   import StandardsView from "./lib/components/StandardsView.svelte";
   import FinishProjectModal from "./lib/components/FinishProjectModal.svelte";
   import NewVaultModal from "./lib/components/NewVaultModal.svelte";
+  import SettingsModal from "./lib/components/SettingsModal.svelte";
   import WelcomeView from "./lib/components/WelcomeView.svelte";
 
   let info = $state<AppInfo | null>(null);
+  let resizing = $state(false);
 
   function findNode(nodes: TreeNode[], relPath: string): TreeNode | null {
     for (const n of nodes) {
@@ -64,6 +66,21 @@
     ]);
   });
 
+  function startResize(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizing = true;
+  }
+
+  function handleMouseMove(e: MouseEvent): void {
+    if (!resizing) return;
+    uiStore.setSidebarWidth(e.clientX / (uiStore.scale || 1));
+  }
+
+  function stopResize(): void {
+    resizing = false;
+  }
+
   function handleKeydown(e: KeyboardEvent): void {
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
@@ -71,6 +88,9 @@
     if (e.shiftKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
       vaultStore.newModalOpen = true;
+    } else if (e.key === ",") {
+      e.preventDefault();
+      uiStore.settingsOpen = !uiStore.settingsOpen;
     } else if (e.key.toLowerCase() === "s") {
       e.preventDefault();
       void editorStore.saveNow();
@@ -87,10 +107,18 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window
+  onkeydown={handleKeydown}
+  onmousemove={handleMouseMove}
+  onmouseup={stopResize}
+  onblur={stopResize}
+/>
 
-<div class="flex h-full bg-bg text-text">
-  <aside class="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar">
+<div class="flex h-full bg-bg text-text {resizing ? 'cursor-col-resize' : ''}">
+  <aside
+    class="flex shrink-0 flex-col border-r border-border bg-sidebar"
+    style="width: {uiStore.sidebarWidth}px"
+  >
     <VaultSwitcher />
     <FileTree />
     {#if vaultStore.activeVault}
@@ -124,7 +152,32 @@
     <div
       class="flex items-center justify-between border-t border-border px-2.5 py-1 font-mono text-[10.5px] text-subtle"
     >
-      <span>{info ? `v${info.version}` : ""}</span>
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          onclick={() => (uiStore.settingsOpen = true)}
+          class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+          title="Settings (Ctrl+,)"
+          aria-label="Open settings"
+        >
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+            />
+          </svg>
+        </button>
+        <span>{info ? `v${info.version}` : ""}</span>
+      </div>
       <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
         <button
           type="button"
@@ -156,6 +209,25 @@
       </div>
     </div>
   </aside>
+
+  <!-- Draggable & keyboard-accessible panel resize handle -->
+  <button
+    type="button"
+    aria-label="Resize sidebar"
+    onmousedown={startResize}
+    onkeydown={(e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        uiStore.setSidebarWidth(uiStore.sidebarWidth - 16);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        uiStore.setSidebarWidth(uiStore.sidebarWidth + 16);
+      }
+    }}
+    class="group relative w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 {resizing
+      ? 'bg-accent'
+      : ''}"
+  ></button>
 
   <main class="relative flex min-w-0 flex-1 flex-col bg-bg">
     {#if vaultStore.error}
@@ -195,3 +267,4 @@
 
 <NewVaultModal />
 <FinishProjectModal />
+<SettingsModal {info} />
