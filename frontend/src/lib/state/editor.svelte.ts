@@ -78,6 +78,7 @@ class EditorStore {
     if (
       current.kind !== "markdown" &&
       current.kind !== "bugs" &&
+      current.kind !== "cases" &&
       current.kind !== "text" &&
       current.kind !== "test"
     ) {

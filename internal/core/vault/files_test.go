@@ -23,6 +23,7 @@ func TestClassifyFile(t *testing.T) {
 		"checkout_test.py": KindTest,
 		"load.jmx":         KindTest,
 		"results.jtl":      KindText,
+		"suite.cases.json": KindCases,
 		"notes.txt":        KindText,
 		"config.json":      KindText,
 		".gitignore":       KindText,

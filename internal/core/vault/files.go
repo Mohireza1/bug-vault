@@ -3,6 +3,7 @@ package vault
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"mime"
@@ -24,6 +25,7 @@ type FileKind string
 const (
 	KindMarkdown FileKind = "markdown"
 	KindBugs     FileKind = "bugs"
+	KindCases    FileKind = "cases"
 	KindText     FileKind = "text"
 	KindImage    FileKind = "image"
 	KindTest     FileKind = "test"
@@ -53,6 +55,9 @@ func ClassifyFile(name string) FileKind {
 	if strings.HasSuffix(lower, ".bugs.md") {
 		return KindBugs
 	}
+	if strings.HasSuffix(lower, ".cases.json") {
+		return KindCases
+	}
 
 	switch ext {
 	case ".md", ".markdown", ".mdx":
@@ -77,6 +82,21 @@ func ClassifyFile(name string) FileKind {
 	}
 
 	return KindBinary
+}
+
+func isQaseJSON(data []byte) bool {
+	var probe struct {
+		Suites []struct {
+			Title string `json:"title"`
+			Cases []struct {
+				Title string `json:"title"`
+			} `json:"cases"`
+		} `json:"suites"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil || len(probe.Suites) == 0 {
+		return false
+	}
+	return probe.Suites[0].Title != "" || probe.Suites[0].Cases != nil
 }
 
 func isPlaywrightTestName(lower string) bool {
@@ -132,7 +152,7 @@ func ReadFile(root, relPath string) (FileContent, error) {
 		fc.MimeType = mt
 		fc.DataURL = "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(data)
 		return fc, nil
-	case KindMarkdown, KindBugs, KindText:
+	case KindMarkdown, KindBugs, KindCases, KindText:
 		if st.Size() > maxTextBytes {
 			return FileContent{}, fmt.Errorf("%q: %w", relPath, ErrTooLarge)
 		}
@@ -141,6 +161,9 @@ func ReadFile(root, relPath string) (FileContent, error) {
 			return FileContent{}, fmt.Errorf("read file %q: %w", relPath, err)
 		}
 		fc.Text = string(data)
+		if kind == KindText && filepath.Ext(strings.ToLower(name)) == ".json" && isQaseJSON(data) {
+			fc.Kind = KindCases
+		}
 		return fc, nil
 	default:
 		// Small unknown files without NUL bytes can still be edited as text.

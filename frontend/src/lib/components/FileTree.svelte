@@ -1,6 +1,7 @@
 <script lang="ts">
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
+  import { QASE_STARTER_JSON } from "../editor/qase";
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
@@ -120,6 +121,13 @@ def test_example(page: Page) -> None:
       icon: "file",
       shortcut: ".bugs.md",
       onSelect: () => startCreate("file", ".bugs.md", "", "# Bug Tracker\n"),
+    },
+    {
+      kind: "action",
+      label: "Test cases (Qase)",
+      icon: "task",
+      shortcut: ".cases.json",
+      onSelect: () => startCreate("file", ".cases.json", "", QASE_STARTER_JSON),
     },
     {
       kind: "action",

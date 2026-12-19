@@ -318,4 +318,70 @@ describe("EditorPane", () => {
     expect(writeText.mock.calls[0]?.[0]).toContain("**Crash** in `auth.ts`");
     expect(writeText.mock.calls[0]?.[0]).toContain("Second bug");
   });
+
+  it("renders QaseCasesEditor, expands a case, adds a step, and toggles Source mode", async () => {
+    const qaseDoc = JSON.stringify({
+      suites: [
+        {
+          id: 10,
+          title: "Auth",
+          description: "",
+          preconditions: "",
+          suites: [],
+          cases: [
+            {
+              id: 101,
+              title: "Login works",
+              description: null,
+              preconditions: "User exists",
+              postconditions: null,
+              priority: "high",
+              severity: "major",
+              type: "functional",
+              behavior: "positive",
+              automation: "is-not-automated",
+              status: "actual",
+              is_flaky: "no",
+              layer: "unknown",
+              milestone: null,
+              custom_fields: [],
+              steps_type: "classic",
+              steps: [
+                {
+                  position: 1,
+                  action: "Open login",
+                  expected_result: "Form visible",
+                  data: "",
+                  steps: [],
+                },
+              ],
+              tags: [],
+              params: [],
+              is_muted: "no",
+            },
+          ],
+        },
+      ],
+    });
+
+    editorStore.file = {
+      relPath: "tests/auth.cases.json",
+      name: "auth.cases.json",
+      kind: FileKind.KindCases,
+      size: qaseDoc.length,
+      text: qaseDoc,
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = qaseDoc;
+
+    render(EditorPane);
+    expect(screen.getByText("Qase · 1")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /#101\s+Login works/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "+ Step" }));
+    expect(editorStore.draftText).toContain('"position": 2');
+
+    await fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByLabelText("Text editor")).toBeTruthy();
+  });
 });

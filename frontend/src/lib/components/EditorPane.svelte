@@ -2,6 +2,7 @@
   import { editorStore } from "../state/editor.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
+  import QaseCasesEditor from "./QaseCasesEditor.svelte";
   import TextEditor from "./TextEditor.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import TestDashboard from "./TestDashboard.svelte";
@@ -55,6 +56,8 @@
         <MarkdownEditor />
       {:else if file.kind === "bugs"}
         <BugTracker />
+      {:else if file.kind === "cases"}
+        <QaseCasesEditor />
       {:else if file.kind === "text"}
         <TextEditor />
       {:else if file.kind === "image"}

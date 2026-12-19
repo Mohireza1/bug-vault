@@ -47,6 +47,7 @@ export enum FileKind {
      */
     KindMarkdown = "markdown",
     KindBugs = "bugs",
+    KindCases = "cases",
     KindText = "text",
     KindImage = "image",
     KindTest = "test",
