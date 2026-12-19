@@ -337,7 +337,39 @@ describe("EditorPane", () => {
           title: "Auth",
           description: "",
           preconditions: "",
-          suites: [],
+          suites: [
+            {
+              id: 11,
+              title: "OAuth",
+              description: "",
+              preconditions: "",
+              suites: [],
+              cases: [
+                {
+                  id: 102,
+                  title: "Google SSO",
+                  description: null,
+                  preconditions: null,
+                  postconditions: null,
+                  priority: "medium",
+                  severity: "normal",
+                  type: "functional",
+                  behavior: "positive",
+                  automation: "is-not-automated",
+                  status: "actual",
+                  is_flaky: "no",
+                  layer: "unknown",
+                  milestone: null,
+                  custom_fields: [],
+                  steps_type: "classic",
+                  steps: [],
+                  tags: [],
+                  params: [],
+                  is_muted: "no",
+                },
+              ],
+            },
+          ],
           cases: [
             {
               id: 101,
@@ -386,7 +418,8 @@ describe("EditorPane", () => {
     editorStore.draftText = qaseDoc;
 
     render(EditorPane);
-    expect(screen.getByText("Qase · 1")).toBeTruthy();
+    expect(screen.getByText("Qase · 2")).toBeTruthy();
+    expect(screen.getByText("Google SSO")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: /#101\s+Login works/ }));
     await fireEvent.click(screen.getByRole("button", { name: "+ Step" }));
     expect(editorStore.draftText).toContain('"position": 2');

@@ -192,8 +192,18 @@ export function createStep(position: number): QaseStep {
   };
 }
 
+/**
+ * Updates step positions in-place so existing step object references stay stable
+ * (preserving WeakMap UI keys and textarea DOM state across insert/delete).
+ */
 export function renumberSteps(steps: QaseStep[]): QaseStep[] {
-  return steps.map((step, i) => ({ ...step, position: i + 1 }));
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    if (step.position !== i + 1) {
+      step.position = i + 1;
+    }
+  }
+  return steps;
 }
 
 export function priorityBadgeClass(priority: string): string {
