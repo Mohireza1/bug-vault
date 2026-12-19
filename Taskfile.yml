@@ -28,7 +28,7 @@ tasks:
     summary: Packages a production build of the application into dist/
     cmds:
       - task: "{{.GOOS}}:package"
-      - cmd: powershell -NoProfile -Command "$ErrorActionPreference='Stop'; New-Item -ItemType Directory -Force dist | Out-Null; $items = Get-ChildItem bin\*-installer.exe; if (-not $items) { throw 'No installer found in bin/' }; $items | Move-Item -Force -Destination dist"
+      - cmd: mkdir -p dist && mv -f bin/*-installer.exe dist/
         platforms: [windows]
 
   run:

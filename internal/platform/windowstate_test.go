@@ -20,6 +20,15 @@ func TestLoadMissingOrCorruptGivesDefault(t *testing.T) {
 	if got := LoadWindowState(t.TempDir()); got != DefaultWindowState() {
 		t.Fatalf("missing file: got %+v", got)
 	}
+
+	dir := t.TempDir()
+	minState := WindowState{Rect: Rect{X: -32000, Y: -32000, Width: 160, Height: 28}, Placed: true}
+	if err := SaveWindowState(dir, minState); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadWindowState(dir); got != DefaultWindowState() {
+		t.Fatalf("minimised sentinel bounds must reset to default, got %+v", got)
+	}
 }
 
 func TestFitKeepsVisibleWindow(t *testing.T) {

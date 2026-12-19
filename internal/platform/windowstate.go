@@ -47,6 +47,10 @@ func LoadWindowState(dir string) WindowState {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return DefaultWindowState()
 	}
+	// Guard against previously persisted Windows minimised bounds (-32000, -32000, 160x28).
+	if s.X <= -10000 || s.Y <= -10000 || s.Width < 200 || s.Height < 100 {
+		return DefaultWindowState()
+	}
 	return s
 }
 

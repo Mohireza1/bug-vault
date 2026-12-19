@@ -142,11 +142,16 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 	)
 
 	snapshot := func() platform.WindowState {
+		if w.IsMinimised() {
+			return cur
+		}
 		cur.Maximised = w.IsMaximised()
 		if !cur.Maximised {
 			b := w.Bounds()
-			cur.Rect = platform.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
-			cur.Placed = true
+			if b.Width >= 200 && b.Height >= 100 && b.X > -10000 && b.Y > -10000 {
+				cur.Rect = platform.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
+				cur.Placed = true
+			}
 		}
 		return cur
 	}
