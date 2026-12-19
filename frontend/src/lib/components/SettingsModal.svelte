@@ -1,5 +1,13 @@
 <script lang="ts">
-  import type { AppInfo, StandardItem, VaultProtocol } from "../ipc";
+  import {
+    QaseService,
+    call,
+    type AppInfo,
+    type QaseConfigView,
+    type QaseProject,
+    type StandardItem,
+    type VaultProtocol,
+  } from "../ipc";
   import {
     AUTOSAVE_OPTIONS,
     MAX_SIDEBAR_WIDTH,
@@ -44,7 +52,7 @@
     return next;
   }
 
-  let activeTab = $state<"general" | "protocols">("general");
+  let activeTab = $state<"general" | "protocols" | "qase">("general");
   let editing = $state(false);
   let draftId = $state("");
   let draftName = $state("");
@@ -54,6 +62,73 @@
   let draftStandards = $state<DraftStandard[]>([]);
   let protoError = $state<string | null>(null);
   let savingProto = $state(false);
+
+  // Qase API integration state
+  let qaseConfig = $state<QaseConfigView | null>(null);
+  let qaseToken = $state("");
+  let qaseProject = $state("");
+  let qaseBaseUrl = $state("https://api.qase.io/v1");
+  let qaseProjects = $state<QaseProject[]>([]);
+  let qaseBusy = $state(false);
+  let qaseError = $state<string | null>(null);
+  let qaseStatus = $state<string | null>(null);
+
+  async function loadQaseTab(): Promise<void> {
+    qaseError = null;
+    qaseStatus = null;
+    try {
+      const cfg = await call(QaseService.GetConfig());
+      qaseConfig = cfg;
+      qaseToken = "";
+      qaseProject = cfg.defaultProject;
+      qaseBaseUrl = cfg.baseUrl || "https://api.qase.io/v1";
+    } catch (e) {
+      qaseError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function saveAndTestQase(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    qaseBusy = true;
+    qaseError = null;
+    qaseStatus = null;
+    try {
+      const cfg = await call(QaseService.SaveConfig(qaseToken, qaseProject, qaseBaseUrl));
+      qaseConfig = cfg;
+      qaseToken = "";
+      if (cfg.hasToken) {
+        const list = (await call(QaseService.ListProjects())) ?? [];
+        qaseProjects = list;
+        if (!qaseProject && list[0]) {
+          qaseProject = list[0].code;
+        }
+        qaseStatus = `Connected — ${list.length} project${list.length === 1 ? "" : "s"} accessible.`;
+      } else {
+        qaseStatus = "Saved (no token configured).";
+      }
+    } catch (err) {
+      qaseError = err instanceof Error ? err.message : String(err);
+    } finally {
+      qaseBusy = false;
+    }
+  }
+
+  async function clearQaseConfig(): Promise<void> {
+    qaseBusy = true;
+    qaseError = null;
+    qaseStatus = null;
+    try {
+      qaseConfig = await call(QaseService.ClearConfig());
+      qaseToken = "";
+      qaseProject = "";
+      qaseProjects = [];
+      qaseStatus = "Qase credentials removed.";
+    } catch (err) {
+      qaseError = err instanceof Error ? err.message : String(err);
+    } finally {
+      qaseBusy = false;
+    }
+  }
 
   // Drag-and-drop state for reordering standards and subtasks
   let dragStdIndex = $state<number | null>(null);
@@ -398,6 +473,23 @@
         >
           Protocols
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "qase"}
+          onclick={() => {
+            activeTab = "qase";
+            resetDragState();
+            editing = false;
+            void loadQaseTab();
+          }}
+          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
+          'qase'
+            ? 'border-accent text-text'
+            : 'border-transparent text-subtle hover:text-text'}"
+        >
+          Qase
+        </button>
       </div>
 
       {#if activeTab === "general"}
@@ -510,6 +602,127 @@
             Done
           </button>
         </div>
+      {:else if activeTab === "qase"}
+        <form onsubmit={saveAndTestQase} class="space-y-3.5">
+          <p class="text-[11.5px] text-subtle">
+            Stored locally outside your vaults (<span class="font-mono text-muted">qase.json</span>)
+            so API tokens never enter git.
+          </p>
+
+          <div>
+            <label
+              for="qase-token"
+              class="mb-1 flex items-center justify-between text-[12px] font-medium text-muted"
+            >
+              <span>API token</span>
+              {#if qaseConfig?.hasToken}
+                <span class="font-mono text-[10.5px] text-h2">{qaseConfig.maskedToken}</span>
+              {/if}
+            </label>
+            <input
+              id="qase-token"
+              type="password"
+              dir="ltr"
+              bind:value={qaseToken}
+              placeholder={qaseConfig?.hasToken
+                ? "Leave blank to keep saved token"
+                : "Paste Qase API token…"}
+              autocomplete="off"
+              class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="qase-project" class="mb-1 block text-[12px] font-medium text-muted">
+                Default project
+              </label>
+              <input
+                id="qase-project"
+                dir="ltr"
+                bind:value={qaseProject}
+                placeholder="S52"
+                autocomplete="off"
+                class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text uppercase placeholder:text-subtle focus:border-accent focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="qase-base-url" class="mb-1 block text-[12px] font-medium text-muted">
+                API URL
+              </label>
+              <input
+                id="qase-base-url"
+                dir="ltr"
+                bind:value={qaseBaseUrl}
+                autocomplete="off"
+                class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text focus:border-accent focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {#if qaseProjects.length > 0}
+            <div class="flex flex-wrap gap-1.5">
+              {#each qaseProjects as proj (proj.code)}
+                <button
+                  type="button"
+                  onclick={() => (qaseProject = proj.code)}
+                  aria-pressed={qaseProject.toUpperCase() === proj.code}
+                  class="rounded border px-2 py-0.5 text-[11px] {qaseProject.toUpperCase() ===
+                  proj.code
+                    ? 'border-accent bg-surface text-text'
+                    : 'border-border bg-bg/60 text-muted hover:text-text'}"
+                >
+                  <span class="font-mono text-accent">{proj.code}</span>
+                  <span class="ml-1">{proj.title}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          {#if qaseError}
+            <p
+              class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger"
+            >
+              {qaseError}
+            </p>
+          {/if}
+          {#if qaseStatus}
+            <p class="rounded border border-h2/30 bg-h2/10 px-2.5 py-1.5 text-[12px] text-h2">
+              {qaseStatus}
+            </p>
+          {/if}
+
+          <div class="flex items-center justify-between pt-2">
+            {#if qaseConfig?.hasToken}
+              <button
+                type="button"
+                disabled={qaseBusy}
+                onclick={() => void clearQaseConfig()}
+                class="h-8 rounded border border-border px-3 text-[12px] text-danger hover:bg-danger/10 disabled:opacity-50"
+              >
+                Disconnect
+              </button>
+            {:else}
+              <span></span>
+            {/if}
+            <div class="flex gap-1.5">
+              <button
+                type="button"
+                onclick={close}
+                class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+              >
+                Done
+              </button>
+              <button
+                type="submit"
+                disabled={qaseBusy}
+                class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              >
+                {qaseBusy ? "Testing…" : "Save & Test"}
+              </button>
+            </div>
+          </div>
+        </form>
       {:else if !editing}
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
           {#each vaultStore.protocols as proto (proto.id)}

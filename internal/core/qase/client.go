@@ -1,0 +1,616 @@
+package qase
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	pageLimit     = 100
+	bulkChunkSize = 200
+)
+
+// ErrUnauthorized is returned when Qase rejects the API token (401/403).
+var ErrUnauthorized = errors.New("invalid or unauthorized Qase API token")
+
+// ErrNotFound is returned when the requested project, suite, or run is missing.
+var ErrNotFound = errors.New("Qase resource not found")
+
+// ErrRateLimited is returned when Qase responds with HTTP 429.
+var ErrRateLimited = errors.New("Qase API rate limit exceeded")
+
+// ErrMissingToken is returned when calling the API without a configured token.
+var ErrMissingToken = errors.New("Qase API token is not configured")
+
+// Client is a minimal stdlib HTTP client for the Qase REST API v1.
+type Client struct {
+	baseURL    string
+	token      string
+	httpClient *http.Client
+}
+
+// NewClient constructs a Qase API client from a Config.
+func NewClient(cfg Config) (*Client, error) {
+	token := strings.TrimSpace(cfg.Token)
+	if token == "" {
+		return nil, ErrMissingToken
+	}
+	return &Client{
+		baseURL: normalizeBaseURL(cfg.BaseURL),
+		token:   token,
+		httpClient: &http.Client{
+			Timeout: 20 * time.Second,
+		},
+	}, nil
+}
+
+// Project summarizes a Qase project returned by GET /project.
+type Project struct {
+	Title string `json:"title"`
+	Code  string `json:"code"`
+}
+
+// SuiteSummary is a lightweight suite entry for UI selection.
+type SuiteSummary struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	ParentID *int64 `json:"parentId"`
+}
+
+// RunSummary summarizes a Qase test run returned by GET /run/{code}.
+type RunSummary struct {
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+// StepResultInput is a single step execution status pushed to Qase.
+type StepResultInput struct {
+	Position int    `json:"position"`
+	Status   string `json:"status"`
+	Comment  string `json:"comment,omitempty"`
+}
+
+// ResultInput is a single case execution result pushed via POST /result/{code}/{id}/bulk.
+type ResultInput struct {
+	CaseID  int64             `json:"case_id"`
+	Status  string            `json:"status"`
+	Comment string            `json:"comment,omitempty"`
+	Steps   []StepResultInput `json:"steps,omitempty"`
+}
+
+// PushRunSummary reports what was created/updated in Qase.
+type PushRunSummary struct {
+	RunID   int64 `json:"runId"`
+	Pushed  int   `json:"pushed"`
+	Created bool  `json:"created"`
+}
+
+// Exported JSON document matching Bug Vault's lossless *.cases.json schema.
+type ExportDocument struct {
+	Suites []ExportSuite `json:"suites"`
+}
+
+type ExportSuite struct {
+	ID            int64         `json:"id"`
+	Title         string        `json:"title"`
+	Description   string        `json:"description"`
+	Preconditions string        `json:"preconditions"`
+	Suites        []ExportSuite `json:"suites"`
+	Cases         []ExportCase  `json:"cases"`
+}
+
+type ExportStep struct {
+	Position       int          `json:"position"`
+	Action         string       `json:"action"`
+	ExpectedResult string       `json:"expected_result"`
+	Data           string       `json:"data"`
+	Steps          []ExportStep `json:"steps"`
+}
+
+type ExportCase struct {
+	ID             int64        `json:"id"`
+	Title          string       `json:"title"`
+	Description    *string      `json:"description"`
+	Preconditions  *string      `json:"preconditions"`
+	Postconditions *string      `json:"postconditions"`
+	Priority       string       `json:"priority"`
+	Severity       string       `json:"severity"`
+	Type           string       `json:"type"`
+	Behavior       string       `json:"behavior"`
+	Automation     string       `json:"automation"`
+	Status         string       `json:"status"`
+	IsFlaky        string       `json:"is_flaky"`
+	Layer          string       `json:"layer"`
+	Milestone      *string      `json:"milestone"`
+	CustomFields   []any        `json:"custom_fields"`
+	StepsType      string       `json:"steps_type"`
+	Steps          []ExportStep `json:"steps"`
+	Tags           []string     `json:"tags"`
+	Params         []any        `json:"params"`
+	IsMuted        string       `json:"is_muted"`
+}
+
+type apiEnvelope[T any] struct {
+	Status bool `json:"status"`
+	Result T    `json:"result"`
+}
+
+type pagedResult[T any] struct {
+	Total    int `json:"total"`
+	Filtered int `json:"filtered"`
+	Count    int `json:"count"`
+	Entities []T `json:"entities"`
+}
+
+type rawSuite struct {
+	ID            int64  `json:"id"`
+	Title         string `json:"title"`
+	Description   string `json:"description"`
+	Preconditions string `json:"preconditions"`
+	ParentID      *int64 `json:"parent_id"`
+}
+
+type rawStep struct {
+	Position       int       `json:"position"`
+	Action         string    `json:"action"`
+	ExpectedResult string    `json:"expected_result"`
+	Data           string    `json:"data"`
+	Steps          []rawStep `json:"steps"`
+}
+
+type rawTag struct {
+	Title string `json:"title"`
+}
+
+type rawCase struct {
+	ID             int64     `json:"id"`
+	Title          string    `json:"title"`
+	Description    *string   `json:"description"`
+	Preconditions  *string   `json:"preconditions"`
+	Postconditions *string   `json:"postconditions"`
+	SuiteID        *int64    `json:"suite_id"`
+	Priority       int       `json:"priority"`
+	Severity       int       `json:"severity"`
+	Type           int       `json:"type"`
+	Behavior       int       `json:"behavior"`
+	Automation     int       `json:"automation"`
+	Status         int       `json:"status"`
+	IsFlaky        int       `json:"is_flaky"`
+	Layer          int       `json:"layer"`
+	StepsType      string    `json:"steps_type"`
+	Steps          []rawStep `json:"steps"`
+	Tags           []rawTag  `json:"tags"`
+	IsMuted        int       `json:"is_muted"`
+}
+
+func (c *Client) doJSON(ctx context.Context, method, path string, body, out any) error {
+	var bodyReader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("marshal request: %w", err)
+		}
+		bodyReader = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bodyReader)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("Token", c.token)
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("qase request failed: %w", err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return fmt.Errorf("read qase response: %w", err)
+	}
+
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return ErrUnauthorized
+	case http.StatusNotFound:
+		return ErrNotFound
+	case http.StatusTooManyRequests:
+		return ErrRateLimited
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("qase API error (%d): %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	if out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return fmt.Errorf("decode qase response: %w", err)
+		}
+	}
+	return nil
+}
+
+// ListProjects fetches all accessible Qase projects.
+func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
+	var all []Project
+	for offset := 0; ; offset += pageLimit {
+		var env apiEnvelope[pagedResult[Project]]
+		q := fmt.Sprintf("/project?limit=%d&offset=%d", pageLimit, offset)
+		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
+			return nil, err
+		}
+		all = append(all, env.Result.Entities...)
+		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+			break
+		}
+	}
+	if all == nil {
+		all = []Project{}
+	}
+	return all, nil
+}
+
+// ListSuites fetches all suites for a project code.
+func (c *Client) ListSuites(ctx context.Context, projectCode string) ([]SuiteSummary, error) {
+	raw, err := c.fetchAllSuites(ctx, projectCode)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SuiteSummary, 0, len(raw))
+	for _, s := range raw {
+		out = append(out, SuiteSummary{ID: s.ID, Title: s.Title, ParentID: s.ParentID})
+	}
+	return out, nil
+}
+
+func (c *Client) fetchAllSuites(ctx context.Context, projectCode string) ([]rawSuite, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	var all []rawSuite
+	for offset := 0; ; offset += pageLimit {
+		var env apiEnvelope[pagedResult[rawSuite]]
+		q := fmt.Sprintf("/suite/%s?limit=%d&offset=%d", code, pageLimit, offset)
+		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
+			return nil, err
+		}
+		all = append(all, env.Result.Entities...)
+		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+			break
+		}
+	}
+	return all, nil
+}
+
+func (c *Client) fetchAllCases(ctx context.Context, projectCode string) ([]rawCase, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	var all []rawCase
+	for offset := 0; ; offset += pageLimit {
+		var env apiEnvelope[pagedResult[rawCase]]
+		q := fmt.Sprintf("/case/%s?limit=%d&offset=%d", code, pageLimit, offset)
+		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
+			return nil, err
+		}
+		all = append(all, env.Result.Entities...)
+		if len(env.Result.Entities) == 0 || len(all) >= env.Result.Filtered || len(all) >= env.Result.Total {
+			break
+		}
+	}
+	return all, nil
+}
+
+// PullDocument fetches suites and cases from Qase and builds a lossless
+// ExportDocument matching Bug Vault's *.cases.json format. If rootSuiteID > 0,
+// only that suite and its descendants are included.
+func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuiteID int64) (ExportDocument, error) {
+	suites, err := c.fetchAllSuites(ctx, projectCode)
+	if err != nil {
+		return ExportDocument{}, err
+	}
+	cases, err := c.fetchAllCases(ctx, projectCode)
+	if err != nil {
+		return ExportDocument{}, err
+	}
+
+	byID := make(map[int64]*ExportSuite, len(suites))
+	childrenOf := make(map[int64][]int64)
+	var rootIDs []int64
+
+	for _, s := range suites {
+		byID[s.ID] = &ExportSuite{
+			ID:            s.ID,
+			Title:         s.Title,
+			Description:   s.Description,
+			Preconditions: s.Preconditions,
+			Suites:        []ExportSuite{},
+			Cases:         []ExportCase{},
+		}
+	}
+	for _, s := range suites {
+		if s.ParentID != nil && byID[*s.ParentID] != nil {
+			childrenOf[*s.ParentID] = append(childrenOf[*s.ParentID], s.ID)
+		} else {
+			rootIDs = append(rootIDs, s.ID)
+		}
+	}
+
+	var ungrouped []ExportCase
+	for _, rc := range cases {
+		ec := convertRawCase(rc)
+		if rc.SuiteID != nil && byID[*rc.SuiteID] != nil {
+			byID[*rc.SuiteID].Cases = append(byID[*rc.SuiteID].Cases, ec)
+		} else {
+			ungrouped = append(ungrouped, ec)
+		}
+	}
+
+	var build func(id int64) ExportSuite
+	build = func(id int64) ExportSuite {
+		node := *byID[id]
+		for _, cid := range childrenOf[id] {
+			node.Suites = append(node.Suites, build(cid))
+		}
+		return node
+	}
+
+	doc := ExportDocument{Suites: []ExportSuite{}}
+	if rootSuiteID > 0 {
+		if byID[rootSuiteID] == nil {
+			return ExportDocument{}, fmt.Errorf("suite %d: %w", rootSuiteID, ErrNotFound)
+		}
+		doc.Suites = append(doc.Suites, build(rootSuiteID))
+		return doc, nil
+	}
+
+	for _, rid := range rootIDs {
+		doc.Suites = append(doc.Suites, build(rid))
+	}
+	if len(ungrouped) > 0 {
+		doc.Suites = append(doc.Suites, ExportSuite{
+			ID:     0,
+			Title:  "Unassigned",
+			Suites: []ExportSuite{},
+			Cases:  ungrouped,
+		})
+	}
+	return doc, nil
+}
+
+// ListRuns fetches existing test runs for a project code.
+func (c *Client) ListRuns(ctx context.Context, projectCode string) ([]RunSummary, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	type rawRun struct {
+		ID         int64  `json:"id"`
+		Title      string `json:"title"`
+		StatusText string `json:"status_text"`
+	}
+	var env apiEnvelope[pagedResult[rawRun]]
+	q := fmt.Sprintf("/run/%s?limit=%d&offset=0", code, pageLimit)
+	if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
+		return nil, err
+	}
+	out := make([]RunSummary, 0, len(env.Result.Entities))
+	for _, r := range env.Result.Entities {
+		out = append(out, RunSummary{ID: r.ID, Title: r.Title, Status: r.StatusText})
+	}
+	return out, nil
+}
+
+// CreateRun creates a new Qase test run and returns its numeric ID.
+func (c *Client) CreateRun(ctx context.Context, projectCode, title string, caseIDs []int64) (int64, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	payload := map[string]any{
+		"title":             strings.TrimSpace(title),
+		"include_all_cases": len(caseIDs) == 0,
+	}
+	if len(caseIDs) > 0 {
+		payload["cases"] = caseIDs
+	}
+	var env apiEnvelope[struct {
+		ID int64 `json:"id"`
+	}]
+	if err := c.doJSON(ctx, http.MethodPost, "/run/"+code, payload, &env); err != nil {
+		return 0, err
+	}
+	return env.Result.ID, nil
+}
+
+// PushResultsBulk posts test results in chunks of 200 (Qase API limit).
+func (c *Client) PushResultsBulk(ctx context.Context, projectCode string, runID int64, results []ResultInput) (int, error) {
+	if len(results) == 0 {
+		return 0, nil
+	}
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	path := fmt.Sprintf("/result/%s/%s/bulk", code, strconv.FormatInt(runID, 10))
+	pushed := 0
+	for start := 0; start < len(results); start += bulkChunkSize {
+		end := start + bulkChunkSize
+		if end > len(results) {
+			end = len(results)
+		}
+		payload := map[string]any{"results": results[start:end]}
+		if err := c.doJSON(ctx, http.MethodPost, path, payload, nil); err != nil {
+			return pushed, err
+		}
+		pushed += end - start
+	}
+	return pushed, nil
+}
+
+func convertRawCase(rc rawCase) ExportCase {
+	steps := convertRawSteps(rc.Steps)
+	tags := make([]string, 0, len(rc.Tags))
+	for _, t := range rc.Tags {
+		if t.Title != "" {
+			tags = append(tags, t.Title)
+		}
+	}
+	stepsType := rc.StepsType
+	if stepsType == "" {
+		stepsType = "classic"
+	}
+	return ExportCase{
+		ID:             rc.ID,
+		Title:          rc.Title,
+		Description:    rc.Description,
+		Preconditions:  rc.Preconditions,
+		Postconditions: rc.Postconditions,
+		Priority:       mapPriority(rc.Priority),
+		Severity:       mapSeverity(rc.Severity),
+		Type:           mapType(rc.Type),
+		Behavior:       mapBehavior(rc.Behavior),
+		Automation:     mapAutomation(rc.Automation),
+		Status:         mapStatus(rc.Status),
+		IsFlaky:        mapYesNo(rc.IsFlaky),
+		Layer:          mapLayer(rc.Layer),
+		Milestone:      nil,
+		CustomFields:   []any{},
+		StepsType:      stepsType,
+		Steps:          steps,
+		Tags:           tags,
+		Params:         []any{},
+		IsMuted:        mapYesNo(rc.IsMuted),
+	}
+}
+
+func convertRawSteps(raw []rawStep) []ExportStep {
+	out := make([]ExportStep, 0, len(raw))
+	for i, s := range raw {
+		pos := s.Position
+		if pos <= 0 {
+			pos = i + 1
+		}
+		out = append(out, ExportStep{
+			Position:       pos,
+			Action:         s.Action,
+			ExpectedResult: s.ExpectedResult,
+			Data:           s.Data,
+			Steps:          convertRawSteps(s.Steps),
+		})
+	}
+	return out
+}
+
+func mapPriority(v int) string {
+	switch v {
+	case 1:
+		return "high"
+	case 2:
+		return "medium"
+	case 3:
+		return "low"
+	default:
+		return "undefined"
+	}
+}
+
+func mapSeverity(v int) string {
+	switch v {
+	case 1:
+		return "blocker"
+	case 2:
+		return "critical"
+	case 3:
+		return "major"
+	case 4:
+		return "normal"
+	case 5:
+		return "minor"
+	case 6:
+		return "trivial"
+	default:
+		return "undefined"
+	}
+}
+
+func mapType(v int) string {
+	switch v {
+	case 2:
+		return "functional"
+	case 3:
+		return "smoke"
+	case 4:
+		return "regression"
+	case 5:
+		return "security"
+	case 6:
+		return "usability"
+	case 7:
+		return "performance"
+	case 8:
+		return "acceptance"
+	case 9:
+		return "compatibility"
+	case 10:
+		return "integration"
+	case 11:
+		return "exploratory"
+	default:
+		return "other"
+	}
+}
+
+func mapBehavior(v int) string {
+	switch v {
+	case 2:
+		return "positive"
+	case 3:
+		return "negative"
+	case 4:
+		return "destructive"
+	default:
+		return "undefined"
+	}
+}
+
+func mapAutomation(v int) string {
+	switch v {
+	case 1:
+		return "to-be-automated"
+	case 2:
+		return "automated"
+	default:
+		return "is-not-automated"
+	}
+}
+
+func mapStatus(v int) string {
+	switch v {
+	case 1:
+		return "draft"
+	case 2:
+		return "deprecated"
+	default:
+		return "actual"
+	}
+}
+
+func mapLayer(v int) string {
+	switch v {
+	case 1:
+		return "e2e"
+	case 2:
+		return "api"
+	case 3:
+		return "unit"
+	default:
+		return "unknown"
+	}
+}
+
+func mapYesNo(v int) string {
+	if v == 1 {
+		return "yes"
+	}
+	return "no"
+}

@@ -17,9 +17,11 @@
     type QaseStep,
     type QaseSuite,
   } from "../editor/qase";
+  import type { QaseResultInput, QaseStepResultInput } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
+  import QaseSyncModal from "./QaseSyncModal.svelte";
   import TextEditor from "./TextEditor.svelte";
 
   const initial = parseQase(editorStore.draftText);
@@ -52,8 +54,43 @@
   let expandedCases = $state<Record<number, boolean>>({});
   let runMap = $state<QaseRunMap>(loadRunMap());
   let runnerCaseId = $state<number | null>(null);
+  let syncModal = $state<"pull" | "push" | null>(null);
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pushResults = $derived.by<QaseResultInput[]>(() => {
+    const out: QaseResultInput[] = [];
+    for (const item of flatCases) {
+      const state = runMap[item.tc.id];
+      if (!state || state.status === "untested") continue;
+      const steps: QaseStepResultInput[] = [];
+      (item.tc.steps ?? []).forEach((st, idx) => {
+        const status = state.steps[idx];
+        if (status && status !== "untested") {
+          steps.push({ position: st.position ?? idx + 1, status });
+        }
+      });
+      out.push({
+        case_id: item.tc.id,
+        status: state.status,
+        comment: state.note ?? "",
+        steps,
+      });
+    }
+    return out;
+  });
+
+  function handlePulled(text: string): void {
+    editorStore.draftText = text;
+    if (editorStore.file) {
+      editorStore.file.text = text;
+    }
+    const parsed = parseQase(text);
+    doc = parsed.doc;
+    parseError = parsed.error;
+    runnerCaseId = null;
+    if (mode === "source") mode = "rich";
+  }
 
   // Non-serialized stable identity per step object (auto-GC'd when removed).
   let nextStepKey = 0;
@@ -296,6 +333,50 @@
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5">
+      <button
+        type="button"
+        onclick={() => (syncModal = "pull")}
+        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+        title="Pull suites & cases from Qase API"
+      >
+        <svg
+          class="h-3 w-3"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <path d="m7 10 5 5 5-5M12 15V3" />
+        </svg>
+        Pull
+      </button>
+      {#if pushResults.length > 0}
+        <button
+          type="button"
+          onclick={() => (syncModal = "push")}
+          class="inline-flex h-6 items-center gap-1 rounded border border-h2/40 bg-h2/15 px-2 text-[11.5px] font-medium text-h2 hover:bg-h2/25"
+          title="Push {pushResults.length} executed result(s) to Qase"
+        >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <path d="m17 8-5-5-5 5M12 3v12" />
+          </svg>
+          Push ({pushResults.length})
+        </button>
+      {/if}
       {#if totalCases > 0 && !parseError}
         <button
           type="button"
@@ -492,3 +573,13 @@
     </div>
   {/if}
 </div>
+
+{#if syncModal}
+  <QaseSyncModal
+    mode={syncModal}
+    relPath={editorStore.file?.relPath ?? ""}
+    results={pushResults}
+    onPulled={handlePulled}
+    onClose={() => (syncModal = null)}
+  />
+{/if}

@@ -2,9 +2,22 @@
  * The ONLY module UI code should use to talk to Go.
  * Components import from "lib/ipc", never from "bindings/" directly.
  */
-import { AppService, VaultService } from "../../../bindings/bug-vault/internal/services";
-export { AppService, VaultService };
+import {
+  AppService,
+  QaseService,
+  VaultService,
+} from "../../../bindings/bug-vault/internal/services";
+export { AppService, QaseService, VaultService };
 export type { AppInfo, VaultState } from "../../../bindings/bug-vault/internal/services";
+export type {
+  ConfigView as QaseConfigView,
+  Project as QaseProject,
+  PushRunSummary as QasePushRunSummary,
+  ResultInput as QaseResultInput,
+  RunSummary as QaseRunSummary,
+  StepResultInput as QaseStepResultInput,
+  SuiteSummary as QaseSuiteSummary,
+} from "../../../bindings/bug-vault/internal/core/qase";
 export { FileKind } from "../../../bindings/bug-vault/internal/core/vault";
 export type {
   BugFileStatus,
