@@ -97,8 +97,18 @@
   const initialParsed = parseFrontmatter(editorStore.draftText);
 
   let editorEl = $state<HTMLElement | null>(null);
+  let sourceGutterEl = $state<HTMLDivElement | null>(null);
   let editor: Editor | null = null;
   let mode = $state<"rich" | "source">("rich");
+  const sourceLineNumbers = $derived(
+    Array.from({ length: Math.max(1, editorStore.draftText.split("\n").length) }, (_, i) => i + 1),
+  );
+
+  function handleSourceScroll(e: Event): void {
+    if (sourceGutterEl) {
+      sourceGutterEl.scrollTop = (e.currentTarget as HTMLTextAreaElement).scrollTop;
+    }
+  }
   let hasFrontmatter = $state(initialParsed.hasFrontmatter);
   let rawFrontmatter = $state(initialParsed.rawBlock);
   let fields = $state<FrontmatterField[]>(initialParsed.fields);
@@ -1114,13 +1124,26 @@
 
   <!-- Raw markdown source mode -->
   {#if mode === "source"}
-    <textarea
-      value={editorStore.draftText}
-      oninput={handleSourceInput}
-      spellcheck="false"
-      aria-label="Markdown source"
-      class="min-h-0 flex-1 resize-none bg-bg px-8 py-6 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
-    ></textarea>
+    <div class="flex min-h-0 flex-1 bg-bg">
+      <div
+        bind:this={sourceGutterEl}
+        aria-hidden="true"
+        class="w-12 shrink-0 overflow-hidden border-r border-border/60 bg-sidebar/40 py-6 pr-3 text-right font-mono text-[13px] leading-relaxed text-subtle/70 tabular-nums select-none"
+      >
+        {#each sourceLineNumbers as num (num)}
+          <div>{num}</div>
+        {/each}
+      </div>
+      <textarea
+        value={editorStore.draftText}
+        oninput={handleSourceInput}
+        onscroll={handleSourceScroll}
+        wrap="off"
+        spellcheck="false"
+        aria-label="Markdown source"
+        class="min-h-0 min-w-0 flex-1 resize-none overflow-auto bg-bg px-6 py-6 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
+      ></textarea>
+    </div>
   {/if}
 </div>
 
