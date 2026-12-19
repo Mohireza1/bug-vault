@@ -1,0 +1,625 @@
+<script lang="ts">
+  import {
+    PRIORITIES,
+    SEVERITIES,
+    createBug,
+    formatBugLine,
+    parseBugFile,
+    serializeBugFile,
+    toggleBugDone,
+    type BugEntry,
+    type BugPriority,
+    type BugSeverity,
+  } from "../editor/bugs";
+  import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
+  import { editorStore } from "../state/editor.svelte";
+
+  const initial = parseBugFile(editorStore.draftText);
+
+  let headerLines = $state<string[]>(initial.headerLines);
+  let bugs = $state<BugEntry[]>(initial.bugs);
+  let mode = $state<"tracker" | "source">("tracker");
+  let statusFilter = $state<"open" | "done" | "all">("open");
+
+  let newTitle = $state("");
+  let newSeverity = $state<BugSeverity>("medium");
+  let newPriority = $state<BugPriority>("p2");
+
+  let editingId = $state<string | null>(null);
+  let editValue = $state("");
+  let editInput = $state<HTMLInputElement | null>(null);
+  let confirmingDeleteId = $state<string | null>(null);
+
+  let selectedIds = $state<Record<string, boolean>>({});
+  let dragSelecting = false;
+  let dragMode: "select" | "deselect" = "select";
+
+  let copiedLabel = $state<string | null>(null);
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const openCount = $derived(bugs.filter((b) => !b.done).length);
+  const doneCount = $derived(bugs.filter((b) => b.done).length);
+
+  const visibleBugs = $derived(
+    bugs.filter((b) => {
+      if (statusFilter === "open") return !b.done;
+      if (statusFilter === "done") return b.done;
+      return true;
+    }),
+  );
+
+  const selectedBugs = $derived(bugs.filter((b) => selectedIds[b.id]));
+  const selectedCount = $derived(selectedBugs.length);
+
+  $effect(() => {
+    if (editingId && editInput) {
+      editInput.focus();
+      editInput.select();
+    }
+  });
+
+  function commit(): void {
+    editorStore.updateText(serializeBugFile(headerLines, bugs));
+  }
+
+  function addBug(e: SubmitEvent): void {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    bugs = [createBug(title, newSeverity, newPriority), ...bugs];
+    newTitle = "";
+    commit();
+  }
+
+  function toggle(id: string): void {
+    bugs = bugs.map((b) => (b.id === id ? toggleBugDone(b) : b));
+    commit();
+  }
+
+  function setSeverity(id: string, severity: BugSeverity): void {
+    bugs = bugs.map((b) => (b.id === id ? { ...b, severity } : b));
+    commit();
+  }
+
+  function setPriority(id: string, priority: BugPriority): void {
+    bugs = bugs.map((b) => (b.id === id ? { ...b, priority } : b));
+    commit();
+  }
+
+  function startEdit(bug: BugEntry): void {
+    editingId = bug.id;
+    editValue = bug.title;
+  }
+
+  function commitEdit(id: string): void {
+    if (editingId !== id) return;
+    const next = editValue.trim();
+    editingId = null;
+    if (!next) return;
+    bugs = bugs.map((b) => (b.id === id ? { ...b, title: next } : b));
+    commit();
+  }
+
+  function removeBug(id: string): void {
+    confirmingDeleteId = null;
+    if (selectedIds[id]) {
+      const next = { ...selectedIds };
+      delete next[id];
+      selectedIds = next;
+    }
+    bugs = bugs.filter((b) => b.id !== id);
+    commit();
+  }
+
+  function handleFormatShortcut(e: KeyboardEvent, onChange: (value: string) => void): void {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    const marker =
+      e.key.toLowerCase() === "b"
+        ? "**"
+        : e.key.toLowerCase() === "i"
+          ? "*"
+          : e.key === "`"
+            ? "`"
+            : null;
+    if (!marker) return;
+    e.preventDefault();
+    const input = e.currentTarget as HTMLInputElement;
+    const res = wrapInputSelection(input, marker);
+    onChange(res.value);
+    queueMicrotask(() => {
+      input.setSelectionRange(res.start, res.end);
+    });
+  }
+
+  function toggleSelect(id: string): void {
+    if (selectedIds[id]) {
+      const next = { ...selectedIds };
+      delete next[id];
+      selectedIds = next;
+    } else {
+      selectedIds = { ...selectedIds, [id]: true };
+    }
+  }
+
+  function setSelected(id: string, value: boolean): void {
+    if (value) {
+      if (!selectedIds[id]) selectedIds = { ...selectedIds, [id]: true };
+    } else if (selectedIds[id]) {
+      const next = { ...selectedIds };
+      delete next[id];
+      selectedIds = next;
+    }
+  }
+
+  function selectAllVisible(): void {
+    const next: Record<string, boolean> = { ...selectedIds };
+    for (const b of visibleBugs) {
+      next[b.id] = true;
+    }
+    selectedIds = next;
+  }
+
+  function clearSelection(): void {
+    selectedIds = {};
+  }
+
+  function handleCardMouseDown(e: MouseEvent, id: string): void {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, input, label, select, textarea, a")) return;
+    dragSelecting = true;
+    dragMode = selectedIds[id] ? "deselect" : "select";
+    setSelected(id, dragMode === "select");
+    e.preventDefault();
+  }
+
+  function handleCardMouseEnter(id: string): void {
+    if (!dragSelecting) return;
+    setSelected(id, dragMode === "select");
+  }
+
+  function handleWindowMouseUp(): void {
+    dragSelecting = false;
+  }
+
+  function handleWindowKey(e: KeyboardEvent): void {
+    if (e.key === "Escape" && selectedCount > 0 && !editingId) {
+      clearSelection();
+    }
+  }
+
+  function switchMode(next: "tracker" | "source"): void {
+    if (next === mode) return;
+    if (next === "tracker") {
+      const parsed = parseBugFile(editorStore.draftText);
+      headerLines = parsed.headerLines;
+      bugs = parsed.bugs;
+    }
+    mode = next;
+  }
+
+  function handleSourceInput(e: Event): void {
+    const el = e.currentTarget as HTMLTextAreaElement;
+    editorStore.updateText(el.value);
+  }
+
+  async function copyLines(list: readonly BugEntry[], label: string): Promise<void> {
+    const text = list.map(formatBugLine).join("\n");
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedLabel = label;
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copiedLabel = null), 1500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  }
+
+  function severityClass(s: BugSeverity): string {
+    switch (s) {
+      case "critical":
+        return "bg-danger/20 text-danger";
+      case "high":
+        return "bg-h3/20 text-h3";
+      case "medium":
+        return "bg-accent/15 text-accent";
+      case "low":
+        return "bg-surface text-muted";
+    }
+  }
+
+  function priorityClass(p: BugPriority): string {
+    switch (p) {
+      case "p0":
+        return "bg-danger/20 text-danger";
+      case "p1":
+        return "bg-h3/20 text-h3";
+      case "p2":
+        return "bg-italic/20 text-italic";
+      case "p3":
+        return "bg-surface text-muted";
+    }
+  }
+</script>
+
+<svelte:window onmouseup={handleWindowMouseUp} onkeydown={handleWindowKey} />
+
+<div class="flex min-h-0 flex-1 flex-col bg-bg">
+  <!-- Filter & mode bar -->
+  <div
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-1.5"
+  >
+    <div class="flex items-center gap-2">
+      <div
+        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+        role="group"
+        aria-label="Bug filter"
+      >
+        <button
+          type="button"
+          onclick={() => (statusFilter = "open")}
+          aria-pressed={statusFilter === "open"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'open'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Open ({openCount})
+        </button>
+        <button
+          type="button"
+          onclick={() => (statusFilter = "done")}
+          aria-pressed={statusFilter === "done"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'done'
+            ? 'bg-surface text-h2'
+            : 'text-subtle hover:text-text'}"
+        >
+          Done ({doneCount})
+        </button>
+        <button
+          type="button"
+          onclick={() => (statusFilter = "all")}
+          aria-pressed={statusFilter === "all"}
+          class="rounded-sm px-2 py-0.5 {statusFilter === 'all'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          All
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button
+        type="button"
+        onclick={() =>
+          void copyLines(
+            bugs.filter((b) => !b.done),
+            "open",
+          )}
+        disabled={openCount === 0}
+        class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+      >
+        {copiedLabel === "open" ? "Copied" : "Copy open"}
+      </button>
+
+      <div
+        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+        role="group"
+        aria-label="Tracker mode"
+      >
+        <button
+          type="button"
+          onclick={() => switchMode("tracker")}
+          aria-pressed={mode === "tracker"}
+          class="rounded-sm px-2 py-0.5 {mode === 'tracker'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Tracker
+        </button>
+        <button
+          type="button"
+          onclick={() => switchMode("source")}
+          aria-pressed={mode === "source"}
+          class="rounded-sm px-2 py-0.5 {mode === 'source'
+            ? 'bg-surface text-text'
+            : 'text-subtle hover:text-text'}"
+        >
+          Source
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {#if mode === "source"}
+    <textarea
+      value={editorStore.draftText}
+      oninput={handleSourceInput}
+      spellcheck="false"
+      aria-label="Bug tracker source"
+      class="min-h-0 flex-1 resize-none bg-bg px-6 py-4 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
+    ></textarea>
+  {:else}
+    <!-- Quick add form with pill selectors (supports **bold**, *italic*, ~~strike~~, `code`) -->
+    <form onsubmit={addBug} class="shrink-0 space-y-2 border-b border-border/70 bg-bg px-4 py-2.5">
+      <div class="flex items-center gap-2">
+        <input
+          bind:value={newTitle}
+          onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
+          placeholder="Add a bug… (supports **bold**, *italic*, `code`)"
+          aria-label="New bug title"
+          class="h-8 min-w-0 flex-1 rounded border border-border bg-sidebar px-2.5 text-[13px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+        />
+        <button
+          type="submit"
+          class="h-8 shrink-0 rounded bg-accent px-3 text-[12.5px] font-medium text-bg transition-opacity hover:opacity-90"
+        >
+          Add
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-1" role="group" aria-label="New bug severity">
+          <span class="mr-0.5 font-mono text-[10px] text-subtle">severity</span>
+          {#each SEVERITIES as s (s)}
+            <button
+              type="button"
+              onclick={() => (newSeverity = s)}
+              aria-pressed={newSeverity === s}
+              class="rounded px-1.5 py-0.5 font-mono text-[10.5px] transition-colors {newSeverity ===
+              s
+                ? severityClass(s)
+                : 'bg-sidebar text-subtle hover:bg-hover hover:text-text'}"
+            >
+              {s}
+            </button>
+          {/each}
+        </div>
+
+        <div class="flex items-center gap-1" role="group" aria-label="New bug priority">
+          <span class="mr-0.5 font-mono text-[10px] text-subtle">priority</span>
+          {#each PRIORITIES as p (p)}
+            <button
+              type="button"
+              onclick={() => (newPriority = p)}
+              aria-pressed={newPriority === p}
+              class="rounded px-1.5 py-0.5 font-mono text-[10.5px] uppercase transition-colors {newPriority ===
+              p
+                ? priorityClass(p)
+                : 'bg-sidebar text-subtle hover:bg-hover hover:text-text'}"
+            >
+              {p}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </form>
+
+    <!-- Multi-selection action bar -->
+    {#if selectedCount > 0}
+      <div
+        class="flex shrink-0 items-center justify-between gap-2 border-b border-accent/30 bg-accent/10 px-4 py-1.5 text-[12px]"
+        role="toolbar"
+        aria-label="Selected bugs"
+      >
+        <span class="font-medium text-accent">{selectedCount} selected</span>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            onclick={selectAllVisible}
+            class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+          >
+            Select all
+          </button>
+          <button
+            type="button"
+            onclick={() => void copyLines(selectedBugs, "selected")}
+            class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90"
+          >
+            {copiedLabel === "selected" ? "Copied" : "Copy selected"}
+          </button>
+          <button
+            type="button"
+            onclick={clearSelection}
+            class="h-6 rounded px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+    {/if}
+
+    <!-- Bug entries -->
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      {#if visibleBugs.length === 0}
+        <p class="py-10 text-center text-[12.5px] text-subtle">
+          {statusFilter === "open"
+            ? "No open bugs."
+            : statusFilter === "done"
+              ? "No completed bugs yet."
+              : "No bugs logged yet."}
+        </p>
+      {:else}
+        <div class="space-y-1.5">
+          {#each visibleBugs as bug (bug.id)}
+            {@const isSelected = !!selectedIds[bug.id]}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <article
+              onmousedown={(e) => handleCardMouseDown(e, bug.id)}
+              onmouseenter={() => handleCardMouseEnter(bug.id)}
+              class="group rounded-md border px-3 py-2.5 transition-colors {isSelected
+                ? 'border-accent/60 bg-accent/10'
+                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
+            >
+              <div class="flex items-start gap-2.5">
+                <!-- Selection checkbox (Telegram-style bulk select) -->
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onchange={() => toggleSelect(bug.id)}
+                  aria-label="Select {bug.title}"
+                  class="mt-1 h-3.5 w-3.5 shrink-0 accent-accent transition-opacity {isSelected ||
+                  selectedCount > 0
+                    ? 'opacity-100'
+                    : 'opacity-25 group-hover:opacity-100 focus:opacity-100'}"
+                />
+
+                <!-- Done/completed checkbox -->
+                <input
+                  type="checkbox"
+                  checked={bug.done}
+                  onchange={() => toggle(bug.id)}
+                  aria-label="Mark {bug.title} {bug.done ? 'open' : 'completed'}"
+                  class="mt-1 h-4 w-4 shrink-0 rounded-full accent-h2"
+                />
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    {#if editingId === bug.id}
+                      <input
+                        bind:this={editInput}
+                        bind:value={editValue}
+                        onblur={() => commitEdit(bug.id)}
+                        onkeydown={(e) => {
+                          handleFormatShortcut(e, (v) => (editValue = v));
+                          if (e.key === "Enter") commitEdit(bug.id);
+                          else if (e.key === "Escape") editingId = null;
+                        }}
+                        aria-label="Edit bug title"
+                        class="h-6 min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
+                      />
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={() => startEdit(bug)}
+                        class="text-left text-[13.5px] font-medium {bug.done
+                          ? 'text-subtle line-through'
+                          : 'text-text'}"
+                      >
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        {@html renderInlineMarkdown(bug.title)}
+                      </button>
+                    {/if}
+
+                    <span
+                      class="rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium {severityClass(
+                        bug.severity,
+                      )}"
+                    >
+                      {bug.severity}
+                    </span>
+                    <span
+                      class="rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium uppercase {priorityClass(
+                        bug.priority,
+                      )}"
+                    >
+                      {bug.priority}
+                    </span>
+                  </div>
+
+                  <!-- Swapped bottom row: hover severity/priority pickers on LEFT, timestamps on RIGHT -->
+                  <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      class="flex flex-wrap items-center gap-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                    >
+                      <div
+                        class="flex items-center gap-0.5"
+                        role="group"
+                        aria-label="Set severity for {bug.title}"
+                      >
+                        {#each SEVERITIES as s (s)}
+                          <button
+                            type="button"
+                            onclick={() => setSeverity(bug.id, s)}
+                            aria-pressed={bug.severity === s}
+                            class="rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors {bug.severity ===
+                            s
+                              ? severityClass(s)
+                              : 'bg-bg text-subtle hover:bg-hover hover:text-text'}"
+                          >
+                            {s}
+                          </button>
+                        {/each}
+                      </div>
+
+                      <div
+                        class="flex items-center gap-0.5"
+                        role="group"
+                        aria-label="Set priority for {bug.title}"
+                      >
+                        {#each PRIORITIES as p (p)}
+                          <button
+                            type="button"
+                            onclick={() => setPriority(bug.id, p)}
+                            aria-pressed={bug.priority === p}
+                            class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {bug.priority ===
+                            p
+                              ? priorityClass(p)
+                              : 'bg-bg text-subtle hover:bg-hover hover:text-text'}"
+                          >
+                            {p}
+                          </button>
+                        {/each}
+                      </div>
+                    </div>
+
+                    <div
+                      class="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-subtle"
+                    >
+                      <span>created {bug.created}</span>
+                      {#if bug.completed}
+                        <span class="text-h2">done {bug.completed}</span>
+                      {/if}
+                    </div>
+                  </div>
+                </div>
+
+                {#if confirmingDeleteId === bug.id}
+                  <div class="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onclick={() => removeBug(bug.id)}
+                      class="rounded bg-danger/20 px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/30"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => (confirmingDeleteId = null)}
+                      class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-border hover:text-text"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                {:else}
+                  <button
+                    type="button"
+                    onclick={() => (confirmingDeleteId = bug.id)}
+                    class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
+                    title="Delete bug"
+                    aria-label="Delete {bug.title}"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                    </svg>
+                  </button>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
