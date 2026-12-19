@@ -24,7 +24,8 @@
   --color-heading: #f0f0f5;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Ubuntu, sans-serif;
   --font-mono:
-    "JetBrains Mono", "Geist Mono", "Fira Code", "SF Mono", Consolas, ui-monospace, monospace;
+    "JetBrains Mono", "JetBrainsMono NF", "JetBrainsMonoNL NFM", "Ubuntu Sans Mono", "Fira Code",
+    "SF Mono", Consolas, ui-monospace, monospace;
 }
 
 @layer base {
