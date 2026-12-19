@@ -168,6 +168,18 @@
     onUpdateRun({ ...runMap, [id]: nextState });
   }
 
+  function resetCaseById(id: number): void {
+    if (!(id in runMap)) return;
+    const next = { ...runMap };
+    delete next[id];
+    onUpdateRun(next);
+  }
+
+  function resetActiveCase(): void {
+    if (!activeFlatCase) return;
+    resetCaseById(activeFlatCase.tc.id);
+  }
+
   function goPrev(): void {
     if (activeNavIndex <= 0) return;
     const prev = navList[activeNavIndex - 1];
@@ -351,6 +363,27 @@
                         >
                           {runStatusLabel(st)}
                         </span>
+                        <button
+                          type="button"
+                          onclick={() => resetCaseById(tc.id)}
+                          class="flex h-6 w-6 items-center justify-center rounded border border-border bg-bg/60 text-subtle hover:bg-hover hover:text-text"
+                          title="Reset #{tc.id} to untested"
+                          aria-label="Reset case #{tc.id}"
+                        >
+                          <svg
+                            class="h-3 w-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                            <path d="M3 3v5h5" />
+                          </svg>
+                        </button>
                       {/if}
                       <span
                         class="hidden rounded px-1.5 py-0.5 text-[10px] capitalize sm:inline {priorityBadgeClass(
@@ -531,6 +564,7 @@
         onSetCaseStatus={setCaseStatus}
         onSetStepStatus={setStepStatus}
         onSetNote={setNote}
+        onResetCase={resetActiveCase}
         onToggleAutoAdvance={() => (autoAdvance = !autoAdvance)}
         onPrev={goPrev}
         onNext={goNext}

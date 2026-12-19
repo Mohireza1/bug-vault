@@ -21,6 +21,7 @@
     onSetCaseStatus: (status: QaseRunResult, advance?: boolean) => void;
     onSetStepStatus: (stepIndex: number, status: Exclude<QaseStepStatus, "untested">) => void;
     onSetNote: (note: string) => void;
+    onResetCase: () => void;
     onToggleAutoAdvance: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -38,6 +39,7 @@
     onSetCaseStatus,
     onSetStepStatus,
     onSetNote,
+    onResetCase,
     onToggleAutoAdvance,
     onPrev,
     onNext,
@@ -54,6 +56,11 @@
   const steps = $derived(tc.steps ?? []);
   const canPrev = $derived(flatCase.index > 0);
   const canNext = $derived(flatCase.index < totalCount - 1);
+  const hasCaseProgress = $derived(
+    runState.status !== "untested" ||
+      !!runState.note?.trim() ||
+      Object.values(runState.steps).some((s) => s !== "untested"),
+  );
 
   $effect(() => {
     // Scroll back to top whenever the active case changes.
@@ -235,6 +242,30 @@
         >
           Auto-next
         </button>
+        {#if hasCaseProgress}
+          <button
+            type="button"
+            onclick={onResetCase}
+            class="inline-flex h-6 items-center gap-1 rounded border border-border bg-bg/60 px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
+            title="Reset this case back to untested"
+            aria-label="Reset case"
+          >
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            Reset
+          </button>
+        {/if}
       </div>
 
       <div class="flex items-center gap-1">
