@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 
 const parseTestFileMock = vi.fn();
 const readRawTextMock = vi.fn();
@@ -99,7 +99,11 @@ describe("EditorPane", () => {
     editorStore.draftText = "";
 
     const { container } = render(EditorPane);
-    await fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    const mdEditor = screen.getByLabelText("Markdown editor");
+    mdEditor.focus();
+    await fireEvent.contextMenu(mdEditor, { clientX: 120, clientY: 120 });
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Insert" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: /Link/ }));
     expect(screen.getByRole("dialog", { name: "Insert link" })).toBeTruthy();
 
     await fireEvent.input(screen.getByLabelText("URL"), { target: { value: "example.com" } });
@@ -112,11 +116,15 @@ describe("EditorPane", () => {
     expect(editorStore.draftText).toContain("[Example Site](https://example.com)");
 
     // Reject unsafe schemes like javascript:.
-    await fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    await fireEvent.contextMenu(mdEditor, { clientX: 120, clientY: 120 });
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Insert" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: /Link/ }));
     await fireEvent.input(screen.getByLabelText("URL"), {
       target: { value: "javascript:alert(1)" },
     });
-    await fireEvent.click(screen.getByRole("button", { name: /Insert|Save/ }));
+    await fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Edit link" })).getByRole("button", { name: "Save" }),
+    );
     expect(screen.getByRole("alert").textContent).toContain("Only http, https");
   });
 

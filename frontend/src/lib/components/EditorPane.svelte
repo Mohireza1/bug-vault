@@ -1,5 +1,6 @@
 <script lang="ts">
   import { editorStore } from "../state/editor.svelte";
+  import { vaultStore } from "../state/vault.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
   import QaseCasesEditor from "./QaseCasesEditor.svelte";
@@ -12,9 +13,14 @@
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
+
+  function selectTab(relPath: string): void {
+    vaultStore.selectNode(relPath);
+    void editorStore.open(relPath);
+  }
 </script>
 
-{#if editorStore.loading}
+{#if editorStore.loading && !editorStore.file}
   <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">Loading…</div>
 {:else if editorStore.saveError && !editorStore.file}
   <div class="flex h-full items-center justify-center p-8 text-[12.5px] text-danger">
@@ -23,6 +29,129 @@
 {:else if editorStore.file}
   {@const file = editorStore.file}
   <div class="flex min-h-0 flex-1 flex-col">
+    <!-- Top tab bar -->
+    <div
+      class="flex h-[38px] shrink-0 items-stretch justify-between gap-2 border-b border-border bg-sidebar/70"
+    >
+      <div
+        class="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+        role="tablist"
+        aria-label="Open files"
+      >
+        {#each editorStore.tabs as tab (tab.relPath)}
+          {@const active = tab.relPath === file.relPath}
+          <div
+            class="group flex max-w-[200px] min-w-[96px] shrink-0 items-center gap-1.5 border-r border-border/60 px-2.5 text-[12px] transition-colors {active
+              ? 'border-b-2 border-b-accent bg-bg text-text'
+              : 'text-muted hover:bg-hover/50 hover:text-text'}"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onclick={() => selectTab(tab.relPath)}
+              onauxclick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  void editorStore.closeTab(tab.relPath);
+                }
+              }}
+              title={tab.relPath}
+              class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+            >
+              <span class="truncate">{tab.name}</span>
+              {#if tab.dirty}
+                <span
+                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                  title="Unsaved changes"
+                  aria-label="Unsaved changes"
+                ></span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              onclick={() => void editorStore.closeTab(tab.relPath)}
+              class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text {active
+                ? 'opacity-70 hover:opacity-100'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"
+              title="Close tab"
+              aria-label="Close {tab.name}"
+            >
+              ×
+            </button>
+          </div>
+        {/each}
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1.5 pr-3">
+        <span class="text-[11px] text-subtle">
+          {#if editorStore.saving}
+            Saving…
+          {:else if editorStore.savedAt && !editorStore.dirty}
+            Saved
+          {/if}
+        </span>
+
+        <button
+          type="button"
+          onclick={() => editorStore.copyCurrent()}
+          class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface transition-colors hover:bg-hover {editorStore.copied
+            ? 'text-h2'
+            : 'text-muted hover:text-text'}"
+          title={file.kind === "markdown" ||
+          file.kind === "bugs" ||
+          file.kind === "cases" ||
+          file.kind === "text"
+            ? "Copy contents"
+            : "Copy path"}
+          aria-label={editorStore.copied ? "Copied" : "Copy"}
+        >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            {#if editorStore.copied}
+              <path d="M20 6 9 17l-5-5" />
+            {:else}
+              <rect x="9" y="9" width="13" height="13" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            {/if}
+          </svg>
+        </button>
+
+        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "cases" || file.kind === "text"}
+          <button
+            type="button"
+            onclick={() => editorStore.saveNow()}
+            disabled={!editorStore.dirty || editorStore.saving}
+            class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-35"
+            title="Save (Ctrl+S)"
+            aria-label="Save"
+          >
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <path d="M17 21v-8H7v8M7 3v5h8" />
+            </svg>
+          </button>
+        {/if}
+      </div>
+    </div>
+
     {#if editorStore.saveError}
       <div
         class="flex shrink-0 items-center justify-between gap-3 border-b border-danger/30 bg-danger/10 px-4 py-1 text-[11.5px] text-danger"

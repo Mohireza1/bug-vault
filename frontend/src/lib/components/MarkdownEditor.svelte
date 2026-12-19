@@ -365,6 +365,8 @@
 
   function handleContextMenu(e: MouseEvent): void {
     if (mode !== "rich" || !editor) return;
+    // Shift+Right-click lets the system spellcheck suggestions menu open natively.
+    if (e.shiftKey) return;
     e.preventDefault();
     clearBubbleTimer();
     bubble = null;
@@ -562,6 +564,15 @@
       },
       {
         kind: "action",
+        label: "Spelling",
+        icon: "text",
+        shortcut: "Shift+RMB",
+        disabled: true,
+        onSelect: () => {},
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
         label: mode === "rich" ? "Switch to Source" : "Switch to Rich",
         icon: "switch",
         onSelect: () => switchMode(mode === "rich" ? "source" : "rich"),
@@ -692,6 +703,7 @@
         attributes: {
           class: "bv-editor",
           "aria-label": "Markdown editor",
+          spellcheck: "true",
         },
         handlePaste(_view, event) {
           const hasImage = Array.from(event.clipboardData?.items ?? []).some((i) =>
@@ -739,345 +751,33 @@
 
 <svelte:window onclick={closeMenus} onkeydown={handleWindowKey} onmouseup={handlePointerUp} />
 
-<div class="flex min-h-0 flex-1 flex-col bg-bg">
-  <!-- Formatting toolbar -->
+<div class="relative flex min-h-0 flex-1 flex-col bg-bg">
+  <!-- Compact floating Rich / Source toggle -->
   <div
-    class="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-3 py-1"
+    class="absolute top-2.5 right-3 z-20 flex shrink-0 items-center rounded border border-border bg-sidebar/90 p-0.5 text-[11px] shadow-sm backdrop-blur-sm"
+    role="group"
+    aria-label="Editor mode"
   >
-    <div
-      class="flex flex-wrap items-center gap-0.5 {mode === 'source'
-        ? 'pointer-events-none opacity-40'
-        : ''}"
-      role="toolbar"
-      aria-label="Formatting"
+    <button
+      type="button"
+      onclick={() => switchMode("rich")}
+      aria-pressed={mode === "rich"}
+      class="rounded-sm px-2 py-0.5 transition-colors {mode === 'rich'
+        ? 'bg-surface text-text'
+        : 'text-subtle hover:text-text'}"
     >
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleBold().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-[12px] font-bold transition-colors {isActive(
-          'bold',
-        )
-          ? 'bg-surface text-bold'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Bold (Ctrl+B)"
-        aria-label="Bold"
-        aria-pressed={isActive("bold")}
-      >
-        B
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleItalic().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-[12px] italic transition-colors {isActive(
-          'italic',
-        )
-          ? 'bg-surface text-italic'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Italic (Ctrl+I)"
-        aria-label="Italic"
-        aria-pressed={isActive("italic")}
-      >
-        I
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleStrike().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-[12px] line-through transition-colors {isActive(
-          'strike',
-        )
-          ? 'bg-surface text-danger'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Strikethrough"
-        aria-label="Strikethrough"
-        aria-pressed={isActive("strike")}
-      >
-        S
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleCode().run())}
-        class="flex h-6 items-center justify-center rounded px-1.5 font-mono text-[11px] transition-colors {isActive(
-          'code',
-        )
-          ? 'bg-surface text-code'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Inline code"
-        aria-label="Inline code"
-        aria-pressed={isActive("code")}
-      >
-        &lt;/&gt;
-      </button>
-
-      <span class="mx-1 h-3.5 w-px bg-border" aria-hidden="true"></span>
-
-      {#each [1, 2, 3] as level (level)}
-        <button
-          type="button"
-          onclick={() =>
-            runCmd((e) =>
-              e
-                .chain()
-                .focus()
-                .toggleHeading({ level: level as 1 | 2 | 3 })
-                .run(),
-            )}
-          class="flex h-6 items-center justify-center rounded px-1.5 font-mono text-[11px] transition-colors {isActive(
-            'heading',
-            { level },
-          )
-            ? 'bg-surface text-accent'
-            : 'text-muted hover:bg-hover hover:text-text'}"
-          title="Heading {level}"
-          aria-label="Heading {level}"
-          aria-pressed={isActive("heading", { level })}
-        >
-          H{level}
-        </button>
-      {/each}
-
-      <span class="mx-1 h-3.5 w-px bg-border" aria-hidden="true"></span>
-
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleBulletList().run())}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive(
-          'bulletList',
-        )
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Bullet list"
-        aria-label="Bullet list"
-        aria-pressed={isActive("bulletList")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleOrderedList().run())}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive(
-          'orderedList',
-        )
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Numbered list"
-        aria-label="Numbered list"
-        aria-pressed={isActive("orderedList")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M10 6h10M10 12h10M10 18h10M4 6h1v4M4 10h2M4 16h2l-2 2h2" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleTaskList().run())}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive(
-          'taskList',
-        )
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Task list"
-        aria-label="Task list"
-        aria-pressed={isActive("taskList")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="5" width="6" height="6" rx="1" />
-          <path d="m4.5 8 1 1 2-2M13 8h8M13 16h8" />
-          <rect x="3" y="13" width="6" height="6" rx="1" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleBlockquote().run())}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive(
-          'blockquote',
-        )
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Quote"
-        aria-label="Quote"
-        aria-pressed={isActive("blockquote")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 21c3 0 7-1 7-8V5H4v8h4c0 2-1 4-5 4M14 21c3 0 7-1 7-8V5h-6v8h4c0 2-1 4-5 4" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().toggleCodeBlock().run())}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive(
-          'codeBlock',
-        )
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Code block"
-        aria-label="Code block"
-        aria-pressed={isActive("codeBlock")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().setHorizontalRule().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
-        title="Divider"
-        aria-label="Divider"
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M4 12h16" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={openLinkDialog}
-        class="flex h-6 w-6 items-center justify-center rounded transition-colors {isActive('link')
-          ? 'bg-surface text-accent'
-          : 'text-muted hover:bg-hover hover:text-text'}"
-        title="Insert or edit link (Ctrl+K)"
-        aria-label="Link"
-        aria-pressed={isActive("link")}
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-        </svg>
-      </button>
-
-      <span class="mx-1 h-3.5 w-px bg-border" aria-hidden="true"></span>
-
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().undo().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
-        title="Undo (Ctrl+Z)"
-        aria-label="Undo"
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M9 14 4 9l5-5" />
-          <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => runCmd((e) => e.chain().focus().redo().run())}
-        class="flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
-        title="Redo (Ctrl+Y)"
-        aria-label="Redo"
-      >
-        <svg
-          class="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 14 5-5-5-5" />
-          <path d="M20 9H10a6 6 0 0 0 0 12h3" />
-        </svg>
-      </button>
-    </div>
-
-    <div
-      class="flex shrink-0 items-center rounded border border-border bg-bg p-0.5 text-[11px]"
-      role="group"
-      aria-label="Editor mode"
+      Rich
+    </button>
+    <button
+      type="button"
+      onclick={() => switchMode("source")}
+      aria-pressed={mode === "source"}
+      class="rounded-sm px-2 py-0.5 transition-colors {mode === 'source'
+        ? 'bg-surface text-text'
+        : 'text-subtle hover:text-text'}"
     >
-      <button
-        type="button"
-        onclick={() => switchMode("rich")}
-        aria-pressed={mode === "rich"}
-        class="rounded-sm px-2 py-0.5 transition-colors {mode === 'rich'
-          ? 'bg-surface text-text'
-          : 'text-subtle hover:text-text'}"
-      >
-        Rich
-      </button>
-      <button
-        type="button"
-        onclick={() => switchMode("source")}
-        aria-pressed={mode === "source"}
-        class="rounded-sm px-2 py-0.5 transition-colors {mode === 'source'
-          ? 'bg-surface text-text'
-          : 'text-subtle hover:text-text'}"
-      >
-        Source
-      </button>
-    </div>
+      Source
+    </button>
   </div>
 
   <!-- Rich editor (full width & height) -->

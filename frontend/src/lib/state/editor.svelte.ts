@@ -1,12 +1,22 @@
-import { VaultService, call, type FileContent } from "../ipc";
+import { VaultService, call, type FileContent, type FileKind } from "../ipc";
 import { uiStore } from "./ui.svelte";
 import { vaultStore } from "./vault.svelte";
 
+export interface EditorTab {
+  relPath: string;
+  name: string;
+  kind: FileKind;
+  file: FileContent;
+  draftText: string;
+  dirty: boolean;
+}
+
 /**
- * Manages the currently open file, dirty/saving state, debounced auto-save,
- * clipboard copy, and pasting screenshots into attachments/.
+ * Manages open file tabs, the currently active file, dirty/saving state,
+ * debounced auto-save, clipboard copy, and pasting screenshots into attachments/.
  */
 class EditorStore {
+  tabs = $state<EditorTab[]>([]);
   file = $state<FileContent | null>(null);
   draftText = $state("");
   dirty = $state(false);
@@ -21,8 +31,39 @@ class EditorStore {
   private loadSeq = 0;
   private saveSeq = 0;
 
+  private syncActiveTab(): void {
+    const current = this.file;
+    if (!current) return;
+    const idx = this.tabs.findIndex((t) => t.relPath === current.relPath);
+    if (idx !== -1) {
+      this.tabs[idx] = {
+        ...this.tabs[idx]!,
+        file: current,
+        draftText: this.draftText,
+        dirty: this.dirty,
+      };
+    }
+  }
+
   async open(relPath: string): Promise<void> {
     if (this.file?.relPath === relPath && !this.saveError) return;
+
+    this.syncActiveTab();
+    const existing = this.tabs.find((t) => t.relPath === relPath);
+    if (existing) {
+      if (this.dirty) {
+        const ok = await this.saveNow();
+        if (!ok) return;
+      }
+      this.loadSeq++;
+      this.loading = false;
+      this.saveError = null;
+      this.file = existing.file;
+      this.draftText = existing.draftText;
+      this.dirty = existing.dirty;
+      this.savedAt = null;
+      return;
+    }
 
     const seq = ++this.loadSeq;
     if (this.dirty) {
@@ -39,11 +80,22 @@ class EditorStore {
       this.draftText = fc.text;
       this.dirty = false;
       this.savedAt = null;
+      const idx = this.tabs.findIndex((t) => t.relPath === fc.relPath);
+      const tab: EditorTab = {
+        relPath: fc.relPath,
+        name: fc.name,
+        kind: fc.kind,
+        file: fc,
+        draftText: fc.text,
+        dirty: false,
+      };
+      if (idx === -1) {
+        this.tabs = [...this.tabs, tab];
+      } else {
+        this.tabs[idx] = tab;
+      }
     } catch (e) {
       if (seq !== this.loadSeq) return;
-      this.file = null;
-      this.draftText = "";
-      this.dirty = false;
       this.saveError = e instanceof Error ? e.message : String(e);
     } finally {
       if (seq === this.loadSeq) {
@@ -52,9 +104,44 @@ class EditorStore {
     }
   }
 
+  async closeTab(relPath: string): Promise<void> {
+    const idx = this.tabs.findIndex((t) => t.relPath === relPath);
+    if (idx === -1) return;
+
+    const isActive = this.file?.relPath === relPath;
+    if (isActive && this.dirty) {
+      const ok = await this.saveNow();
+      if (!ok) return;
+    }
+
+    const nextTabs = this.tabs.filter((t) => t.relPath !== relPath);
+    this.tabs = nextTabs;
+
+    if (!isActive) return;
+
+    if (nextTabs.length === 0) {
+      this.loadSeq++;
+      this.clearSaveTimer();
+      this.file = null;
+      this.draftText = "";
+      this.dirty = false;
+      this.loading = false;
+      this.saveError = null;
+      return;
+    }
+
+    const fallback = nextTabs[Math.min(idx, nextTabs.length - 1)]!;
+    this.file = fallback.file;
+    this.draftText = fallback.draftText;
+    this.dirty = fallback.dirty;
+    this.saveError = null;
+    this.savedAt = null;
+  }
+
   close(): void {
     this.loadSeq++;
     this.clearSaveTimer();
+    this.tabs = [];
     this.file = null;
     this.draftText = "";
     this.dirty = false;
@@ -68,6 +155,7 @@ class EditorStore {
     this.draftText = next;
     this.dirty = true;
     this.saveError = null;
+    this.syncActiveTab();
     this.scheduleSave();
   }
 
@@ -96,6 +184,7 @@ class EditorStore {
         if (this.draftText === payload) {
           this.dirty = false;
         }
+        this.syncActiveTab();
         this.savedAt = Date.now();
       }
       return true;

@@ -65,6 +65,26 @@
   let pos = $state<{ left: number; top: number }>({ left: 0, top: 0 });
   let openSubmenu = $state<number | null>(null);
   let flipSubmenuLeft = $state(false);
+  let closeSubTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function cancelSubClose(): void {
+    if (closeSubTimer) {
+      clearTimeout(closeSubTimer);
+      closeSubTimer = null;
+    }
+  }
+
+  function showSubmenu(idx: number): void {
+    cancelSubClose();
+    openSubmenu = idx;
+  }
+
+  function scheduleSubClose(idx: number): void {
+    cancelSubClose();
+    closeSubTimer = setTimeout(() => {
+      if (openSubmenu === idx) openSubmenu = null;
+    }, 150);
+  }
 
   $effect(() => {
     const scale = uiStore.scale || 1;
@@ -460,7 +480,10 @@
         type="button"
         role="menuitem"
         disabled={item.disabled}
-        onmouseenter={() => (openSubmenu = null)}
+        onmouseenter={() => {
+          cancelSubClose();
+          openSubmenu = null;
+        }}
         onclick={() => run(item)}
         class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left transition-colors hover:bg-hover disabled:opacity-40 {item.danger
           ? 'text-danger'
@@ -478,10 +501,8 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="relative"
-        onmouseenter={() => (openSubmenu = idx)}
-        onmouseleave={() => {
-          if (openSubmenu === idx) openSubmenu = null;
-        }}
+        onmouseenter={() => showSubmenu(idx)}
+        onmouseleave={() => scheduleSubClose(idx)}
       >
         <button
           type="button"
@@ -514,32 +535,36 @@
 
         {#if openSubmenu === idx}
           <div
-            class="absolute top-0 z-50 w-48 rounded-md border border-border bg-surface py-1 shadow-2xl {flipSubmenuLeft
-              ? 'right-full mr-1'
-              : 'left-full ml-1'}"
-            role="menu"
+            class="absolute top-0 z-50 {flipSubmenuLeft ? 'right-full pr-1' : 'left-full pl-1'}"
+            onmouseenter={() => showSubmenu(idx)}
+            onmouseleave={() => scheduleSubClose(idx)}
           >
-            {#each item.items as sub, sidx (sidx)}
-              {#if sub.kind === "separator"}
-                <div class="my-1 border-t border-border"></div>
-              {:else if sub.kind === "action"}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={sub.disabled}
-                  onclick={() => run(sub)}
-                  class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-text transition-colors hover:bg-hover disabled:opacity-40"
-                >
-                  <span class="text-muted">
-                    {@render iconSvg(sub.icon)}
-                  </span>
-                  <span class="flex-1 truncate">{sub.label}</span>
-                  {#if sub.shortcut}
-                    <span class="shrink-0 font-mono text-[10px] text-subtle">{sub.shortcut}</span>
-                  {/if}
-                </button>
-              {/if}
-            {/each}
+            <div
+              class="w-48 rounded-md border border-border bg-surface py-1 shadow-2xl"
+              role="menu"
+            >
+              {#each item.items as sub, sidx (sidx)}
+                {#if sub.kind === "separator"}
+                  <div class="my-1 border-t border-border"></div>
+                {:else if sub.kind === "action"}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={sub.disabled}
+                    onclick={() => run(sub)}
+                    class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-text transition-colors hover:bg-hover disabled:opacity-40"
+                  >
+                    <span class="text-muted">
+                      {@render iconSvg(sub.icon)}
+                    </span>
+                    <span class="flex-1 truncate">{sub.label}</span>
+                    {#if sub.shortcut}
+                      <span class="shrink-0 font-mono text-[10px] text-subtle">{sub.shortcut}</span>
+                    {/if}
+                  </button>
+                {/if}
+              {/each}
+            </div>
           </div>
         {/if}
       </div>
