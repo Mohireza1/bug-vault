@@ -1,0 +1,280 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+
+const parseTestFileMock = vi.fn();
+
+vi.mock("../../../bindings/bug-vault/internal/services", () => ({
+  AppService: {},
+  VaultService: {
+    ParseTestFile: (...args: unknown[]) => parseTestFileMock(...args),
+  },
+}));
+
+import { FileKind } from "../ipc";
+import EditorPane from "./EditorPane.svelte";
+import { editorStore } from "../state/editor.svelte";
+
+describe("EditorPane", () => {
+  beforeEach(() => {
+    editorStore.close();
+  });
+
+  it("renders TextEditor for plain text files and tracks edits", async () => {
+    editorStore.file = {
+      relPath: "notes.txt",
+      name: "notes.txt",
+      kind: FileKind.KindText,
+      size: 5,
+      text: "hello",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = "hello";
+    editorStore.dirty = false;
+
+    render(EditorPane);
+    const textarea = screen.getByLabelText("Text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("hello");
+
+    await fireEvent.input(textarea, { target: { value: "hello world" } });
+    expect(editorStore.draftText).toBe("hello world");
+    expect(editorStore.dirty).toBe(true);
+  });
+
+  it("renders MarkdownEditor with frontmatter properties and toggles source mode", async () => {
+    editorStore.file = {
+      relPath: "bugs/login.md",
+      name: "login.md",
+      kind: FileKind.KindMarkdown,
+      size: 60,
+      text: "---\ntitle: Login crash\nseverity: high\n---\n\n# Steps\nOpen app\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    render(EditorPane);
+    expect(screen.getByText("Properties")).toBeTruthy();
+    expect((screen.getByLabelText("title") as HTMLInputElement).value).toBe("Login crash");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByLabelText("Markdown source")).toBeTruthy();
+  });
+
+  it("opens and closes the custom editor context menu on right-click", async () => {
+    editorStore.file = {
+      relPath: "bugs/menu.md",
+      name: "menu.md",
+      kind: FileKind.KindMarkdown,
+      size: 20,
+      text: "Hello world",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    render(EditorPane);
+    const editor = screen.getByLabelText("Markdown editor");
+    await fireEvent.contextMenu(editor, { clientX: 120, clientY: 120 });
+    expect(screen.getByRole("menu", { name: "Editor actions" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Format" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Insert" })).toBeTruthy();
+
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Editor actions" })).toBeNull();
+  });
+
+  it("highlights fenced code blocks with lowlight tokens", () => {
+    editorStore.file = {
+      relPath: "bugs/code.md",
+      name: "code.md",
+      kind: FileKind.KindMarkdown,
+      size: 60,
+      text: "```ts\nconst answer = 42;\n```\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    const { container } = render(EditorPane);
+    expect(container.querySelector("pre code .hljs-keyword")?.textContent).toBe("const");
+    expect(container.querySelector("pre code .hljs-number")?.textContent).toBe("42");
+  });
+
+  it("renders ImageViewer for image files", () => {
+    editorStore.file = {
+      relPath: "attachments/shot.png",
+      name: "shot.png",
+      kind: FileKind.KindImage,
+      size: 2048,
+      text: "",
+      dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      mimeType: "image/png",
+    };
+
+    render(EditorPane);
+    const img = screen.getByAltText("shot.png") as HTMLImageElement;
+    expect(img.src).toContain("data:image/png;base64,");
+    expect(screen.getByText("2.0 KB")).toBeTruthy();
+  });
+
+  it("renders TestDashboard (no code editor) for Playwright test files", async () => {
+    parseTestFileMock.mockResolvedValue({
+      relPath: "tests/checkout.spec.ts",
+      name: "checkout.spec.ts",
+      language: "ts",
+      total: 2,
+      skipped: 1,
+      tags: ["@smoke"],
+      tests: [],
+      suites: [
+        {
+          name: "Checkout",
+          line: 3,
+          suites: [],
+          tests: [
+            {
+              id: "1",
+              title: "adds item to cart",
+              description: "Updates cart badge.",
+              tags: ["@smoke"],
+              steps: ["Open product", "Click add"],
+              state: "not_run",
+              skipReason: "",
+              only: false,
+              line: 5,
+            },
+            {
+              id: "2",
+              title: "pays with card",
+              description: "",
+              tags: [],
+              steps: [],
+              state: "skipped",
+              skipReason: "needs card",
+              only: false,
+              line: 10,
+            },
+          ],
+        },
+      ],
+    });
+
+    editorStore.file = {
+      relPath: "tests/checkout.spec.ts",
+      name: "checkout.spec.ts",
+      kind: FileKind.KindTest,
+      size: 120,
+      text: "",
+      dataUrl: "",
+      mimeType: "",
+    };
+
+    render(EditorPane);
+    expect(await screen.findByText("Playwright · TS")).toBeTruthy();
+    expect(screen.getByText("Checkout")).toBeTruthy();
+    expect(screen.getByText("adds item to cart")).toBeTruthy();
+    expect(screen.getByText("Updates cart badge.")).toBeTruthy();
+    expect(screen.getByText("Open product")).toBeTruthy();
+    expect(screen.getByText(/skipped: needs card/)).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Skipped" }));
+    expect(screen.queryByText("adds item to cart")).toBeNull();
+    expect(screen.getByText("pays with card")).toBeTruthy();
+  });
+
+  it("shows binary metadata for binary files", () => {
+    editorStore.file = {
+      relPath: "archive.zip",
+      name: "archive.zip",
+      kind: FileKind.KindBinary,
+      size: 4096,
+      text: "",
+      dataUrl: "",
+      mimeType: "",
+    };
+
+    render(EditorPane);
+    expect(screen.getByText(/Binary file/)).toBeTruthy();
+    expect(screen.getByText(/4.0 KB/)).toBeTruthy();
+  });
+
+  it("renders BugTracker, adds bugs with timestamps, updates severity/priority, and completes", async () => {
+    editorStore.file = {
+      relPath: "bugs/tracker.bugs.md",
+      name: "tracker.bugs.md",
+      kind: FileKind.KindBugs,
+      size: 20,
+      text: "# Bug Tracker\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    render(EditorPane);
+    await fireEvent.input(screen.getByLabelText("New bug title"), {
+      target: { value: "Save button freezes" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(screen.getByText("Save button freezes")).toBeTruthy();
+    expect(editorStore.draftText).toMatch(
+      /\[severity:: medium\] \[priority:: p2\] \[created:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/,
+    );
+
+    // Update severity & priority using the hover pickers.
+    await fireEvent.click(
+      screen
+        .getByRole("group", { name: "Set severity for Save button freezes" })
+        .querySelector("button")!,
+    );
+    expect(editorStore.draftText).toContain("[severity:: critical]");
+
+    const p1Btn = screen
+      .getByRole("group", { name: "Set priority for Save button freezes" })
+      .querySelectorAll("button")[1]!;
+    await fireEvent.click(p1Btn);
+    expect(editorStore.draftText).toContain("[priority:: p1]");
+
+    // Mark completed -> auto completed timestamp added.
+    await fireEvent.click(screen.getByLabelText("Mark Save button freezes completed"));
+    expect(editorStore.draftText).toMatch(/\[completed:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/);
+
+    await fireEvent.click(screen.getByRole("button", { name: /Done \(1\)/ }));
+    expect(screen.getByText("Save button freezes")).toBeTruthy();
+  });
+
+  it("supports inline formatting, pill selectors, and bulk selection copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    editorStore.file = {
+      relPath: "bugs/qol.bugs.md",
+      name: "qol.bugs.md",
+      kind: FileKind.KindBugs,
+      size: 120,
+      text:
+        "- [ ] **Crash** in `auth.ts` [severity:: high] [priority:: p1] [created:: 2026-12-19 10:00]\n" +
+        "- [ ] Second bug [severity:: low] [priority:: p3] [created:: 2026-12-19 10:05]\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    const { container } = render(EditorPane);
+    expect(container.querySelector("strong")?.textContent).toBe("Crash");
+    expect(container.querySelector("code")?.textContent).toBe("auth.ts");
+
+    // Drag-select across both bug cards.
+    const cards = container.querySelectorAll("article");
+    await fireEvent.mouseDown(cards[0]!, { button: 0 });
+    await fireEvent.mouseEnter(cards[1]!);
+    await fireEvent.mouseUp(window);
+
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Copy selected" }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain("**Crash** in `auth.ts`");
+    expect(writeText.mock.calls[0]?.[0]).toContain("Second bug");
+  });
+});
