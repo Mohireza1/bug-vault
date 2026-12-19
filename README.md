@@ -51,7 +51,7 @@ Write, organize and share the bugs you find as a QA engineer. A fast, light, nat
 - WebView2 runtime (preinstalled on Windows 11)
 
 **Linux**
-- Same as above, plus: `sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`
+- Same as above, plus: `sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`
 
 Run `wails3 doctor` to verify your setup.
 
