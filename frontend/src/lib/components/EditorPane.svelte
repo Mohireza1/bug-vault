@@ -22,58 +22,14 @@
 {:else if editorStore.file}
   {@const file = editorStore.file}
   <div class="flex min-h-0 flex-1 flex-col">
-    <!-- Slim file header bar -->
-    <div
-      class="flex h-[45px] shrink-0 items-center justify-between gap-3 border-b border-border bg-bg px-4"
-    >
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="truncate font-mono text-[12px] text-muted" data-selectable>
-          {file.relPath}
-        </span>
-        <span
-          class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent transition-opacity duration-200 {editorStore.dirty
-            ? 'opacity-100'
-            : 'opacity-0'}"
-          title={editorStore.dirty ? "Unsaved changes" : undefined}
-          aria-hidden={!editorStore.dirty}
-        ></span>
+    {#if editorStore.saveError}
+      <div
+        class="shrink-0 border-b border-danger/30 bg-danger/10 px-4 py-1 text-[11.5px] text-danger"
+        role="alert"
+      >
+        {editorStore.saveError}
       </div>
-
-      <div class="flex shrink-0 items-center gap-1.5">
-        <span class="min-w-[46px] text-right text-[11px] text-subtle">
-          {#if editorStore.saveError}
-            <span class="text-danger">{editorStore.saveError}</span>
-          {:else if editorStore.saving}
-            Saving…
-          {:else if editorStore.savedAt && !editorStore.dirty}
-            Saved
-          {/if}
-        </span>
-
-        <button
-          type="button"
-          onclick={() => editorStore.copyCurrent()}
-          class="h-6 rounded border border-border bg-surface px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-text"
-          title={file.kind === "markdown" || file.kind === "bugs" || file.kind === "text"
-            ? "Copy contents"
-            : "Copy path"}
-        >
-          {editorStore.copied ? "Copied" : "Copy"}
-        </button>
-
-        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "text"}
-          <button
-            type="button"
-            onclick={() => editorStore.saveNow()}
-            disabled={!editorStore.dirty || editorStore.saving}
-            class="h-6 rounded border border-border bg-surface px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
-            title="Save (Ctrl+S)"
-          >
-            Save
-          </button>
-        {/if}
-      </div>
-    </div>
+    {/if}
 
     {#key file.relPath}
       {#if file.kind === "markdown"}
