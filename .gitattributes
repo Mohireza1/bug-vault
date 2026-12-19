@@ -4,3 +4,4 @@
 *.jpg binary
 *.ttf binary
 frontend/bindings/** linguist-generated=true
+build/** linguist-vendored
