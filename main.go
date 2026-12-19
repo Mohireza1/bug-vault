@@ -136,9 +136,10 @@ func screenAreas(app *application.App) []platform.Rect {
 // bounds are kept so "restore" still works after relaunch.
 func trackWindowState(w *application.WebviewWindow, dir string, initial platform.WindowState, logger *slog.Logger) {
 	var (
-		mu    sync.Mutex
-		cur   = initial
-		timer *time.Timer
+		mu     sync.Mutex
+		cur    = initial
+		timer  *time.Timer
+		closed bool
 	)
 
 	snapshot := func() platform.WindowState {
@@ -156,12 +157,18 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 		return cur
 	}
 
-	save := func() {
+	save := func(closing bool) {
 		mu.Lock()
 		defer mu.Unlock()
+		if closed {
+			return
+		}
 		if timer != nil {
 			timer.Stop()
 			timer = nil
+		}
+		if closing {
+			closed = true
 		}
 		s := snapshot()
 		if err := platform.SaveWindowState(dir, s); err != nil {
@@ -172,13 +179,16 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 	schedule := func(*application.WindowEvent) {
 		mu.Lock()
 		defer mu.Unlock()
+		if closed {
+			return
+		}
 		if timer != nil {
 			timer.Stop()
 		}
-		timer = time.AfterFunc(500*time.Millisecond, save)
+		timer = time.AfterFunc(500*time.Millisecond, func() { save(false) })
 	}
 
 	w.OnWindowEvent(events.Common.WindowDidMove, schedule)
 	w.OnWindowEvent(events.Common.WindowDidResize, schedule)
-	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save() })
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save(true) })
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const maxJMeterSamplers = 5000
+
 // parseJMeter parses a JMeter .jmx XML test plan into suites (ThreadGroups)
 // and test cases (HTTPSamplerProxy elements) using only Go's standard library.
 func parseJMeter(content string, report *FileReport) {
@@ -15,6 +17,11 @@ func parseJMeter(content string, report *FileReport) {
 	type propFrame struct {
 		name string
 		text strings.Builder
+	}
+	type tgScope struct {
+		suiteIndex int
+		disabled   bool
+		depth      int
 	}
 
 	var (
@@ -27,9 +34,19 @@ func parseJMeter(content string, report *FileReport) {
 		samplerName     string
 		samplerProps    map[string]string
 		propStack       []propFrame
-		suiteIndex      = -1
+		hashTreeDepth   = 0
+		pendingTG       *tgScope
+		tgStack         []tgScope
 		samplerSeq      = 0
 	)
+
+	currentTG := func() (suiteIdx int, disabled bool) {
+		if len(tgStack) > 0 {
+			top := tgStack[len(tgStack)-1]
+			return top.suiteIndex, top.disabled
+		}
+		return -1, false
+	}
 
 	flushThreadGroup := func() {
 		if !inThreadGroup {
@@ -49,12 +66,21 @@ func parseJMeter(content string, report *FileReport) {
 			Tests:  []TestCase{},
 			Suites: []Suite{},
 		})
-		suiteIndex = len(report.Suites) - 1
+		pendingTG = &tgScope{
+			suiteIndex: len(report.Suites) - 1,
+			disabled:   tgDisabled,
+			depth:      hashTreeDepth + 1,
+		}
 		inThreadGroup = false
+		tgDisabled = false
 	}
 
 	flushSampler := func() {
 		if !inSampler {
+			return
+		}
+		inSampler = false
+		if samplerSeq >= maxJMeterSamplers {
 			return
 		}
 		samplerSeq++
@@ -71,9 +97,10 @@ func parseJMeter(content string, report *FileReport) {
 		if target != "" {
 			desc = method + " " + target
 		}
+		suiteIdx, groupDisabled := currentTG()
 		state := StateNotRun
 		skipReason := ""
-		if samplerDisabled || tgDisabled {
+		if samplerDisabled || groupDisabled {
 			state = StateSkipped
 			skipReason = "disabled in plan"
 		}
@@ -86,12 +113,11 @@ func parseJMeter(content string, report *FileReport) {
 			State:       state,
 			SkipReason:  skipReason,
 		}
-		if suiteIndex >= 0 && suiteIndex < len(report.Suites) {
-			report.Suites[suiteIndex].Tests = append(report.Suites[suiteIndex].Tests, tc)
+		if suiteIdx >= 0 && suiteIdx < len(report.Suites) {
+			report.Suites[suiteIdx].Tests = append(report.Suites[suiteIdx].Tests, tc)
 		} else {
 			report.Tests = append(report.Tests, tc)
 		}
-		inSampler = false
 	}
 
 	for {
@@ -107,7 +133,13 @@ func parseJMeter(content string, report *FileReport) {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
-			case "ThreadGroup":
+			case "hashTree":
+				hashTreeDepth++
+				if pendingTG != nil && pendingTG.depth == hashTreeDepth {
+					tgStack = append(tgStack, *pendingTG)
+					pendingTG = nil
+				}
+			case "ThreadGroup", "SetupThreadGroup", "PostThreadGroup":
 				flushThreadGroup()
 				inThreadGroup = true
 				tgDisabled = attrValue(t.Attr, "enabled") == "false"
@@ -128,12 +160,17 @@ func parseJMeter(content string, report *FileReport) {
 			}
 
 		case xml.CharData:
-			if len(propStack) > 0 {
+			if len(propStack) > 0 && propStack[len(propStack)-1].text.Len() < 4096 {
 				propStack[len(propStack)-1].text.Write(t)
 			}
 
 		case xml.EndElement:
 			switch t.Name.Local {
+			case "hashTree":
+				if len(tgStack) > 0 && tgStack[len(tgStack)-1].depth == hashTreeDepth {
+					tgStack = tgStack[:len(tgStack)-1]
+				}
+				hashTreeDepth--
 			case "stringProp", "intProp", "longProp", "boolProp":
 				if len(propStack) > 0 {
 					frame := propStack[len(propStack)-1]
@@ -145,7 +182,7 @@ func parseJMeter(content string, report *FileReport) {
 						tgProps[frame.name] = val
 					}
 				}
-			case "ThreadGroup":
+			case "ThreadGroup", "SetupThreadGroup", "PostThreadGroup":
 				flushThreadGroup()
 			case "HTTPSamplerProxy":
 				flushSampler()

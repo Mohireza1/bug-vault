@@ -54,18 +54,35 @@ func LoadWindowState(dir string) WindowState {
 	return s
 }
 
-// SaveWindowState writes <dir>/window.json atomically (temp file + rename).
+// SaveWindowState writes <dir>/window.json atomically (unique temp file + rename).
 func SaveWindowState(dir string, s WindowState) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	final := filepath.Join(dir, "window.json")
-	tmp := final + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	f, err := os.CreateTemp(dir, "window-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, final)
+	tmp := f.Name()
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	final := filepath.Join(dir, "window.json")
+	if err := os.Rename(tmp, final); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // Fit makes a saved state safe to apply: it enforces the minimum size, shrinks

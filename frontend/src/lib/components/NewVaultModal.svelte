@@ -23,7 +23,8 @@
     const p = parentDir.trim().replace(/[\\/]+$/, "");
     const n = name.trim();
     if (!p) return "";
-    return n ? `${p}\\${n}` : `${p}\\…`;
+    const sep = p.includes("/") && !p.includes("\\") ? "/" : "\\";
+    return n ? `${p}${sep}${n}` : `${p}${sep}…`;
   });
 
   $effect(() => {
@@ -107,6 +108,7 @@
 
   async function submit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (vaultStore.busy) return;
     if (step === 1 && askSources) {
       nextStep();
       return;

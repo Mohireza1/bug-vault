@@ -110,6 +110,14 @@ describe("EditorPane", () => {
     expect(anchor?.getAttribute("href")).toBe("https://example.com");
     expect(anchor?.textContent).toBe("Example Site");
     expect(editorStore.draftText).toContain("[Example Site](https://example.com)");
+
+    // Reject unsafe schemes like javascript:.
+    await fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    await fireEvent.input(screen.getByLabelText("URL"), {
+      target: { value: "javascript:alert(1)" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Insert|Save/ }));
+    expect(screen.getByRole("alert").textContent).toContain("Only http, https");
   });
 
   it("highlights fenced code blocks with lowlight tokens", () => {

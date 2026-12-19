@@ -73,10 +73,15 @@ func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID strin
 	}
 
 	if protocolID != "" {
-		if proto, ok := vault.FindProtocol(s.dataDir, protocolID); ok {
-			reqZero := proto.RequireZeroOpenBugs
-			_ = vault.ApplyProtocolMeta(entry.Path, proto.ID, reqZero)
-			_, _ = vault.SaveStandards(entry.Path, proto.Standards)
+		proto, ok := vault.FindProtocol(s.dataDir, protocolID)
+		if !ok {
+			return VaultState{}, apperr.New(apperr.KindNotFound, "protocol not found: "+protocolID)
+		}
+		if err := vault.ApplyProtocolMeta(entry.Path, proto.ID, proto.RequireZeroOpenBugs); err != nil {
+			return VaultState{}, mapVaultError(err)
+		}
+		if _, err := vault.SaveStandards(entry.Path, proto.Standards); err != nil {
+			return VaultState{}, mapVaultError(err)
 		}
 	}
 

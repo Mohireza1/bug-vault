@@ -65,7 +65,15 @@ func LoadProtocols(dataDir string) []Protocol {
 	if err := json.Unmarshal(b, &custom); err != nil {
 		return out
 	}
+	seen := make(map[string]bool, len(out)+len(custom))
+	for _, p := range out {
+		seen[p.ID] = true
+	}
 	for _, p := range custom {
+		if p.ID == "" || seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
 		p.BuiltIn = false
 		p.Standards = normalizeStandards(p.Standards)
 		out = append(out, p)
@@ -90,6 +98,7 @@ func SaveCustomProtocol(dataDir string, p Protocol) ([]Protocol, error) {
 		return nil, fmt.Errorf("protocol name required: %w", ErrInvalidName)
 	}
 
+	isNew := sanitizeStem(p.ID) == ""
 	id := sanitizeStem(p.ID)
 	if id == "" {
 		id = sanitizeStem(name)
@@ -103,13 +112,31 @@ func SaveCustomProtocol(dataDir string, p Protocol) ([]Protocol, error) {
 		}
 	}
 
+	custom, err := readCustomProtocols(dataDir)
+	if err != nil {
+		return nil, err
+	}
+
+	if isNew {
+		taken := map[string]bool{}
+		for _, bi := range BuiltInProtocols() {
+			taken[bi.ID] = true
+		}
+		for _, existing := range custom {
+			taken[existing.ID] = true
+		}
+		base := id
+		for n := 2; taken[id]; n++ {
+			id = fmt.Sprintf("%s-%d", base, n)
+		}
+	}
+
 	p.ID = id
 	p.Name = name
 	p.Description = strings.TrimSpace(p.Description)
 	p.BuiltIn = false
 	p.Standards = normalizeStandards(p.Standards)
 
-	custom := readCustomProtocols(dataDir)
 	updated := false
 	for i := range custom {
 		if custom[i].ID == id {
@@ -135,12 +162,21 @@ func DeleteCustomProtocol(dataDir, id string) ([]Protocol, error) {
 			return nil, fmt.Errorf("%q: %w", id, ErrBuiltinProtocol)
 		}
 	}
-	custom := readCustomProtocols(dataDir)
+	custom, err := readCustomProtocols(dataDir)
+	if err != nil {
+		return nil, err
+	}
 	next := make([]Protocol, 0, len(custom))
+	removed := false
 	for _, p := range custom {
 		if p.ID != id {
 			next = append(next, p)
+		} else {
+			removed = true
 		}
+	}
+	if !removed {
+		return nil, fmt.Errorf("%q: %w", id, ErrNotFound)
 	}
 	if err := writeCustomProtocols(dataDir, next); err != nil {
 		return nil, err
@@ -160,16 +196,22 @@ func ApplyProtocolMeta(vaultPath, protocolID string, requireZeroOpenBugs bool) e
 	return writeMeta(vaultPath, m)
 }
 
-func readCustomProtocols(dataDir string) []Protocol {
+func readCustomProtocols(dataDir string) ([]Protocol, error) {
 	b, err := os.ReadFile(filepath.Join(dataDir, protocolsFileName))
 	if err != nil {
-		return []Protocol{}
+		if os.IsNotExist(err) {
+			return []Protocol{}, nil
+		}
+		return nil, fmt.Errorf("read protocols: %w", err)
 	}
 	var custom []Protocol
-	if err := json.Unmarshal(b, &custom); err != nil || custom == nil {
-		return []Protocol{}
+	if err := json.Unmarshal(b, &custom); err != nil {
+		return nil, fmt.Errorf("parse protocols: %w", err)
 	}
-	return custom
+	if custom == nil {
+		return []Protocol{}, nil
+	}
+	return custom, nil
 }
 
 func writeCustomProtocols(dataDir string, custom []Protocol) error {

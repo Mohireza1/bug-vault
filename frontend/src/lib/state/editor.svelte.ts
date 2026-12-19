@@ -75,7 +75,12 @@ class EditorStore {
     this.clearSaveTimer();
     const current = this.file;
     if (!current || !this.dirty) return true;
-    if (current.kind !== "markdown" && current.kind !== "bugs" && current.kind !== "text") {
+    if (
+      current.kind !== "markdown" &&
+      current.kind !== "bugs" &&
+      current.kind !== "text" &&
+      current.kind !== "test"
+    ) {
       return true;
     }
 

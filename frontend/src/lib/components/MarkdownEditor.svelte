@@ -122,6 +122,8 @@
     y: number;
     url: string;
     text: string;
+    originalText: string;
+    error: string | null;
     hasExisting: boolean;
     from: number;
     to: number;
@@ -134,6 +136,7 @@
     const trimmed = raw.trim();
     if (!trimmed) return "";
     if (/^(https?:|mailto:|#|\/|\.\.?\/)/i.test(trimmed)) return trimmed;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return ""; // block unsafe schemes like javascript:, data:, vbscript:
     if (/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(trimmed)) return `https://${trimmed}`;
     return trimmed;
   }
@@ -164,8 +167,8 @@
       const end = editor.view.coordsAtPos(to);
       x = (start.left + end.right) / 2 / scale;
       y = (end.bottom + 8) / scale;
-      const maxX = window.innerWidth / scale - 165;
-      const maxY = window.innerHeight / scale - 180;
+      const maxX = Math.max(165, window.innerWidth / scale - 165);
+      const maxY = Math.max(56, window.innerHeight / scale - 180);
       x = Math.max(165, Math.min(x, maxX));
       y = Math.max(56, Math.min(y, maxY));
     } catch {
@@ -177,6 +180,8 @@
       y,
       url: existingHref,
       text: selectedText,
+      originalText: selectedText,
+      error: null,
       hasExisting: active,
       from,
       to,
@@ -197,9 +202,9 @@
   function applyLink(e: SubmitEvent): void {
     e.preventDefault();
     if (!editor || !linkDialog) return;
-    const url = normalizeLinkUrl(linkDialog.url);
+    const raw = linkDialog.url.trim();
     const { from, to } = linkDialog;
-    if (!url) {
+    if (!raw) {
       if (linkDialog.hasExisting) {
         editor.chain().focus().setTextSelection({ from, to }).unsetLink().run();
       }
@@ -207,9 +212,23 @@
       return;
     }
 
-    const displayText = linkDialog.text.trim() || (from === to ? url : "");
+    const url = normalizeLinkUrl(raw);
+    if (!url) {
+      linkDialog.error = "Only http, https, mailto, or relative links are allowed.";
+      return;
+    }
+
+    const displayText = linkDialog.text.trim();
     const chain = editor.chain().focus().setTextSelection({ from, to });
-    if (displayText) {
+    if (from === to) {
+      chain
+        .insertContent({
+          type: "text",
+          text: displayText || url,
+          marks: [{ type: "link", attrs: { href: url } }],
+        })
+        .run();
+    } else if (displayText && displayText !== linkDialog.originalText) {
       chain
         .insertContent({
           type: "text",
@@ -299,6 +318,7 @@
     clearBubbleTimer();
     bubble = null;
     contextMenu = null;
+    linkDialog = null;
     if (next === "source" && editor) {
       pushUpdate(editor.getMarkdown());
     } else if (next === "rich" && editor) {
@@ -1319,6 +1339,9 @@
             class="h-7 w-full rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
           />
         </div>
+        {#if linkDialog.error}
+          <p role="alert" class="text-[11px] text-danger">{linkDialog.error}</p>
+        {/if}
       </div>
       <div class="mt-2.5 flex items-center justify-between gap-1.5">
         <div class="flex items-center gap-1">

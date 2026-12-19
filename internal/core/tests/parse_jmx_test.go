@@ -58,3 +58,39 @@ func TestParseJMeter(t *testing.T) {
 		t.Fatalf("expected disabled sampler to be skipped, got %q", s.Tests[1].State)
 	}
 }
+
+func TestParseJMeterScopesThreadGroupState(t *testing.T) {
+	jmx := `<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan>
+  <hashTree>
+    <TestPlan testname="Scoped Plan"/>
+    <hashTree>
+      <SetupThreadGroup testname="Disabled Setup" enabled="false"/>
+      <hashTree>
+        <HTTPSamplerProxy testname="Seed DB" enabled="true">
+          <stringProp name="HTTPSampler.path">/seed</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree/>
+      </hashTree>
+      <PostThreadGroup testname="Active Teardown" enabled="true"/>
+      <hashTree>
+        <HTTPSamplerProxy testname="Cleanup" enabled="true">
+          <stringProp name="HTTPSampler.path">/cleanup</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>`
+
+	report := Parse("perf/scoped.jmx", jmx)
+	if len(report.Suites) != 2 {
+		t.Fatalf("expected 2 thread groups, got %d", len(report.Suites))
+	}
+	if report.Suites[0].Tests[0].State != StateSkipped {
+		t.Fatalf("expected child of disabled SetupThreadGroup to be skipped, got %q", report.Suites[0].Tests[0].State)
+	}
+	if report.Suites[1].Tests[0].State != StateNotRun {
+		t.Fatalf("expected child of active PostThreadGroup to stay not_run, got %q", report.Suites[1].Tests[0].State)
+	}
+}

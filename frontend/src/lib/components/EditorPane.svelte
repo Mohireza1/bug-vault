@@ -24,10 +24,29 @@
   <div class="flex min-h-0 flex-1 flex-col">
     {#if editorStore.saveError}
       <div
-        class="shrink-0 border-b border-danger/30 bg-danger/10 px-4 py-1 text-[11.5px] text-danger"
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-danger/30 bg-danger/10 px-4 py-1 text-[11.5px] text-danger"
         role="alert"
       >
-        {editorStore.saveError}
+        <span class="min-w-0 truncate">{editorStore.saveError}</span>
+        <div class="flex shrink-0 items-center gap-2">
+          {#if editorStore.dirty}
+            <button
+              type="button"
+              onclick={() => void editorStore.saveNow()}
+              class="underline hover:opacity-80"
+            >
+              Retry
+            </button>
+          {/if}
+          <button
+            type="button"
+            onclick={() => (editorStore.saveError = null)}
+            aria-label="Dismiss error"
+            class="opacity-70 hover:opacity-100"
+          >
+            ×
+          </button>
+        </div>
       </div>
     {/if}
 

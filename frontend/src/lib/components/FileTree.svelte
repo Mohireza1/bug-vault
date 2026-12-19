@@ -204,7 +204,7 @@ def test_example(page: Page) -> None:
       if (prefix && !name.startsWith(prefix)) {
         name = prefix + name;
       }
-      if (ext && !name.includes(".")) {
+      if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) {
         name = name + ext;
       }
       await vaultStore.createFile(name, starter);

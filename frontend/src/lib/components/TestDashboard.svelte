@@ -14,6 +14,7 @@
   let mode = $state<"rich" | "source">("rich");
   let sourceLoaded = $state(false);
   let sourceLoading = $state(false);
+  let sourceError = $state<string | null>(null);
   let report = $state<TestFileReport | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -21,27 +22,41 @@
   let stateFilter = $state<"all" | "skipped">("all");
   let tagFilter = $state<string | null>(null);
   let loadSeq = 0;
+  let sourceSeq = 0;
+
+  async function loadSource(): Promise<void> {
+    const seq = ++sourceSeq;
+    sourceLoading = true;
+    sourceError = null;
+    try {
+      const raw = await call(VaultService.ReadRawText(relPath));
+      if (seq !== sourceSeq || mode !== "source") return;
+      editorStore.draftText = raw;
+      editorStore.dirty = false;
+      sourceLoaded = true;
+    } catch (e) {
+      if (seq !== sourceSeq || mode !== "source") return;
+      sourceError = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (seq === sourceSeq) sourceLoading = false;
+    }
+  }
 
   async function switchMode(next: "rich" | "source"): Promise<void> {
     if (next === mode) return;
     if (next === "source") {
       mode = "source";
+      sourceError = null;
       if (!sourceLoaded) {
-        sourceLoading = true;
-        error = null;
-        try {
-          const raw = await call(VaultService.ReadRawText(relPath));
-          editorStore.draftText = raw;
-          editorStore.dirty = false;
-          sourceLoaded = true;
-        } catch (e) {
-          error = e instanceof Error ? e.message : String(e);
-        } finally {
-          sourceLoading = false;
-        }
+        await loadSource();
       }
       return;
     }
+
+    // Cancel any in-flight source load.
+    sourceSeq++;
+    sourceLoading = false;
+    sourceError = null;
 
     // Returning to Rich: save any edits first so the dashboard reflects them live.
     if (editorStore.dirty) {
@@ -59,6 +74,9 @@
       const next = await call(VaultService.ParseTestFile(relPath));
       if (seq !== loadSeq) return;
       report = next;
+      if (mode === "rich" && !editorStore.dirty) {
+        sourceLoaded = false;
+      }
     } catch (e) {
       if (seq !== loadSeq) return;
       error = e instanceof Error ? e.message : String(e);
@@ -142,8 +160,8 @@
       <div class="flex flex-wrap items-center gap-1.5">
         <input
           bind:value={query}
-          placeholder="Filter tests…"
-          aria-label="Filter tests"
+          placeholder={report.language === "jmx" ? "Filter samplers…" : "Filter tests…"}
+          aria-label={report.language === "jmx" ? "Filter samplers" : "Filter tests"}
           class="h-6 w-40 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
         />
 
@@ -226,6 +244,26 @@
         <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
           Loading source…
         </div>
+      {:else if sourceError}
+        <div class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+          <p class="text-[12.5px] text-danger" role="alert">{sourceError}</p>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              onclick={() => void loadSource()}
+              class="h-7 rounded border border-border bg-surface px-3 text-[12px] text-text hover:bg-hover"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onclick={() => void switchMode("rich")}
+              class="h-7 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+            >
+              Back to Rich
+            </button>
+          </div>
+        </div>
       {:else}
         <TextEditor />
       {/if}
@@ -253,7 +291,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {#if report.total === 0}
           <p class="py-12 text-center text-[12.5px] text-subtle">
-            No tests detected in {report.name}.
+            No {report.language === "jmx" ? "samplers" : "tests"} detected in {report.name}.
           </p>
         {:else}
           <div class="space-y-3">

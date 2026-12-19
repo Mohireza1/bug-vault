@@ -89,7 +89,7 @@ func ReadStandards(vaultPath string) []StandardItem {
 		return DefaultStandards()
 	}
 	var items []StandardItem
-	if err := json.Unmarshal(b, &items); err != nil || len(items) == 0 {
+	if err := json.Unmarshal(b, &items); err != nil || items == nil {
 		return DefaultStandards()
 	}
 	return normalizeStandards(items)
