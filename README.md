@@ -3,30 +3,39 @@
 Write, organize and share the bugs you find as a QA engineer. A fast, light, native desktop app
 (Windows and Linux) built with [Wails v3](https://v3.wails.io) (Go) + Svelte 5 + TypeScript + Tailwind CSS v4.
 
-> **Current version:** `v0.2.0`
+> **Current version:** `v0.3.0`
 
 ## Features
 
-- **Project vaults & linked sources**
-  - Create single-project vaults with a 2-step setup: pick a template (`QA Standard`, `Playwright (TS)`, `Playwright (Python)`, or `Blank`), then optionally link scattered external source folders.
+- **Project vaults, custom protocols & linked sources**
+  - Create single-project vaults with a configurable protocol and template (`QA Standard`, `Playwright (TS)`, `Playwright (Python)`, or `Blank`).
+  - Built-in protocols: **`Game QA`** (sources step, zero-open-bugs finish gate, and 9 default release standards) and **`Basic`** (neutral minimal checklist).
+  - Create, edit, duplicate, and delete your own custom protocols in **Settings → Protocols** (`Ctrl+,`).
+  - Link scattered external **folders and individual files** into the Explorer (`@src/<id>`), with one-click **bulk copy** of all source paths.
   - Switch between recent vaults quickly from the sidebar dropdown (`Ctrl+Shift+N` for a new vault).
-  - Browse linked source directories read-only right inside the Explorer, with one-click **bulk copy** of all source paths.
 - **In-app file tree**
-  - Quick-add menu for supported file types (`.bugs.md`, `.md`, `.txt`, `.json`, `.yml`), folders, inline rename (`F2`), inline delete confirm (`Del`), arrow-key navigation, and iconized right-click context menus.
+  - Quick-add menu for `.bugs.md`, `.cases.json` (Qase), `.md`, `.spec.ts`, `test_*.py`, `.jmx`, `.ts`, `.py`, `.txt`, `.json`, and `.yml`.
+  - Inline rename (`F2`), inline delete confirm (`Del`), arrow-key navigation, iconized right-click context menus, resizable sidebar (`180px`–`480px`), resizable Sources panel, and sidebar toggle (`Ctrl+\`).
 - **Bug Tracker (`*.bugs.md`)**
   - Obsidian Tasks-compatible markdown with enforced `severity` (`critical` / `high` / `medium` / `low`), `priority` (`p0`–`p3`), and automatic `created` / `completed` timestamps.
   - Inline markdown formatting in bug titles (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``), pill selectors in quick-add, hover quick-pickers on entries, **Telegram-style drag + checkbox multi-select** with `Copy selected`, and a `Tracker` / `Source` toggle.
+- **Test Cases — Qase JSON (`*.cases.json` & Qase exports)**
+  - Lossless Qase schema support (matches Qase export/import files directly, preserving `null` fields, Unicode/RTL text, custom fields, and params).
+  - Expandable suite & case editor with `dir="auto"` RTL support, metadata selects (`priority`, `severity`, `type`, `behavior`, `automation`, `status`, `layer`, `is_flaky`), numbered steps (`action`, `expected_result`, `data`), **+ Suite / + Case / + Step**, **Copy JSON**, search/priority filter, and `Rich` / `Source` toggle.
 - **Rich Markdown Editor (`*.md`)**
-  - TipTap v3 rich editor with native markdown serialization, syntax-highlighted code blocks (`lowlight`), `Tab` / `Shift+Tab` indent inside code blocks, editable YAML frontmatter `Properties`, `Ctrl+V` screenshot pasting into `attachments/`, floating selection toolbar (appears after selection finishes), iconized context menu with `Format` / `Insert` submenus, and `Rich` / `Source` toggle.
-  - Also supports plain text editing (`TextEditor`) and inline image preview (`ImageViewer`).
-- **Playwright Test Dashboard (`*.spec.ts`, `*.test.ts`, `test_*.py`, `*_test.py`)**
-  - Displays nested suites, test titles, descriptions/docstrings, tags, `test.step(...)` steps, and static skip/only states with search and filters (no raw code viewer).
+  - TipTap v3 rich editor with native markdown serialization, syntax-highlighted code blocks (`lowlight`), `Tab` / `Shift+Tab` indent inside code blocks, editable YAML frontmatter `Properties`, `Ctrl+V` screenshot pasting into `attachments/`.
+  - Inline **Link** insert/edit popover (`Ctrl+K`) with URL scheme validation, floating selection toolbar, iconized context menu with `Format` / `Insert` submenus, and `Rich` / `Source` toggle.
+  - Distraction-free full-height canvas (no redundant top header bar), plain text code editing with scroll-synced **line-number gutters** (`TextEditor` and Markdown Source mode), and inline image preview (`ImageViewer`).
+- **Playwright & JMeter Test Dashboard (`*.spec.ts`, `*.test.ts`, `test_*.py`, `*_test.py`, `*.jmx`)**
+  - Parses Playwright TS/JS, Playwright Python, and JMeter `.jmx` XML test plans (ThreadGroups, virtual users, ramp-up, loops, duration, HTTP samplers, enabled/disabled state) with zero external dependencies.
+  - Also supports `.jtl` result logs as editable text with line numbers.
+  - Built-in **`Rich` / `Source`** toggle: view sleek suites/samplers in Rich mode, or edit raw source with line numbers and auto-reparse on return.
 - **Release Standards & Finish Project Gate**
   - Dedicated per-vault quality checklist (`.bugvault/standards.json`) with extendable standards and subtasks.
   - Parent standards stay locked until all subtasks are complete.
-  - **Finish project** gate is enforced in both UI and Go: requires **0 open bugs across all `*.bugs.md` files** and **100% standards completion**.
+  - **Finish project** gate is enforced in both UI and Go according to the vault's protocol (`requireZeroOpenBugs` + 100% standards completion).
 - **Settings & Polish**
-  - Resizable sidebar (`180px`–`480px`), UI scaling (`Ctrl++` / `Ctrl+-` / `Ctrl+0`, 80%–160%), configurable auto-save delay, and Settings modal (`Ctrl+,`).
+  - Resizable panels, UI scaling (`Ctrl++` / `Ctrl+-` / `Ctrl+0`, 80%–160%), configurable auto-save delay, protocol manager, minimalist app icon, and Settings modal (`Ctrl+,`).
 
 ## Shortcuts
 
@@ -34,7 +43,9 @@ Write, organize and share the bugs you find as a QA engineer. A fast, light, nat
 |---|---|
 | `Ctrl+Shift+N` | New project vault |
 | `Ctrl+S` | Save current file |
-| `Ctrl+,` | Open settings |
+| `Ctrl+,` | Open settings & protocol manager |
+| `Ctrl+\` | Toggle sidebar |
+| `Ctrl+K` | Insert or edit link (Markdown editor) |
 | `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
 | `↑` `↓` `←` `→` `Home` `End` | Navigate Explorer tree |
 | `F2` / `Delete` | Rename / delete selected item |
