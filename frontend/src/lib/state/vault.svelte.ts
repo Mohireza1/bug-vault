@@ -1,0 +1,263 @@
+import {
+  VaultService,
+  call,
+  type SourceNode,
+  type TreeNode,
+  type VaultEntry,
+  type VaultSource,
+  type VaultState,
+  type VaultTemplate,
+} from "../ipc";
+
+/**
+ * Reactive store (Svelte 5 runes) for the active project vault, recent vaults,
+ * templates, linked source directories, and in-app file tree.
+ */
+class VaultStore {
+  activePath = $state("");
+  defaultParent = $state("");
+  vaults = $state<VaultEntry[]>([]);
+  templates = $state<VaultTemplate[]>([]);
+  tree = $state<TreeNode[]>([]);
+  sources = $state<SourceNode[]>([]);
+  selectedPath = $state<string | null>(null);
+  expanded = $state<Record<string, boolean>>({});
+  sourcesCopied = $state(false);
+
+  loading = $state(true);
+  busy = $state(false);
+  error = $state<string | null>(null);
+  newModalOpen = $state(false);
+
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  activeVault = $derived(this.vaults.find((v) => v.path === this.activePath) ?? null);
+
+  private applyState(s: VaultState): void {
+    const switched = this.activePath !== s.activePath;
+    this.activePath = s.activePath;
+    this.defaultParent = s.defaultParent;
+    this.vaults = s.vaults ?? [];
+    this.templates = s.templates ?? [];
+    this.tree = s.tree ?? [];
+    this.sources = s.sources ?? [];
+    if (switched) {
+      this.selectedPath = null;
+      this.expanded = this.defaultExpanded(this.tree);
+    }
+  }
+
+  private defaultExpanded(nodes: TreeNode[]): Record<string, boolean> {
+    const next: Record<string, boolean> = {};
+    for (const n of nodes) {
+      if (n.isDir) {
+        next[n.relPath] = true;
+      }
+    }
+    return next;
+  }
+
+  async load(): Promise<void> {
+    this.loading = true;
+    this.error = null;
+    try {
+      const s = await call(VaultService.State());
+      this.applyState(s);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  async pickFolder(title: string, startDir = ""): Promise<string> {
+    try {
+      return await call(VaultService.PickFolder(title, startDir));
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return "";
+    }
+  }
+
+  async createVault(
+    parentDir: string,
+    name: string,
+    templateId: string,
+    sources: VaultSource[] = [],
+  ): Promise<boolean> {
+    this.busy = true;
+    this.error = null;
+    try {
+      const s = await call(VaultService.CreateVault(parentDir, name, templateId, sources));
+      this.applyState(s);
+      this.newModalOpen = false;
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async addSource(dirPath?: string, displayName = ""): Promise<boolean> {
+    const target = dirPath?.trim() || (await this.pickFolder("Add Source Folder", ""));
+    if (!target) return false;
+    this.error = null;
+    try {
+      const s = await call(VaultService.AddSource(target, displayName));
+      this.applyState(s);
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async removeSource(id: string): Promise<void> {
+    this.error = null;
+    try {
+      const s = await call(VaultService.RemoveSource(id));
+      this.applyState(s);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async copyAllSourcePaths(): Promise<void> {
+    if (this.sources.length === 0) return;
+    const text = this.sources.map((s) => s.path).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      this.sourcesCopied = true;
+      if (this.copiedTimer) clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => {
+        this.sourcesCopied = false;
+      }, 1500);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async openExisting(): Promise<boolean> {
+    const dir = await this.pickFolder("Open Vault Folder", this.defaultParent);
+    if (!dir) return false;
+    return this.switchVault(dir);
+  }
+
+  async switchVault(path: string): Promise<boolean> {
+    this.busy = true;
+    this.error = null;
+    try {
+      const s = await call(VaultService.OpenVault(path));
+      this.applyState(s);
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async removeVault(path: string): Promise<void> {
+    this.error = null;
+    try {
+      const s = await call(VaultService.RemoveVault(path));
+      this.applyState(s);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async refreshTree(): Promise<void> {
+    if (!this.activePath) return;
+    this.error = null;
+    try {
+      const s = await call(VaultService.State());
+      this.applyState(s);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async createFile(relPath: string): Promise<boolean> {
+    this.error = null;
+    try {
+      this.tree = (await call(VaultService.CreateFile(relPath))) ?? [];
+      this.selectedPath = relPath;
+      this.expandParents(relPath);
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async createFolder(relPath: string): Promise<boolean> {
+    this.error = null;
+    try {
+      this.tree = (await call(VaultService.CreateFolder(relPath))) ?? [];
+      this.expanded[relPath] = true;
+      this.expandParents(relPath);
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async renameEntry(oldRel: string, newName: string): Promise<boolean> {
+    this.error = null;
+    try {
+      this.tree = (await call(VaultService.RenameEntry(oldRel, newName))) ?? [];
+      if (this.selectedPath === oldRel) {
+        const parts = oldRel.split("/");
+        parts[parts.length - 1] = newName.trim();
+        this.selectedPath = parts.join("/");
+      }
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async deleteEntry(relPath: string): Promise<boolean> {
+    this.error = null;
+    try {
+      this.tree = (await call(VaultService.DeleteEntry(relPath))) ?? [];
+      if (
+        this.selectedPath === relPath ||
+        (this.selectedPath && this.selectedPath.startsWith(relPath + "/"))
+      ) {
+        this.selectedPath = null;
+      }
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  toggleDir(relPath: string): void {
+    this.expanded[relPath] = !this.expanded[relPath];
+  }
+
+  selectNode(relPath: string): void {
+    this.selectedPath = relPath;
+  }
+
+  clearError(): void {
+    this.error = null;
+  }
+
+  private expandParents(relPath: string): void {
+    const parts = relPath.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      this.expanded[parts.slice(0, i).join("/")] = true;
+    }
+  }
+}
+
+export const vaultStore = new VaultStore();

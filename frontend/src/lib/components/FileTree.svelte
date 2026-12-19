@@ -1,0 +1,552 @@
+<script lang="ts">
+  import { vaultStore } from "../state/vault.svelte";
+  import FileTreeNode from "./FileTreeNode.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+
+  let creatingKind = $state<"file" | "folder" | null>(null);
+  let createValue = $state("");
+  let createInput = $state<HTMLInputElement | null>(null);
+  let treeEl = $state<HTMLElement | null>(null);
+
+  let pendingAction = $state<{
+    path: string;
+    kind: "rename" | "delete" | "create-file" | "create-folder";
+  } | null>(null);
+
+  let ctxMenu = $state<{ x: number; y: number; path: string | null; isDir: boolean } | null>(null);
+
+  const firstPath = $derived(vaultStore.tree[0]?.relPath ?? null);
+
+  $effect(() => {
+    if (creatingKind && createInput) {
+      createInput.focus();
+    }
+  });
+
+  function startCreate(kind: "file" | "folder"): void {
+    createValue = "";
+    creatingKind = kind;
+  }
+
+  async function commitCreate(): Promise<void> {
+    const kind = creatingKind;
+    if (!kind) return;
+    const name = createValue.trim();
+    creatingKind = null;
+    if (!name) return;
+    if (kind === "file") {
+      await vaultStore.createFile(name);
+    } else {
+      await vaultStore.createFolder(name);
+    }
+  }
+
+  function handleCreateKey(e: KeyboardEvent): void {
+    if (e.key === "Enter") {
+      void commitCreate();
+    } else if (e.key === "Escape") {
+      creatingKind = null;
+    }
+  }
+
+  function getVisibleItems(): HTMLButtonElement[] {
+    if (!treeEl) return [];
+    return Array.from(treeEl.querySelectorAll<HTMLButtonElement>("button[data-tree-path]"));
+  }
+
+  function focusItem(btn: HTMLButtonElement | undefined): void {
+    if (!btn) return;
+    const path = btn.dataset.treePath;
+    if (path) {
+      vaultStore.selectNode(path);
+    }
+    btn.focus();
+  }
+
+  function handleTreeKey(e: KeyboardEvent): void {
+    if (e.target instanceof HTMLInputElement) return;
+
+    const items = getVisibleItems();
+    if (items.length === 0) return;
+
+    const active = document.activeElement as HTMLButtonElement | null;
+    const idx = active ? items.indexOf(active) : -1;
+    const current = idx >= 0 ? items[idx] : undefined;
+    const currentPath = current?.dataset.treePath;
+    const isDir = current?.dataset.treeDir === "true";
+
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        focusItem(items[Math.min(items.length - 1, idx + 1)]);
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        focusItem(items[Math.max(0, idx <= 0 ? 0 : idx - 1)]);
+        break;
+      case "Home":
+        e.preventDefault();
+        focusItem(items[0]);
+        break;
+      case "End":
+        e.preventDefault();
+        focusItem(items[items.length - 1]);
+        break;
+      case "ArrowRight":
+        if (!currentPath || !isDir) return;
+        e.preventDefault();
+        if (!vaultStore.expanded[currentPath]) {
+          vaultStore.toggleDir(currentPath);
+        } else {
+          focusItem(items[idx + 1]);
+        }
+        break;
+      case "ArrowLeft": {
+        if (!currentPath) return;
+        e.preventDefault();
+        if (isDir && vaultStore.expanded[currentPath]) {
+          vaultStore.toggleDir(currentPath);
+        } else {
+          const slash = currentPath.lastIndexOf("/");
+          if (slash > 0) {
+            const parentPath = currentPath.slice(0, slash);
+            const parentBtn = items.find((b) => b.dataset.treePath === parentPath);
+            focusItem(parentBtn);
+          }
+        }
+        break;
+      }
+      case "F2":
+        if (!currentPath) return;
+        e.preventDefault();
+        pendingAction = { path: currentPath, kind: "rename" };
+        break;
+      case "Delete":
+        if (!currentPath) return;
+        e.preventDefault();
+        pendingAction = { path: currentPath, kind: "delete" };
+        break;
+    }
+  }
+
+  function clearPendingAction(): void {
+    pendingAction = null;
+  }
+
+  function handleTreeContextMenu(e: MouseEvent): void {
+    if (!vaultStore.activePath) return;
+    e.preventDefault();
+    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      "button[data-tree-path]",
+    );
+    const path = target?.dataset.treePath ?? null;
+    const isDir = target?.dataset.treeDir === "true";
+    if (path) {
+      vaultStore.selectNode(path);
+    }
+    ctxMenu = { x: e.clientX, y: e.clientY, path, isDir };
+  }
+
+  function copyPath(relPath: string): void {
+    void navigator.clipboard.writeText(relPath).catch(() => {});
+  }
+
+  const treeMenuItems = $derived.by((): MenuItem[] => {
+    const m = ctxMenu;
+    if (!m) return [];
+    if (!m.path) {
+      return [
+        { kind: "action", label: "New file", icon: "file", onSelect: () => startCreate("file") },
+        {
+          kind: "action",
+          label: "New folder",
+          icon: "folder",
+          onSelect: () => startCreate("folder"),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Refresh",
+          icon: "refresh",
+          onSelect: () => void vaultStore.refreshTree(),
+        },
+      ];
+    }
+    const targetPath = m.path;
+    if (m.isDir) {
+      return [
+        {
+          kind: "action",
+          label: "New file",
+          icon: "file",
+          onSelect: () => (pendingAction = { path: targetPath, kind: "create-file" }),
+        },
+        {
+          kind: "action",
+          label: "New folder",
+          icon: "folder",
+          onSelect: () => (pendingAction = { path: targetPath, kind: "create-folder" }),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Rename",
+          icon: "rename",
+          shortcut: "F2",
+          onSelect: () => (pendingAction = { path: targetPath, kind: "rename" }),
+        },
+        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
+        {
+          kind: "action",
+          label: "Refresh",
+          icon: "refresh",
+          onSelect: () => void vaultStore.refreshTree(),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Delete",
+          icon: "trash",
+          shortcut: "Del",
+          danger: true,
+          onSelect: () => (pendingAction = { path: targetPath, kind: "delete" }),
+        },
+      ];
+    }
+    return [
+      {
+        kind: "action",
+        label: "Open",
+        icon: "open",
+        onSelect: () => vaultStore.selectNode(targetPath),
+      },
+      { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Rename",
+        icon: "rename",
+        shortcut: "F2",
+        onSelect: () => (pendingAction = { path: targetPath, kind: "rename" }),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Delete",
+        icon: "trash",
+        shortcut: "Del",
+        danger: true,
+        onSelect: () => (pendingAction = { path: targetPath, kind: "delete" }),
+      },
+    ];
+  });
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex items-center justify-between px-3 pt-2.5 pb-1">
+    <span class="text-[11px] font-medium text-subtle">Explorer</span>
+    <div class="flex items-center gap-0.5">
+      <button
+        type="button"
+        onclick={() => startCreate("file")}
+        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        title="New file"
+        aria-label="New file"
+        disabled={!vaultStore.activePath}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+          <path d="M14 2v6h6M12 12v6M9 15h6" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        onclick={() => startCreate("folder")}
+        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        title="New folder"
+        aria-label="New folder"
+        disabled={!vaultStore.activePath}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+          <path d="M12 11v4M10 13h4" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        onclick={() => vaultStore.refreshTree()}
+        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        title="Refresh"
+        aria-label="Refresh"
+        disabled={!vaultStore.activePath}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <path d="M21 3v6h-6" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div
+    bind:this={treeEl}
+    role="tree"
+    aria-label="Vault files"
+    tabindex="-1"
+    onkeydown={handleTreeKey}
+    oncontextmenu={handleTreeContextMenu}
+    class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
+  >
+    {#if creatingKind}
+      <div class="px-1.5 py-0.5">
+        <input
+          bind:this={createInput}
+          bind:value={createValue}
+          onblur={commitCreate}
+          onkeydown={handleCreateKey}
+          placeholder={creatingKind === "file" ? "bug.md" : "folder"}
+          class="h-5 w-full rounded border border-accent bg-bg px-1.5 text-[12.5px] text-text outline-none"
+          aria-label="New {creatingKind} name"
+        />
+      </div>
+    {/if}
+
+    {#if !vaultStore.activePath}
+      <p class="px-2 py-3 text-[12px] text-subtle">No vault open.</p>
+    {:else if vaultStore.tree.length === 0 && !creatingKind}
+      <p class="px-2 py-3 text-[12px] text-subtle">Empty vault.</p>
+    {:else}
+      {#each vaultStore.tree as node (node.relPath)}
+        <FileTreeNode
+          {node}
+          depth={0}
+          tabbablePath={vaultStore.selectedPath ?? firstPath}
+          {pendingAction}
+          onActionConsumed={clearPendingAction}
+        />
+      {/each}
+    {/if}
+
+    {#if vaultStore.activePath}
+      <div class="mt-3 border-t border-border/70 pt-2">
+        <div class="flex items-center justify-between px-1.5 pb-1">
+          <span class="text-[11px] font-medium text-subtle">Sources</span>
+          <div class="flex items-center gap-0.5">
+            <button
+              type="button"
+              onclick={() => void vaultStore.copyAllSourcePaths()}
+              disabled={vaultStore.sources.length === 0}
+              class="rounded p-1 transition-colors hover:bg-hover disabled:opacity-35 {vaultStore.sourcesCopied
+                ? 'text-h2'
+                : 'text-subtle hover:text-text'}"
+              title={vaultStore.sourcesCopied ? "Copied all source paths" : "Copy all source paths"}
+              aria-label="Copy all source paths"
+            >
+              {#if vaultStore.sourcesCopied}
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              {:else}
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              {/if}
+            </button>
+            <button
+              type="button"
+              onclick={() => void vaultStore.addSource()}
+              class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+              title="Link source folder"
+              aria-label="Link source folder"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {#if vaultStore.sources.length === 0}
+          <p class="px-2 py-1 text-[11.5px] text-subtle">No linked folders.</p>
+        {:else}
+          {#each vaultStore.sources as src (src.id)}
+            {@const key = `@src/${src.id}`}
+            {@const isOpen = !!vaultStore.expanded[key]}
+            <div role="none">
+              <div
+                class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] text-muted transition-colors hover:bg-hover/80 hover:text-text"
+                title={src.path}
+              >
+                <button
+                  type="button"
+                  role="treeitem"
+                  aria-selected={false}
+                  aria-expanded={isOpen}
+                  aria-level={1}
+                  tabindex={-1}
+                  onclick={() => vaultStore.toggleDir(key)}
+                  class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                >
+                  <svg
+                    class="h-3 w-3 shrink-0 text-subtle transition-transform {isOpen
+                      ? 'rotate-90'
+                      : ''}"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                  <svg
+                    class="h-3.5 w-3.5 shrink-0 {src.missing ? 'text-danger' : 'text-h2'}"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                  <span class="truncate">{src.name}</span>
+                  {#if src.missing}
+                    <span class="shrink-0 text-[10px] text-danger">(missing)</span>
+                  {/if}
+                </button>
+
+                <div
+                  class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                >
+                  <button
+                    type="button"
+                    onclick={() => copyPath(src.path)}
+                    class="rounded p-0.5 text-subtle hover:bg-border hover:text-text"
+                    title="Copy source path"
+                    aria-label="Copy path for {src.name}"
+                  >
+                    <svg
+                      class="h-3 w-3"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="9" width="13" height="13" rx="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => void vaultStore.removeSource(src.id)}
+                    class="rounded p-0.5 text-subtle hover:bg-danger/15 hover:text-danger"
+                    title="Unlink source"
+                    aria-label="Unlink {src.name}"
+                  >
+                    <svg
+                      class="h-3 w-3"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              {#if isOpen && !src.missing}
+                <div role="group">
+                  {#each src.children ?? [] as child (child.relPath)}
+                    <FileTreeNode
+                      node={child}
+                      depth={1}
+                      tabbablePath={vaultStore.selectedPath ?? firstPath}
+                      {pendingAction}
+                      onActionConsumed={clearPendingAction}
+                    />
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+  </div>
+</div>
+
+{#if ctxMenu}
+  <ContextMenu
+    x={ctxMenu.x}
+    y={ctxMenu.y}
+    label="File tree actions"
+    items={treeMenuItems}
+    onClose={() => (ctxMenu = null)}
+  />
+{/if}
