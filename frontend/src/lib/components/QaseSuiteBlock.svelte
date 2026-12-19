@@ -44,9 +44,15 @@
     stepKey,
   }: Props = $props();
 
+  let metaEditorOpen = $state<Record<number, boolean>>({});
+
   const visibleCases = $derived((suite.cases ?? []).filter(matchesCase));
   const subSuites = $derived(suite.suites ?? []);
   const totalInBranch = $derived(countSuiteCases(suite));
+
+  function toggleMeta(id: number): void {
+    metaEditorOpen[id] = !metaEditorOpen[id];
+  }
 
   function removeCase(caseId: number): void {
     suite.cases = (suite.cases ?? []).filter((c) => c.id !== caseId);
@@ -110,6 +116,12 @@
   ): void {
     tc[key] = coerceNull && val.trim() === "" ? null : val;
     onCommit();
+  }
+
+  function shortAuto(v: string): string {
+    if (v === "is-not-automated") return "manual";
+    if (v === "to-be-automated") return "planned";
+    return "auto";
   }
 </script>
 
@@ -219,6 +231,7 @@
     {:else}
       {#each visibleCases as tc (tc.id)}
         {@const isOpen = isCaseExpanded(tc.id)}
+        {@const showMeta = !!metaEditorOpen[tc.id]}
         <article class="bg-bg/30">
           <!-- Compact case header -->
           <div class="flex items-center gap-2 px-3 py-2 transition-colors hover:bg-hover/40">
@@ -286,6 +299,9 @@
                   </svg>
                 </span>
               {/if}
+              {#if tc.is_flaky === "yes"}
+                <span class="h-2 w-2 rounded-full bg-h3" title="Flaky" aria-label="Flaky"></span>
+              {/if}
               <span
                 class="inline-flex items-center gap-0.5 rounded bg-surface px-1.5 py-0.5 text-[10px] text-subtle tabular-nums"
                 title="{(tc.steps ?? []).length} steps"
@@ -315,170 +331,228 @@
             </div>
           </div>
 
-          <!-- Expanded Qase case editor (pill selectors — zero dropdowns) -->
+          <!-- Expanded sleek case view -->
           {#if isOpen}
-            <div class="space-y-3 border-t border-border/50 bg-bg/60 px-4 py-3">
-              <input
-                id="case-title-{tc.id}"
-                bind:value={tc.title}
-                oninput={onCommit}
-                dir="auto"
-                placeholder="Test case title"
-                aria-label="Title"
-                class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[13px] font-medium text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-              />
-
-              <div class="space-y-2 rounded-md border border-border/60 bg-sidebar/30 p-2.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Priority</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Priority">
-                    {#each QASE_PRIORITIES as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "priority", v)}
-                        aria-pressed={tc.priority === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.priority ===
-                        v
-                          ? priorityBadgeClass(v) + ' ring-1 ring-current/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Severity</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Severity">
-                    {#each QASE_SEVERITIES as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "severity", v)}
-                        aria-pressed={tc.severity === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.severity ===
-                        v
-                          ? severityBadgeClass(v) + ' ring-1 ring-current/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Behavior</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Behavior">
-                    {#each QASE_BEHAVIORS as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "behavior", v)}
-                        aria-pressed={tc.behavior === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.behavior ===
-                        v
-                          ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Status</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Status">
-                    {#each QASE_STATUSES as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "status", v)}
-                        aria-pressed={tc.status === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.status ===
-                        v
-                          ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                  <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Layer">
-                    {#each QASE_LAYERS as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "layer", v)}
-                        aria-pressed={tc.layer === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] uppercase transition-colors {tc.layer ===
-                        v
-                          ? 'bg-italic/20 text-italic ring-1 ring-italic/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                  <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
-                  <button
-                    type="button"
-                    onclick={() => setField(tc, "is_flaky", tc.is_flaky === "yes" ? "no" : "yes")}
-                    aria-pressed={tc.is_flaky === "yes"}
-                    class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.is_flaky ===
-                    'yes'
-                      ? 'bg-h3/20 text-h3 ring-1 ring-h3/30'
-                      : 'bg-surface text-subtle hover:text-text'}"
+            <div class="space-y-3 border-t border-border/50 bg-bg/70 px-4 py-3">
+              <!-- Title + compact metadata toggle -->
+              <div class="flex items-center gap-2">
+                <input
+                  id="case-title-{tc.id}"
+                  bind:value={tc.title}
+                  oninput={onCommit}
+                  dir="auto"
+                  placeholder="Test case title"
+                  aria-label="Title"
+                  class="h-8 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 text-[13.5px] font-semibold text-text placeholder:text-subtle hover:border-border focus:border-accent focus:bg-bg focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onclick={() => toggleMeta(tc.id)}
+                  aria-expanded={showMeta}
+                  class="inline-flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-colors {showMeta
+                    ? 'border-accent bg-surface text-text'
+                    : 'border-border bg-bg text-muted hover:bg-hover hover:text-text'}"
+                  title="Edit metadata"
+                >
+                  <svg
+                    class="h-3 w-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
-                    flaky
-                  </button>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Auto</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Automation">
-                    {#each QASE_AUTOMATIONS as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "automation", v)}
-                        aria-pressed={tc.automation === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.automation ===
-                        v
-                          ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v === "is-not-automated"
-                          ? "manual"
-                          : v === "to-be-automated"
-                            ? "planned"
-                            : "automated"}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Type</span>
-                  <div class="flex flex-wrap gap-1" role="group" aria-label="Type">
-                    {#each QASE_TYPES as v (v)}
-                      <button
-                        type="button"
-                        onclick={() => setField(tc, "type", v)}
-                        aria-pressed={tc.type === v}
-                        class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.type ===
-                        v
-                          ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
-                          : 'bg-surface text-subtle hover:text-text'}"
-                      >
-                        {v}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
+                    <line x1="4" x2="20" y1="6" y2="6" />
+                    <line x1="4" x2="20" y1="12" y2="12" />
+                    <line x1="4" x2="20" y1="18" y2="18" />
+                    <circle cx="9" cy="6" r="2" />
+                    <circle cx="15" cy="12" r="2" />
+                    <circle cx="10" cy="18" r="2" />
+                  </svg>
+                  Meta
+                </button>
               </div>
 
+              <!-- Quick-glance single-line metadata summary pills -->
+              {#if !showMeta}
+                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
+                    {tc.behavior}
+                  </span>
+                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
+                    {tc.type}
+                  </span>
+                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
+                    {tc.status}
+                  </span>
+                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted uppercase">
+                    {tc.layer}
+                  </span>
+                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted">
+                    {shortAuto(tc.automation)}
+                  </span>
+                  {#if tc.is_flaky === "yes"}
+                    <span class="rounded bg-h3/15 px-1.5 py-0.5 text-h3">flaky</span>
+                  {/if}
+                </div>
+              {:else}
+                <!-- Full one-click pill metadata editor -->
+                <div class="space-y-2 rounded-md border border-border/60 bg-sidebar/40 p-2.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                      Priority
+                    </span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Priority">
+                      {#each QASE_PRIORITIES as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "priority", v)}
+                          aria-pressed={tc.priority === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.priority ===
+                          v
+                            ? priorityBadgeClass(v) + ' ring-1 ring-current/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                      Severity
+                    </span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Severity">
+                      {#each QASE_SEVERITIES as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "severity", v)}
+                          aria-pressed={tc.severity === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.severity ===
+                          v
+                            ? severityBadgeClass(v) + ' ring-1 ring-current/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                      Behavior
+                    </span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Behavior">
+                      {#each QASE_BEHAVIORS as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "behavior", v)}
+                          aria-pressed={tc.behavior === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.behavior ===
+                          v
+                            ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Status</span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Status">
+                      {#each QASE_STATUSES as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "status", v)}
+                          aria-pressed={tc.status === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.status ===
+                          v
+                            ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                    <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Layer">
+                      {#each QASE_LAYERS as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "layer", v)}
+                          aria-pressed={tc.layer === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] uppercase transition-colors {tc.layer ===
+                          v
+                            ? 'bg-italic/20 text-italic ring-1 ring-italic/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                    <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
+                    <button
+                      type="button"
+                      onclick={() => setField(tc, "is_flaky", tc.is_flaky === "yes" ? "no" : "yes")}
+                      aria-pressed={tc.is_flaky === "yes"}
+                      class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.is_flaky ===
+                      'yes'
+                        ? 'bg-h3/20 text-h3 ring-1 ring-h3/30'
+                        : 'bg-surface text-subtle hover:text-text'}"
+                    >
+                      flaky
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Auto</span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Automation">
+                      {#each QASE_AUTOMATIONS as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "automation", v)}
+                          aria-pressed={tc.automation === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.automation ===
+                          v
+                            ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {shortAuto(v)}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">Type</span>
+                    <div class="flex flex-wrap gap-1" role="group" aria-label="Type">
+                      {#each QASE_TYPES as v (v)}
+                        <button
+                          type="button"
+                          onclick={() => setField(tc, "type", v)}
+                          aria-pressed={tc.type === v}
+                          class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.type ===
+                          v
+                            ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
+                            : 'bg-surface text-subtle hover:text-text'}"
+                        >
+                          {v}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                </div>
+              {/if}
+
+              <!-- Preconditions / Description / Postconditions -->
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <label class="block text-[10.5px] font-medium text-subtle">
-                  Preconditions
+                <label
+                  class="block rounded-md border-l-2 border-accent/50 bg-sidebar/30 px-2.5 py-1.5"
+                >
+                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
+                    Preconditions
+                  </span>
                   <textarea
                     value={tc.preconditions ?? ""}
                     oninput={(e) =>
@@ -496,11 +570,16 @@
                       )}
                     rows="2"
                     dir="auto"
-                    class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
+                    placeholder="—"
+                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
                   ></textarea>
                 </label>
-                <label class="block text-[10.5px] font-medium text-subtle">
-                  Description
+                <label
+                  class="block rounded-md border-l-2 border-border bg-sidebar/30 px-2.5 py-1.5"
+                >
+                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
+                    Description
+                  </span>
                   <textarea
                     value={tc.description ?? ""}
                     oninput={(e) =>
@@ -518,11 +597,14 @@
                       )}
                     rows="2"
                     dir="auto"
-                    class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
+                    placeholder="—"
+                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
                   ></textarea>
                 </label>
-                <label class="block text-[10.5px] font-medium text-subtle">
-                  Postconditions
+                <label class="block rounded-md border-l-2 border-h2/50 bg-sidebar/30 px-2.5 py-1.5">
+                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
+                    Postconditions
+                  </span>
                   <textarea
                     value={tc.postconditions ?? ""}
                     oninput={(e) =>
@@ -540,47 +622,84 @@
                       )}
                     rows="2"
                     dir="auto"
-                    class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
+                    placeholder="—"
+                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
                   ></textarea>
                 </label>
               </div>
 
-              <!-- Keyboard-first Steps (WeakMap-keyed for stable DOM identity) -->
-              <div>
-                <div class="mb-1.5 flex items-center justify-between gap-2">
+              <!-- Sleek tabular Steps view (WeakMap-keyed) -->
+              <div class="overflow-hidden rounded-md border border-border">
+                <div
+                  class="flex items-center justify-between border-b border-border bg-sidebar/70 px-3 py-1.5"
+                >
                   <div class="flex items-center gap-2">
-                    <span class="text-[11px] font-medium text-subtle">Steps</span>
-                    <span class="text-[10px] text-subtle/70">
-                      Ctrl+Enter or Enter/Tab from data → next step
+                    <span class="text-[11px] font-medium text-text">Steps</span>
+                    <span
+                      class="rounded bg-surface px-1.5 py-0.5 text-[10px] text-subtle tabular-nums"
+                    >
+                      {(tc.steps ?? []).length}
+                    </span>
+                    <span class="hidden text-[10px] text-subtle/70 sm:inline">
+                      Ctrl+Enter · Enter/Tab in data
                     </span>
                   </div>
                   <button
                     type="button"
                     onclick={() => addStepAndFocus(tc)}
-                    class="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-text hover:bg-hover"
+                    class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] text-text hover:bg-hover"
                   >
                     + Step
                   </button>
                 </div>
-                <div class="space-y-2">
-                  {#each tc.steps ?? [] as step, sIdx (stepKey(step))}
-                    <div class="rounded border border-border bg-sidebar/50 p-2">
-                      <div class="mb-1.5 flex items-center justify-between">
-                        <span
-                          class="inline-flex h-4 min-w-[20px] items-center justify-center rounded bg-surface px-1 font-mono text-[10px] text-subtle tabular-nums"
-                        >
-                          {step.position}
-                        </span>
-                        <button
-                          type="button"
-                          onclick={() => removeStep(tc, sIdx)}
-                          class="rounded px-1.5 text-[11px] text-subtle hover:bg-hover hover:text-danger"
-                          aria-label="Remove step {step.position}"
-                        >
-                          ×
-                        </button>
-                      </div>
-                      <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+
+                {#if (tc.steps ?? []).length === 0}
+                  <p class="px-3 py-4 text-center text-[11.5px] text-subtle">
+                    No steps yet — click + Step to start.
+                  </p>
+                {:else}
+                  <!-- Column header -->
+                  <div
+                    class="hidden grid-cols-[2.25rem_1fr_1fr_0.75fr_3.25rem] gap-2 border-b border-border/60 bg-sidebar/30 px-2.5 py-1 text-[10px] font-medium tracking-wider text-subtle uppercase md:grid"
+                  >
+                    <span class="text-center">#</span>
+                    <span>Action</span>
+                    <span>Expected result</span>
+                    <span>Data</span>
+                    <span></span>
+                  </div>
+
+                  <div class="divide-y divide-border/50">
+                    {#each tc.steps ?? [] as step, sIdx (stepKey(step))}
+                      <div
+                        class="group grid grid-cols-1 gap-2 px-2.5 py-2 transition-colors hover:bg-hover/25 md:grid-cols-[2.25rem_1fr_1fr_0.75fr_3.25rem] md:items-start"
+                      >
+                        <div class="flex items-center justify-between md:justify-center md:pt-1">
+                          <span
+                            class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface font-mono text-[10.5px] font-medium text-muted tabular-nums"
+                          >
+                            {step.position}
+                          </span>
+                          <div class="flex items-center gap-0.5 md:hidden">
+                            <button
+                              type="button"
+                              onclick={() => addStepAndFocus(tc, sIdx + 1)}
+                              class="rounded px-1.5 text-[11px] text-subtle hover:bg-hover hover:text-text"
+                              title="Insert step below"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onclick={() => removeStep(tc, sIdx)}
+                              class="rounded px-1.5 text-[11px] text-subtle hover:bg-hover hover:text-danger"
+                              aria-label="Remove step {step.position}"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+
                         <textarea
                           id="step-action-{tc.id}-{sIdx}"
                           bind:value={step.action}
@@ -590,8 +709,9 @@
                           dir="auto"
                           placeholder="Action"
                           aria-label="Step {step.position} action"
-                          class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                          class="w-full resize-y rounded border border-transparent bg-transparent px-1.5 py-1 text-[12px] leading-snug text-text placeholder:text-subtle/50 hover:border-border/70 focus:border-accent focus:bg-bg focus:outline-none"
                         ></textarea>
+
                         <textarea
                           bind:value={step.expected_result}
                           oninput={onCommit}
@@ -600,21 +720,45 @@
                           dir="auto"
                           placeholder="Expected result"
                           aria-label="Step {step.position} expected result"
-                          class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                          class="w-full resize-y rounded border border-transparent bg-transparent px-1.5 py-1 text-[12px] leading-snug text-h2/90 placeholder:text-subtle/50 hover:border-border/70 focus:border-accent focus:bg-bg focus:outline-none"
                         ></textarea>
+
+                        <input
+                          bind:value={step.data}
+                          oninput={onCommit}
+                          onkeydown={(e) => handleStepKeydown(e, tc, sIdx, true)}
+                          dir="auto"
+                          placeholder="—"
+                          aria-label="Step {step.position} data"
+                          class="h-7 w-full rounded border border-transparent bg-transparent px-1.5 font-mono text-[11.5px] text-muted placeholder:text-subtle/50 hover:border-border/70 focus:border-accent focus:bg-bg focus:outline-none"
+                        />
+
+                        <div
+                          class="hidden items-center justify-end gap-0.5 pt-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:flex"
+                        >
+                          <button
+                            type="button"
+                            onclick={() => addStepAndFocus(tc, sIdx + 1)}
+                            class="flex h-5 w-5 items-center justify-center rounded text-[12px] text-subtle hover:bg-hover hover:text-text"
+                            title="Insert step below"
+                            aria-label="Insert step after {step.position}"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onclick={() => removeStep(tc, sIdx)}
+                            class="flex h-5 w-5 items-center justify-center rounded text-[12px] text-subtle hover:bg-hover hover:text-danger"
+                            title="Remove step"
+                            aria-label="Remove step {step.position}"
+                          >
+                            ×
+                          </button>
+                        </div>
                       </div>
-                      <input
-                        bind:value={step.data}
-                        oninput={onCommit}
-                        onkeydown={(e) => handleStepKeydown(e, tc, sIdx, true)}
-                        dir="auto"
-                        placeholder="Input data (Enter / Tab → next step)"
-                        aria-label="Step {step.position} data"
-                        class="mt-1.5 h-7 w-full rounded border border-border bg-bg px-2 text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-                      />
-                    </div>
-                  {/each}
-                </div>
+                    {/each}
+                  </div>
+                {/if}
               </div>
             </div>
           {/if}
