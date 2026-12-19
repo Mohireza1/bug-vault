@@ -32,8 +32,11 @@ func TestCreateAndOpenVault(t *testing.T) {
 	// Verify template structure and hidden metadata exist.
 	for _, rel := range []string{
 		"README.md",
+		".gitignore",
+		"bugs/tracker.bugs.md",
 		"bugs/TEMPLATE.md",
 		"tests/example.spec.ts",
+		"notes",
 		".bugvault/vault.json",
 	} {
 		if _, err := os.Stat(filepath.Join(entry.Path, filepath.FromSlash(rel))); err != nil {
