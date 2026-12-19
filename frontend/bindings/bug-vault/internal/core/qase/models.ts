@@ -63,4 +63,5 @@ export interface SuiteSummary {
     "id": number;
     "title": string;
     "parentId": number | null;
+    "casesCount": number;
 }

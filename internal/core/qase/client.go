@@ -70,9 +70,10 @@ type Project struct {
 
 // SuiteSummary is a lightweight suite entry for UI selection.
 type SuiteSummary struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	ParentID *int64 `json:"parentId"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	ParentID   *int64 `json:"parentId"`
+	CasesCount int    `json:"casesCount"`
 }
 
 // RunSummary summarizes a Qase test run returned by GET /run/{code}.
@@ -167,6 +168,7 @@ type rawSuite struct {
 	Description   string `json:"description"`
 	Preconditions string `json:"preconditions"`
 	ParentID      *int64 `json:"parent_id"`
+	CasesCount    int    `json:"cases_count"`
 }
 
 type rawStep struct {
@@ -302,7 +304,12 @@ func (c *Client) ListSuites(ctx context.Context, projectCode string) ([]SuiteSum
 	}
 	out := make([]SuiteSummary, 0, len(raw))
 	for _, s := range raw {
-		out = append(out, SuiteSummary{ID: s.ID, Title: s.Title, ParentID: s.ParentID})
+		out = append(out, SuiteSummary{
+			ID:         s.ID,
+			Title:      s.Title,
+			ParentID:   s.ParentID,
+			CasesCount: s.CasesCount,
+		})
 	}
 	return out, nil
 }
