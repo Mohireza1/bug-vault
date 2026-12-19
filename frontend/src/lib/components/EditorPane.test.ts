@@ -123,7 +123,9 @@ describe("EditorPane", () => {
       target: { value: "javascript:alert(1)" },
     });
     await fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Edit link" })).getByRole("button", { name: "Save" }),
+      within(screen.getByRole("dialog", { name: "Edit link" })).getByRole("button", {
+        name: "Save",
+      }),
     );
     expect(screen.getByRole("alert").textContent).toContain("Only http, https");
   });
@@ -397,6 +399,26 @@ describe("EditorPane", () => {
     expect(editorStore.draftText).toContain('"position": 3');
 
     await fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByLabelText("Text editor")).toBeTruthy();
+  });
+
+  it("renders HtmlViewer with Preview/Code toggle and Open button", async () => {
+    editorStore.file = {
+      relPath: "reports/summary.html",
+      name: "summary.html",
+      kind: FileKind.KindHTML,
+      size: 40,
+      text: "<h1>Hello Report</h1>",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    const { container } = render(EditorPane);
+    expect(container.querySelector("iframe")?.getAttribute("srcdoc")).toBe("<h1>Hello Report</h1>");
+    expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Code" }));
     expect(screen.getByLabelText("Text editor")).toBeTruthy();
   });
 });

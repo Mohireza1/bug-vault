@@ -26,6 +26,7 @@ const (
 	KindMarkdown FileKind = "markdown"
 	KindBugs     FileKind = "bugs"
 	KindCases    FileKind = "cases"
+	KindHTML     FileKind = "html"
 	KindText     FileKind = "text"
 	KindImage    FileKind = "image"
 	KindTest     FileKind = "test"
@@ -62,6 +63,8 @@ func ClassifyFile(name string) FileKind {
 	switch ext {
 	case ".md", ".markdown", ".mdx":
 		return KindMarkdown
+	case ".html", ".htm":
+		return KindHTML
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico":
 		return KindImage
 	}
@@ -72,7 +75,7 @@ func ClassifyFile(name string) FileKind {
 
 	switch ext {
 	case ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
-		".csv", ".tsv", ".jtl", ".log", ".xml", ".html", ".htm", ".css",
+		".csv", ".tsv", ".jtl", ".log", ".xml", ".css",
 		".env", ".sh", ".ps1", ".bat", ".sql", ".ts", ".js", ".py":
 		return KindText
 	}
@@ -152,7 +155,7 @@ func ReadFile(root, relPath string) (FileContent, error) {
 		fc.MimeType = mt
 		fc.DataURL = "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(data)
 		return fc, nil
-	case KindMarkdown, KindBugs, KindCases, KindText:
+	case KindMarkdown, KindBugs, KindCases, KindHTML, KindText:
 		if st.Size() > maxTextBytes {
 			return FileContent{}, fmt.Errorf("%q: %w", relPath, ErrTooLarge)
 		}
@@ -179,6 +182,25 @@ func ReadFile(root, relPath string) (FileContent, error) {
 		}
 		return fc, nil
 	}
+}
+
+// ResolveFilePath validates relPath inside root and returns its absolute disk path.
+func ResolveFilePath(root, relPath string) (string, error) {
+	full, err := resolveInside(root, relPath)
+	if err != nil {
+		return "", err
+	}
+	st, err := os.Stat(full)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("%q: %w", relPath, ErrNotFound)
+		}
+		return "", fmt.Errorf("stat %q: %w", relPath, err)
+	}
+	if st.IsDir() {
+		return "", fmt.Errorf("%q is a directory: %w", relPath, ErrInvalidName)
+	}
+	return full, nil
 }
 
 // ReadRawText reads the raw UTF-8 text of a file safely inside root (used by

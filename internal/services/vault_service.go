@@ -2,7 +2,9 @@ package services
 
 import (
 	"errors"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -375,6 +377,42 @@ func (s *VaultService) ReadRawText(relPath string) (string, error) {
 		return "", mapVaultError(err)
 	}
 	return raw, nil
+}
+
+// OpenInBrowser opens a vault HTML file in the system default web browser.
+func (s *VaultService) OpenInBrowser(relPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	active, err := s.requireActive()
+	if err != nil {
+		return err
+	}
+	base, inner, err := vault.ResolveTarget(active, relPath)
+	if err != nil {
+		return mapVaultError(err)
+	}
+	full, err := vault.ResolveFilePath(base, inner)
+	if err != nil {
+		return mapVaultError(err)
+	}
+	ext := strings.ToLower(filepath.Ext(full))
+	if ext != ".html" && ext != ".htm" {
+		return apperr.New(apperr.KindInvalid, "only HTML files can be opened in browser")
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", full)
+	case "darwin":
+		cmd = exec.Command("open", full)
+	default:
+		cmd = exec.Command("xdg-open", full)
+	}
+	if err := cmd.Start(); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	return nil
 }
 
 // ParseTestFile parses a Playwright TypeScript/JavaScript, Python, or JMeter test file

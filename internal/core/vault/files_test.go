@@ -24,6 +24,8 @@ func TestClassifyFile(t *testing.T) {
 		"load.jmx":         KindTest,
 		"results.jtl":      KindText,
 		"suite.cases.json": KindCases,
+		"report.html":      KindHTML,
+		"index.htm":        KindHTML,
 		"notes.txt":        KindText,
 		"config.json":      KindText,
 		".gitignore":       KindText,

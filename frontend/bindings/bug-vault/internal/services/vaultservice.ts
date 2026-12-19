@@ -80,6 +80,13 @@ export function GetStandards(): $CancellablePromise<vault$0.StandardItem[] | nul
 }
 
 /**
+ * OpenInBrowser opens a vault HTML file in the system default web browser.
+ */
+export function OpenInBrowser(relPath: string): $CancellablePromise<void> {
+    return $Call.ByID(2565554169, relPath);
+}
+
+/**
  * OpenVault opens an existing folder as a vault, adds/moves it to the top of
  * the recent list, and returns the updated state.
  */

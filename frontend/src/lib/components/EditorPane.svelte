@@ -4,6 +4,7 @@
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
   import QaseCasesEditor from "./QaseCasesEditor.svelte";
+  import HtmlViewer from "./HtmlViewer.svelte";
   import TextEditor from "./TextEditor.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import TestDashboard from "./TestDashboard.svelte";
@@ -101,6 +102,7 @@
           title={file.kind === "markdown" ||
           file.kind === "bugs" ||
           file.kind === "cases" ||
+          file.kind === "html" ||
           file.kind === "text"
             ? "Copy contents"
             : "Copy path"}
@@ -125,7 +127,7 @@
           </svg>
         </button>
 
-        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "cases" || file.kind === "text"}
+        {#if file.kind === "markdown" || file.kind === "bugs" || file.kind === "cases" || file.kind === "html" || file.kind === "text"}
           <button
             type="button"
             onclick={() => editorStore.saveNow()}
@@ -187,6 +189,8 @@
         <BugTracker />
       {:else if file.kind === "cases"}
         <QaseCasesEditor />
+      {:else if file.kind === "html"}
+        <HtmlViewer {file} />
       {:else if file.kind === "text"}
         <TextEditor />
       {:else if file.kind === "image"}
