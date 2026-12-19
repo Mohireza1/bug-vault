@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { TestState, VaultService, call, type TestCase, type TestFileReport } from "../ipc";
+  import { editorStore } from "../state/editor.svelte";
   import TestSuiteBlock from "./TestSuiteBlock.svelte";
+  import TextEditor from "./TextEditor.svelte";
 
   interface Props {
     relPath: string;
@@ -9,6 +11,9 @@
 
   let { relPath }: Props = $props();
 
+  let mode = $state<"rich" | "source">("rich");
+  let sourceLoaded = $state(false);
+  let sourceLoading = $state(false);
   let report = $state<TestFileReport | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -16,6 +21,35 @@
   let stateFilter = $state<"all" | "skipped">("all");
   let tagFilter = $state<string | null>(null);
   let loadSeq = 0;
+
+  async function switchMode(next: "rich" | "source"): Promise<void> {
+    if (next === mode) return;
+    if (next === "source") {
+      mode = "source";
+      if (!sourceLoaded) {
+        sourceLoading = true;
+        error = null;
+        try {
+          const raw = await call(VaultService.ReadRawText(relPath));
+          editorStore.draftText = raw;
+          editorStore.dirty = false;
+          sourceLoaded = true;
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e);
+        } finally {
+          sourceLoading = false;
+        }
+      }
+      return;
+    }
+
+    // Returning to Rich: save any edits first so the dashboard reflects them live.
+    if (editorStore.dirty) {
+      await editorStore.saveNow();
+    }
+    mode = "rich";
+    await load();
+  }
 
   async function load(): Promise<void> {
     const seq = ++loadSeq;
@@ -157,97 +191,134 @@
             <path d="M21 3v6h-6" />
           </svg>
         </button>
+
+        <div
+          class="flex shrink-0 items-center rounded border border-border bg-bg p-0.5 text-[11px]"
+          role="group"
+          aria-label="Test view mode"
+        >
+          <button
+            type="button"
+            onclick={() => void switchMode("rich")}
+            aria-pressed={mode === "rich"}
+            class="rounded-sm px-2 py-0.5 transition-colors {mode === 'rich'
+              ? 'bg-surface text-text'
+              : 'text-subtle hover:text-text'}"
+          >
+            Rich
+          </button>
+          <button
+            type="button"
+            onclick={() => void switchMode("source")}
+            aria-pressed={mode === "source"}
+            class="rounded-sm px-2 py-0.5 transition-colors {mode === 'source'
+              ? 'bg-surface text-text'
+              : 'text-subtle hover:text-text'}"
+          >
+            Source
+          </button>
+        </div>
       </div>
     </div>
 
-    {#if tags.length > 0}
-      <div
-        class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-1.5"
-      >
-        {#each tags as tag (tag)}
-          <button
-            type="button"
-            onclick={() => (tagFilter = tagFilter === tag ? null : tag)}
-            aria-pressed={tagFilter === tag}
-            class="rounded px-2 py-0.5 font-mono text-[11px] transition-colors {tagFilter === tag
-              ? 'bg-italic/20 text-italic'
-              : 'bg-surface text-muted hover:text-text'}"
-          >
-            {tag}
-          </button>
-        {/each}
-      </div>
-    {/if}
-
-    <!-- Suites and tests -->
-    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-      {#if report.total === 0}
-        <p class="py-12 text-center text-[12.5px] text-subtle">
-          No tests detected in {report.name}.
-        </p>
+    {#if mode === "source"}
+      {#if sourceLoading}
+        <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+          Loading source…
+        </div>
       {:else}
-        <div class="space-y-3">
-          {#if topTests.length > 0}
-            <section
-              class="rounded-md border border-border bg-sidebar/50 p-2"
-              aria-label="Top-level tests"
+        <TextEditor />
+      {/if}
+    {:else}
+      {#if tags.length > 0}
+        <div
+          class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-1.5"
+        >
+          {#each tags as tag (tag)}
+            <button
+              type="button"
+              onclick={() => (tagFilter = tagFilter === tag ? null : tag)}
+              aria-pressed={tagFilter === tag}
+              class="rounded px-2 py-0.5 font-mono text-[11px] transition-colors {tagFilter === tag
+                ? 'bg-italic/20 text-italic'
+                : 'bg-surface text-muted hover:text-text'}"
             >
-              {#each topTests as tc (tc.id)}
-                <article class="rounded px-2.5 py-2 transition-colors hover:bg-hover/40">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      class="h-2 w-2 shrink-0 rounded-full {tc.state === TestState.StateSkipped
-                        ? 'bg-h3'
-                        : 'bg-subtle'}"
-                      aria-hidden="true"
-                    ></span>
-                    <span class="text-[13px] font-medium text-text">{tc.title}</span>
-                    {#if tc.only}
-                      <span
-                        class="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] text-accent"
-                      >
-                        only
-                      </span>
-                    {/if}
-                    {#if tc.state === TestState.StateSkipped}
-                      <span class="rounded bg-h3/15 px-1.5 py-0.5 text-[10.5px] text-h3">
-                        skipped{tc.skipReason ? `: ${tc.skipReason}` : ""}
-                      </span>
-                    {/if}
-                    {#each tc.tags ?? [] as tag (tag)}
-                      <span
-                        class="rounded bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-italic"
-                      >
-                        {tag}
-                      </span>
-                    {/each}
-                    <span class="ml-auto font-mono text-[10.5px] text-subtle">L{tc.line}</span>
-                  </div>
-                  {#if tc.description}
-                    <p class="mt-1 pl-4 text-[12px] text-muted">{tc.description}</p>
-                  {/if}
-                  {#if tc.steps && tc.steps.length > 0}
-                    <ol class="mt-1.5 space-y-0.5 pl-4 text-[12px] text-muted">
-                      {#each tc.steps as step, idx (idx)}
-                        <li class="flex items-start gap-2">
-                          <span class="w-4 shrink-0 font-mono text-[11px] text-subtle">
-                            {idx + 1}.
-                          </span>
-                          <span>{step}</span>
-                        </li>
-                      {/each}
-                    </ol>
-                  {/if}
-                </article>
-              {/each}
-            </section>
-          {/if}
-
-          {#each suites as suite (suite.name + ":" + suite.line)}
-            <TestSuiteBlock {suite} depth={0} {matches} />
+              {tag}
+            </button>
           {/each}
         </div>
       {/if}
-    </div>
+
+      <!-- Suites and tests -->
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {#if report.total === 0}
+          <p class="py-12 text-center text-[12.5px] text-subtle">
+            No tests detected in {report.name}.
+          </p>
+        {:else}
+          <div class="space-y-3">
+            {#if topTests.length > 0}
+              <section
+                class="rounded-md border border-border bg-sidebar/50 p-2"
+                aria-label="Top-level tests"
+              >
+                {#each topTests as tc (tc.id)}
+                  <article class="rounded px-2.5 py-2 transition-colors hover:bg-hover/40">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span
+                        class="h-2 w-2 shrink-0 rounded-full {tc.state === TestState.StateSkipped
+                          ? 'bg-h3'
+                          : 'bg-subtle'}"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="text-[13px] font-medium text-text">{tc.title}</span>
+                      {#if tc.only}
+                        <span
+                          class="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] text-accent"
+                        >
+                          only
+                        </span>
+                      {/if}
+                      {#if tc.state === TestState.StateSkipped}
+                        <span class="rounded bg-h3/15 px-1.5 py-0.5 text-[10.5px] text-h3">
+                          skipped{tc.skipReason ? `: ${tc.skipReason}` : ""}
+                        </span>
+                      {/if}
+                      {#each tc.tags ?? [] as tag (tag)}
+                        <span
+                          class="rounded bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-italic"
+                        >
+                          {tag}
+                        </span>
+                      {/each}
+                      <span class="ml-auto font-mono text-[10.5px] text-subtle">L{tc.line}</span>
+                    </div>
+                    {#if tc.description}
+                      <p class="mt-1 pl-4 text-[12px] text-muted">{tc.description}</p>
+                    {/if}
+                    {#if tc.steps && tc.steps.length > 0}
+                      <ol class="mt-1.5 space-y-0.5 pl-4 text-[12px] text-muted">
+                        {#each tc.steps as step, idx (idx)}
+                          <li class="flex items-start gap-2">
+                            <span class="w-4 shrink-0 font-mono text-[11px] text-subtle">
+                              {idx + 1}.
+                            </span>
+                            <span>{step}</span>
+                          </li>
+                        {/each}
+                      </ol>
+                    {/if}
+                  </article>
+                {/each}
+              </section>
+            {/if}
+
+            {#each suites as suite (suite.name + ":" + suite.line)}
+              <TestSuiteBlock {suite} depth={0} {matches} />
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>

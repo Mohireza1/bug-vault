@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 
 const parseTestFileMock = vi.fn();
+const readRawTextMock = vi.fn();
 
 vi.mock("../../../bindings/bug-vault/internal/services", () => ({
   AppService: {},
   VaultService: {
     ParseTestFile: (...args: unknown[]) => parseTestFileMock(...args),
+    ReadRawText: (...args: unknown[]) => readRawTextMock(...args),
   },
 }));
 
@@ -207,6 +209,11 @@ describe("EditorPane", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Skipped" }));
     expect(screen.queryByText("adds item to cart")).toBeNull();
     expect(screen.getByText("pays with card")).toBeTruthy();
+
+    readRawTextMock.mockResolvedValue("test('adds item to cart', async () => {});\n");
+    await fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(await screen.findByLabelText("Text editor")).toBeTruthy();
+    expect(readRawTextMock).toHaveBeenCalledWith("tests/checkout.spec.ts");
   });
 
   it("shows binary metadata for binary files", () => {

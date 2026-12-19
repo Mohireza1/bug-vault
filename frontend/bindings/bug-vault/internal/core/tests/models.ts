@@ -9,7 +9,7 @@ export interface FileReport {
     "name": string;
 
     /**
-     * "ts" | "py"
+     * "ts" | "py" | "jmx"
      */
     "language": string;
     "suites": Suite[] | null;

@@ -88,7 +88,7 @@ export function OpenVault(path: string): $CancellablePromise<$models.VaultState>
 }
 
 /**
- * ParseTestFile parses a Playwright TypeScript/JavaScript or Python test file
+ * ParseTestFile parses a Playwright TypeScript/JavaScript, Python, or JMeter test file
  * into structured suites, descriptions, tags, steps, and static states.
  */
 export function ParseTestFile(relPath: string): $CancellablePromise<tests$0.FileReport> {
@@ -115,6 +115,14 @@ export function ProjectReadiness(): $CancellablePromise<vault$0.ProjectReadiness
  */
 export function ReadFile(relPath: string): $CancellablePromise<vault$0.FileContent> {
     return $Call.ByID(310334470, relPath);
+}
+
+/**
+ * ReadRawText returns the raw UTF-8 text of a file inside the active vault (or a linked source),
+ * used when switching a structured test dashboard into Source edit mode.
+ */
+export function ReadRawText(relPath: string): $CancellablePromise<string> {
+    return $Call.ByID(3879874757, relPath);
 }
 
 /**

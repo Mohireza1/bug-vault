@@ -328,7 +328,28 @@ func (s *VaultService) WriteFile(relPath, content string) error {
 	return nil
 }
 
-// ParseTestFile parses a Playwright TypeScript/JavaScript or Python test file
+// ReadRawText returns the raw UTF-8 text of a file inside the active vault (or a linked source),
+// used when switching a structured test dashboard into Source edit mode.
+func (s *VaultService) ReadRawText(relPath string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	active, err := s.requireActive()
+	if err != nil {
+		return "", err
+	}
+	base, inner, err := vault.ResolveTarget(active, relPath)
+	if err != nil {
+		return "", mapVaultError(err)
+	}
+	raw, err := vault.ReadRawText(base, inner)
+	if err != nil {
+		return "", mapVaultError(err)
+	}
+	return raw, nil
+}
+
+// ParseTestFile parses a Playwright TypeScript/JavaScript, Python, or JMeter test file
 // into structured suites, descriptions, tags, steps, and static states.
 func (s *VaultService) ParseTestFile(relPath string) (tests.FileReport, error) {
 	s.mu.Lock()
