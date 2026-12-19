@@ -47,7 +47,7 @@ type Suite struct {
 type FileReport struct {
 	RelPath  string     `json:"relPath"`
 	Name     string     `json:"name"`
-	Language string     `json:"language"` // "ts" | "py"
+	Language string     `json:"language"` // "ts" | "py" | "jmx"
 	Suites   []Suite    `json:"suites"`
 	Tests    []TestCase `json:"tests"` // top-level tests outside any suite
 	Total    int        `json:"total"`
@@ -60,8 +60,12 @@ type FileReport struct {
 func Parse(relPath, content string) FileReport {
 	name := filepath.Base(filepath.FromSlash(relPath))
 	lang := "ts"
-	if strings.HasSuffix(strings.ToLower(name), ".py") {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(lower, ".py"):
 		lang = "py"
+	case strings.HasSuffix(lower, ".jmx"):
+		lang = "jmx"
 	}
 
 	report := FileReport{
@@ -73,9 +77,12 @@ func Parse(relPath, content string) FileReport {
 		Tags:     []string{},
 	}
 
-	if lang == "py" {
+	switch lang {
+	case "py":
 		parsePython(content, &report)
-	} else {
+	case "jmx":
+		parseJMeter(content, &report)
+	default:
 		parseTypeScript(content, &report)
 	}
 

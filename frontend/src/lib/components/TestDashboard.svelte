@@ -78,13 +78,25 @@
           class="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] font-medium {report.language ===
           'py'
             ? 'text-h2'
-            : 'text-h1'}"
+            : report.language === 'jmx'
+              ? 'text-h3'
+              : 'text-h1'}"
         >
-          {report.language === "py" ? "Playwright · Python" : "Playwright · TS"}
+          {report.language === "py"
+            ? "Playwright · Python"
+            : report.language === "jmx"
+              ? "JMeter · JMX"
+              : "Playwright · TS"}
         </span>
         <span class="font-mono text-[11.5px] text-muted">
           {report.total}
-          {report.total === 1 ? "test" : "tests"}
+          {report.language === "jmx"
+            ? report.total === 1
+              ? "sampler"
+              : "samplers"
+            : report.total === 1
+              ? "test"
+              : "tests"}
         </span>
         {#if report.skipped > 0}
           <span class="font-mono text-[11.5px] text-h3">

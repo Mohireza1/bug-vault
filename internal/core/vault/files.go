@@ -61,13 +61,13 @@ func ClassifyFile(name string) FileKind {
 		return KindImage
 	}
 
-	if isPlaywrightTestName(lower) {
+	if isPlaywrightTestName(lower) || ext == ".jmx" {
 		return KindTest
 	}
 
 	switch ext {
 	case ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
-		".csv", ".tsv", ".log", ".xml", ".html", ".htm", ".css",
+		".csv", ".tsv", ".jtl", ".log", ".xml", ".html", ".htm", ".css",
 		".env", ".sh", ".ps1", ".bat", ".sql", ".ts", ".js", ".py":
 		return KindText
 	}

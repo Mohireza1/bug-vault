@@ -87,6 +87,32 @@ def test_example(page: Page) -> None:
     expect(page).to_have_title("Example Domain")
 `;
 
+  const JMX_STARTER = `<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan testname="Load Test Plan" enabled="true"/>
+    <hashTree>
+      <ThreadGroup testname="Virtual Users" enabled="true">
+        <stringProp name="ThreadGroup.num_threads">10</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">5</stringProp>
+        <elementProp name="ThreadGroup.main_controller">
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HTTPSamplerProxy testname="Home Page" enabled="true">
+          <stringProp name="HTTPSampler.protocol">https</stringProp>
+          <stringProp name="HTTPSampler.domain">example.com</stringProp>
+          <stringProp name="HTTPSampler.path">/</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+`;
+
   const quickAddItems = $derived.by((): MenuItem[] => [
     {
       kind: "action",
@@ -116,6 +142,13 @@ def test_example(page: Page) -> None:
       icon: "codeBlock",
       shortcut: "test_*.py",
       onSelect: () => startCreate("file", ".py", "test_", PW_PY_STARTER),
+    },
+    {
+      kind: "action",
+      label: "JMeter plan",
+      icon: "codeBlock",
+      shortcut: ".jmx",
+      onSelect: () => startCreate("file", ".jmx", "", JMX_STARTER),
     },
     { kind: "separator" },
     {

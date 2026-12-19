@@ -21,6 +21,8 @@ func TestClassifyFile(t *testing.T) {
 		"cart.test.js":     KindTest,
 		"test_auth.py":     KindTest,
 		"checkout_test.py": KindTest,
+		"load.jmx":         KindTest,
+		"results.jtl":      KindText,
 		"notes.txt":        KindText,
 		"config.json":      KindText,
 		".gitignore":       KindText,
