@@ -12,6 +12,7 @@
   import FinishProjectModal from "./lib/components/FinishProjectModal.svelte";
   import NewVaultModal from "./lib/components/NewVaultModal.svelte";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
+  import TutorialModal from "./lib/components/TutorialModal.svelte";
   import WelcomeView from "./lib/components/WelcomeView.svelte";
 
   let info = $state<AppInfo | null>(null);
@@ -82,6 +83,11 @@
   }
 
   function handleKeydown(e: KeyboardEvent): void {
+    if (e.key === "F1") {
+      e.preventDefault();
+      uiStore.openTutorial();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
 
@@ -205,6 +211,28 @@
               />
             </svg>
           </button>
+          <button
+            type="button"
+            onclick={() => uiStore.openTutorial()}
+            class="rounded p-1 hover:bg-hover hover:text-text"
+            title="Tutorial (F1)"
+            aria-label="Open tutorial"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <path d="M12 17h.01" />
+            </svg>
+          </button>
           <span>{info ? `v${info.version}` : ""}</span>
         </div>
         <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
@@ -321,3 +349,4 @@
 <NewVaultModal />
 <FinishProjectModal />
 <SettingsModal {info} />
+<TutorialModal />

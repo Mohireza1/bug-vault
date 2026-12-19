@@ -382,7 +382,14 @@
           </div>
         </div>
 
-        <div class="mt-5 flex justify-end">
+        <div class="mt-5 flex items-center justify-between">
+          <button
+            type="button"
+            onclick={() => uiStore.openTutorial()}
+            class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+          >
+            Tutorial
+          </button>
           <button
             type="button"
             onclick={close}

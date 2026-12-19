@@ -3,6 +3,7 @@ const SIDEBAR_KEY = "bugvault:sidebar-width";
 const SOURCES_KEY = "bugvault:sources-height";
 const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
+const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
@@ -79,6 +80,19 @@ class UiStore {
   );
 
   settingsOpen = $state(false);
+  tutorialOpen = $state(false);
+  tutorialDone = $state(readNumber(TUTORIAL_DONE_KEY, 0) === 1);
+
+  openTutorial(): void {
+    this.settingsOpen = false;
+    this.tutorialOpen = true;
+  }
+
+  markTutorialDone(): void {
+    this.tutorialDone = true;
+    writeNumber(TUTORIAL_DONE_KEY, 1);
+    this.tutorialOpen = false;
+  }
 
   apply(): void {
     if (typeof document !== "undefined") {
