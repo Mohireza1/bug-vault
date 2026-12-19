@@ -1,0 +1,385 @@
+<script lang="ts">
+  import type { VaultSource } from "../ipc";
+  import { vaultStore } from "../state/vault.svelte";
+
+  let step = $state<1 | 2>(1);
+  let name = $state("");
+  let parentDir = $state("");
+  let templateId = $state("qa-standard");
+  let sources = $state<VaultSource[]>([]);
+  let sourceInput = $state("");
+  let localError = $state<string | null>(null);
+  let nameInput = $state<HTMLInputElement | null>(null);
+  let dialogEl = $state<HTMLFormElement | null>(null);
+  let previousFocus: HTMLElement | null = null;
+
+  const previewPath = $derived.by(() => {
+    const p = parentDir.trim().replace(/[\\/]+$/, "");
+    const n = name.trim();
+    if (!p) return "";
+    return n ? `${p}\\${n}` : `${p}\\…`;
+  });
+
+  $effect(() => {
+    if (vaultStore.newModalOpen) {
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      step = 1;
+      name = "";
+      parentDir = vaultStore.defaultParent;
+      templateId = vaultStore.templates[0]?.id ?? "qa-standard";
+      sources = [];
+      sourceInput = "";
+      localError = null;
+      queueMicrotask(() => nameInput?.focus());
+    } else if (previousFocus) {
+      const target = previousFocus;
+      previousFocus = null;
+      queueMicrotask(() => target.focus());
+    }
+  });
+
+  function close(): void {
+    vaultStore.newModalOpen = false;
+  }
+
+  async function browseParent(): Promise<void> {
+    const picked = await vaultStore.pickFolder("Choose Parent Folder", parentDir);
+    if (picked) {
+      parentDir = picked;
+      localError = null;
+    }
+  }
+
+  function addSourcePath(rawPath: string): void {
+    const trimmed = rawPath.trim();
+    if (!trimmed) return;
+    if (sources.some((s) => s.path.toLowerCase() === trimmed.toLowerCase())) {
+      return;
+    }
+    const parts = trimmed.split(/[\\/]/).filter(Boolean);
+    const label = parts[parts.length - 1] ?? trimmed;
+    sources = [...sources, { id: "", name: label, path: trimmed }];
+    sourceInput = "";
+    localError = null;
+  }
+
+  async function browseSource(): Promise<void> {
+    const picked = await vaultStore.pickFolder("Add Source Folder", "");
+    if (picked) {
+      addSourcePath(picked);
+    }
+  }
+
+  function removeSourceAt(index: number): void {
+    sources = sources.filter((_, i) => i !== index);
+  }
+
+  function updateSourceName(index: number, value: string): void {
+    const s = sources[index];
+    if (s) s.name = value;
+  }
+
+  function validateStep1(): boolean {
+    localError = null;
+    if (!name.trim()) {
+      localError = "Name is required.";
+      return false;
+    }
+    if (!parentDir.trim()) {
+      localError = "Pick a folder.";
+      return false;
+    }
+    return true;
+  }
+
+  function nextStep(): void {
+    if (validateStep1()) {
+      step = 2;
+    }
+  }
+
+  async function submit(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (step === 1) {
+      nextStep();
+      return;
+    }
+    if (!validateStep1()) {
+      step = 1;
+      return;
+    }
+    if (sourceInput.trim()) {
+      addSourcePath(sourceInput);
+    }
+    const ok = await vaultStore.createVault(parentDir.trim(), name.trim(), templateId, sources);
+    if (!ok) {
+      localError = vaultStore.error;
+    }
+  }
+
+  function handleKeydown(e: KeyboardEvent): void {
+    if (!vaultStore.newModalOpen) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === "Tab" && dialogEl) {
+      const focusables = Array.from(
+        dialogEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    }
+  }
+</script>
+
+<svelte:window onkeydown={handleKeydown} />
+
+{#if vaultStore.newModalOpen}
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="new-vault-title"
+  >
+    <form
+      bind:this={dialogEl}
+      onsubmit={submit}
+      class="w-full max-w-md rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+    >
+      <div class="mb-4 flex items-center justify-between">
+        <div>
+          <h2 id="new-vault-title" class="text-[15px] font-semibold text-text">New vault</h2>
+          <div class="mt-0.5 flex items-center gap-2 text-[11px] text-subtle">
+            <span class={step === 1 ? "text-accent" : ""}>1. Project</span>
+            <span>·</span>
+            <span class={step === 2 ? "text-accent" : ""}>2. Sources</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick={close}
+          class="rounded p-1 text-subtle hover:bg-hover hover:text-text"
+          aria-label="Close"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      {#if step === 1}
+        <div class="space-y-3.5">
+          <div>
+            <label for="vault-name" class="mb-1 block text-[12px] font-medium text-muted">
+              Name
+            </label>
+            <input
+              id="vault-name"
+              bind:this={nameInput}
+              bind:value={name}
+              placeholder="checkout-app"
+              autocomplete="off"
+              class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[13px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <span class="mb-1.5 block text-[12px] font-medium text-muted">Template</span>
+            <div class="grid grid-cols-2 gap-1.5">
+              {#each vaultStore.templates as tpl (tpl.id)}
+                <button
+                  type="button"
+                  onclick={() => (templateId = tpl.id)}
+                  aria-pressed={templateId === tpl.id}
+                  class="rounded border px-2.5 py-2 text-left transition-colors {templateId ===
+                  tpl.id
+                    ? 'border-accent bg-surface'
+                    : 'border-border bg-bg/60 hover:border-subtle'}"
+                >
+                  <div class="text-[12.5px] font-medium text-text">{tpl.name}</div>
+                  <div class="mt-0.5 truncate font-mono text-[10.5px] text-subtle">
+                    {tpl.folders && tpl.folders.length > 0
+                      ? tpl.folders.map((f) => `${f}/`).join(" ")
+                      : "README.md"}
+                  </div>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div>
+            <label for="vault-parent" class="mb-1 block text-[12px] font-medium text-muted">
+              Folder
+            </label>
+            <div class="flex gap-1.5">
+              <input
+                id="vault-parent"
+                bind:value={parentDir}
+                placeholder="C:\Projects"
+                class="h-8 min-w-0 flex-1 rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+              />
+              <button
+                type="button"
+                onclick={browseParent}
+                class="h-8 shrink-0 rounded border border-border bg-surface px-2.5 text-[12px] text-text transition-colors hover:bg-hover"
+              >
+                Browse…
+              </button>
+            </div>
+            {#if previewPath}
+              <div class="mt-1 truncate font-mono text-[10.5px] text-subtle">{previewPath}</div>
+            {/if}
+          </div>
+        </div>
+      {:else}
+        <div class="space-y-3">
+          <div class="flex gap-1.5">
+            <input
+              bind:value={sourceInput}
+              placeholder="Paste folder path…"
+              aria-label="Source folder path"
+              onkeydown={(e) => {
+                if (e.key === "Enter" && sourceInput.trim()) {
+                  e.preventDefault();
+                  addSourcePath(sourceInput);
+                }
+              }}
+              class="h-8 min-w-0 flex-1 rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+            />
+            <button
+              type="button"
+              onclick={() => addSourcePath(sourceInput)}
+              class="h-8 shrink-0 rounded border border-border bg-surface px-2.5 text-[12px] text-text transition-colors hover:bg-hover"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onclick={browseSource}
+              class="h-8 shrink-0 rounded border border-border bg-surface px-2.5 text-[12px] text-text transition-colors hover:bg-hover"
+            >
+              Browse…
+            </button>
+          </div>
+
+          {#if sources.length === 0}
+            <p
+              class="rounded border border-dashed border-border py-6 text-center text-[12px] text-subtle"
+            >
+              No source folders added. You can skip this or link folders later.
+            </p>
+          {:else}
+            <div
+              class="max-h-52 divide-y divide-border overflow-y-auto rounded border border-border bg-bg/50"
+            >
+              {#each sources as src, i (src.path)}
+                <div class="flex items-center gap-2 px-2.5 py-1.5">
+                  <div class="min-w-0 flex-1">
+                    <input
+                      value={src.name}
+                      oninput={(e) =>
+                        updateSourceName(i, (e.currentTarget as HTMLInputElement).value)}
+                      aria-label="Source name"
+                      class="w-full bg-transparent text-[12.5px] font-medium text-text focus:outline-none"
+                    />
+                    <div class="truncate font-mono text-[10.5px] text-subtle">{src.path}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onclick={() => removeSourceAt(i)}
+                    class="rounded p-1 text-subtle hover:bg-hover hover:text-danger"
+                    title="Remove source"
+                    aria-label="Remove {src.name}"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      {#if localError}
+        <p
+          class="mt-3 rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger"
+        >
+          {localError}
+        </p>
+      {/if}
+
+      <div class="mt-5 flex items-center justify-between gap-2">
+        <div>
+          {#if step === 2}
+            <button
+              type="button"
+              onclick={() => {
+                localError = null;
+                step = 1;
+              }}
+              class="h-8 rounded border border-border px-3 text-[12.5px] text-muted transition-colors hover:bg-hover hover:text-text"
+            >
+              Back
+            </button>
+          {/if}
+        </div>
+        <div class="flex gap-1.5">
+          <button
+            type="button"
+            onclick={close}
+            class="h-8 rounded border border-border px-3 text-[12.5px] text-muted transition-colors hover:bg-hover hover:text-text"
+          >
+            Cancel
+          </button>
+          {#if step === 1}
+            <button
+              type="button"
+              onclick={nextStep}
+              class="h-8 rounded bg-accent px-3.5 text-[12.5px] font-medium text-bg transition-opacity hover:opacity-90"
+            >
+              Next
+            </button>
+          {:else}
+            <button
+              type="submit"
+              disabled={vaultStore.busy}
+              class="h-8 rounded bg-accent px-3.5 text-[12.5px] font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {vaultStore.busy ? "Creating…" : "Create"}
+            </button>
+          {/if}
+        </div>
+      </div>
+    </form>
+  </div>
+{/if}
