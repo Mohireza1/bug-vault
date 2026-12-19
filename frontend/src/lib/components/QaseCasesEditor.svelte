@@ -7,7 +7,6 @@
     QASE_SEVERITIES,
     QASE_STATUSES,
     QASE_TYPES,
-    QASE_YES_NO,
     countSuiteCases,
     createCase,
     createStep,
@@ -104,6 +103,9 @@
     suite.cases = [...(suite.cases ?? []), created];
     expandedCases[id] = true;
     commit();
+    queueMicrotask(() => {
+      document.getElementById(`case-title-${id}`)?.focus();
+    });
   }
 
   function removeCase(suite: QaseSuite, caseId: number): void {
@@ -111,13 +113,49 @@
     commit();
   }
 
-  function addStep(tc: QaseCase): void {
-    tc.steps = [...(tc.steps ?? []), createStep((tc.steps?.length ?? 0) + 1)];
+  function addStepAndFocus(tc: QaseCase, insertAt?: number): void {
+    const existing = tc.steps ?? [];
+    const targetIdx = insertAt !== undefined ? insertAt : existing.length;
+    const next = [...existing];
+    next.splice(targetIdx, 0, createStep(targetIdx + 1));
+    tc.steps = renumberSteps(next);
     commit();
+    queueMicrotask(() => {
+      document.getElementById(`step-action-${tc.id}-${targetIdx}`)?.focus();
+    });
+  }
+
+  function handleStepKeydown(e: KeyboardEvent, tc: QaseCase, sIdx: number, isData = false): void {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      addStepAndFocus(tc, sIdx + 1);
+      return;
+    }
+    if (isData && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      addStepAndFocus(tc, sIdx + 1);
+      return;
+    }
+    if (
+      isData &&
+      e.key === "Tab" &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      sIdx === (tc.steps?.length ?? 0) - 1
+    ) {
+      e.preventDefault();
+      addStepAndFocus(tc, sIdx + 1);
+    }
   }
 
   function removeStep(tc: QaseCase, index: number): void {
     tc.steps = renumberSteps((tc.steps ?? []).filter((_, i) => i !== index));
+    commit();
+  }
+
+  function setField<K extends keyof QaseCase>(tc: QaseCase, key: K, value: QaseCase[K]): void {
+    tc[key] = value;
     commit();
   }
 
@@ -146,33 +184,71 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
-  <!-- Compact toolbar -->
+  <!-- Compact iconized toolbar -->
   <div
     class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-1.5"
   >
     <div class="flex flex-wrap items-center gap-2">
       <span
-        class="rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-h1 tabular-nums"
+        class="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-h1 tabular-nums"
       >
+        <svg
+          class="h-3 w-3 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m9 11 3 3L22 4" />
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        </svg>
         Qase · {totalCases}
       </span>
       {#if mode === "rich"}
-        <input
-          bind:value={query}
-          placeholder="Filter…"
-          aria-label="Filter test cases"
-          class="h-6 w-36 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-        />
-        <select
-          bind:value={priorityFilter}
+        <div class="relative flex items-center">
+          <svg
+            class="pointer-events-none absolute left-2 h-3 w-3 text-subtle"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            bind:value={query}
+            placeholder="Filter…"
+            aria-label="Filter test cases"
+            class="h-6 w-36 rounded border border-border bg-bg pr-2 pl-6 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+          />
+        </div>
+        <div
+          class="flex items-center rounded border border-border bg-bg p-0.5 text-[10.5px]"
+          role="group"
           aria-label="Filter by priority"
-          class="h-6 rounded border border-border bg-bg px-1.5 text-[11.5px] text-muted focus:border-accent focus:outline-none"
         >
-          <option value="all">All priorities</option>
-          {#each QASE_PRIORITIES as p (p)}
-            <option value={p}>{p}</option>
+          {#each ["all", "high", "medium", "low"] as p (p)}
+            <button
+              type="button"
+              onclick={() => (priorityFilter = p)}
+              aria-pressed={priorityFilter === p}
+              class="rounded-sm px-1.5 py-0.5 capitalize transition-colors {priorityFilter === p
+                ? p === 'all'
+                  ? 'bg-surface text-text'
+                  : priorityBadgeClass(p)
+                : 'text-subtle hover:text-text'}"
+            >
+              {p}
+            </button>
           {/each}
-        </select>
+        </div>
       {/if}
     </div>
 
@@ -181,18 +257,48 @@
         <button
           type="button"
           onclick={addSuite}
-          class="h-6 rounded border border-border bg-surface px-2 text-[11.5px] text-text hover:bg-hover"
+          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-text hover:bg-hover"
         >
-          + Suite
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Suite
         </button>
       {/if}
       <button
         type="button"
         onclick={() => void copyJson()}
-        class="h-6 rounded border border-border bg-surface px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] hover:bg-hover {copied
+          ? 'text-h2'
+          : 'text-muted hover:text-text'}"
         title="Copy Qase JSON"
       >
-        {copied ? "Copied" : "Copy JSON"}
+        <svg
+          class="h-3 w-3"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          {#if copied}
+            <path d="M20 6 9 17l-5-5" />
+          {:else}
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          {/if}
+        </svg>
+        {copied ? "Copied" : "JSON"}
       </button>
       <div
         class="flex shrink-0 items-center rounded border border-border bg-bg p-0.5 text-[11px]"
@@ -203,20 +309,48 @@
           type="button"
           onclick={() => switchMode("rich")}
           aria-pressed={mode === "rich"}
-          class="rounded-sm px-2 py-0.5 transition-colors {mode === 'rich'
+          class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors {mode ===
+          'rich'
             ? 'bg-surface text-text'
             : 'text-subtle hover:text-text'}"
         >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
           Rich
         </button>
         <button
           type="button"
           onclick={() => switchMode("source")}
           aria-pressed={mode === "source"}
-          class="rounded-sm px-2 py-0.5 transition-colors {mode === 'source'
+          class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors {mode ===
+          'source'
             ? 'bg-surface text-text'
             : 'text-subtle hover:text-text'}"
         >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" />
+          </svg>
           Source
         </button>
       </div>
@@ -255,6 +389,20 @@
           <!-- Suite header -->
           <div class="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
             <div class="flex min-w-0 flex-1 items-center gap-2">
+              <svg
+                class="h-3.5 w-3.5 shrink-0 text-accent"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+                />
+              </svg>
               <span class="shrink-0 font-mono text-[10.5px] text-subtle tabular-nums">
                 #{suite.id}
               </span>
@@ -275,9 +423,20 @@
               <button
                 type="button"
                 onclick={() => addCase(suite)}
-                class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-text hover:bg-hover"
+                class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] text-text hover:bg-hover"
               >
-                + Case
+                <svg
+                  class="h-3 w-3"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Case
               </button>
               <button
                 type="button"
@@ -363,11 +522,42 @@
                       >
                         {tc.severity}
                       </span>
+                      {#if tc.automation === "automated"}
+                        <span
+                          class="inline-flex rounded bg-h2/15 p-1 text-h2"
+                          title="Automated"
+                          aria-label="Automated"
+                        >
+                          <svg
+                            class="h-2.5 w-2.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                          </svg>
+                        </span>
+                      {/if}
                       <span
-                        class="rounded bg-surface px-1.5 py-0.5 text-[10px] text-subtle tabular-nums"
+                        class="inline-flex items-center gap-0.5 rounded bg-surface px-1.5 py-0.5 text-[10px] text-subtle tabular-nums"
                         title="{(tc.steps ?? []).length} steps"
                       >
-                        {(tc.steps ?? []).length}s
+                        <svg
+                          class="h-2.5 w-2.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+                        </svg>
+                        {(tc.steps ?? []).length}
                       </span>
                       <button
                         type="button"
@@ -381,112 +571,184 @@
                     </div>
                   </div>
 
-                  <!-- Expanded Qase case editor -->
+                  <!-- Expanded Qase case editor (pill selectors — zero dropdowns) -->
                   {#if isOpen}
                     <div class="space-y-3 border-t border-border/50 bg-bg/60 px-4 py-3">
-                      <div>
-                        <label
-                          for="case-title-{tc.id}"
-                          class="mb-1 block text-[11px] font-medium text-subtle"
-                        >
-                          Title
-                        </label>
-                        <input
-                          id="case-title-{tc.id}"
-                          bind:value={tc.title}
-                          oninput={commit}
-                          dir="auto"
-                          class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[12.5px] text-text focus:border-accent focus:outline-none"
-                        />
-                      </div>
+                      <input
+                        id="case-title-{tc.id}"
+                        bind:value={tc.title}
+                        oninput={commit}
+                        dir="auto"
+                        placeholder="Test case title"
+                        aria-label="Title"
+                        class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[13px] font-medium text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                      />
 
-                      <!-- Metadata grid -->
-                      <div class="grid grid-cols-4 gap-2">
-                        <label class="text-[10.5px] text-subtle">
-                          Priority
-                          <select
-                            bind:value={tc.priority}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
+                      <!-- One-click pill metadata rows (no dropdowns) -->
+                      <div class="space-y-2 rounded-md border border-border/60 bg-sidebar/30 p-2.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Priority
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Priority">
+                            {#each QASE_PRIORITIES as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "priority", v)}
+                                aria-pressed={tc.priority === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.priority ===
+                                v
+                                  ? priorityBadgeClass(v) + ' ring-1 ring-current/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Severity
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Severity">
+                            {#each QASE_SEVERITIES as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "severity", v)}
+                                aria-pressed={tc.severity === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.severity ===
+                                v
+                                  ? severityBadgeClass(v) + ' ring-1 ring-current/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Behavior
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Behavior">
+                            {#each QASE_BEHAVIORS as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "behavior", v)}
+                                aria-pressed={tc.behavior === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.behavior ===
+                                v
+                                  ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Status
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Status">
+                            {#each QASE_STATUSES as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "status", v)}
+                                aria-pressed={tc.status === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.status ===
+                                v
+                                  ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                          <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Layer">
+                            {#each QASE_LAYERS as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "layer", v)}
+                                aria-pressed={tc.layer === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] uppercase transition-colors {tc.layer ===
+                                v
+                                  ? 'bg-italic/20 text-italic ring-1 ring-italic/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                          <span class="mx-1 h-3 w-px bg-border" aria-hidden="true"></span>
+                          <button
+                            type="button"
+                            onclick={() =>
+                              setField(tc, "is_flaky", tc.is_flaky === "yes" ? "no" : "yes")}
+                            aria-pressed={tc.is_flaky === "yes"}
+                            class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.is_flaky ===
+                            'yes'
+                              ? 'bg-h3/20 text-h3 ring-1 ring-h3/30'
+                              : 'bg-surface text-subtle hover:text-text'}"
                           >
-                            {#each QASE_PRIORITIES as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Severity
-                          <select
-                            bind:value={tc.severity}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_SEVERITIES as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Type
-                          <select
-                            bind:value={tc.type}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_TYPES as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Behavior
-                          <select
-                            bind:value={tc.behavior}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_BEHAVIORS as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Automation
-                          <select
-                            bind:value={tc.automation}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_AUTOMATIONS as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Status
-                          <select
-                            bind:value={tc.status}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_STATUSES as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Layer
-                          <select
-                            bind:value={tc.layer}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_LAYERS as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
-                        <label class="text-[10.5px] text-subtle">
-                          Flaky
-                          <select
-                            bind:value={tc.is_flaky}
-                            onchange={commit}
-                            class="mt-0.5 h-7 w-full rounded border border-border bg-bg px-1.5 text-[11.5px] text-text focus:border-accent focus:outline-none"
-                          >
-                            {#each QASE_YES_NO as v (v)}<option value={v}>{v}</option>{/each}
-                          </select>
-                        </label>
+                            flaky
+                          </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Auto
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Automation">
+                            {#each QASE_AUTOMATIONS as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "automation", v)}
+                                aria-pressed={tc.automation === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] transition-colors {tc.automation ===
+                                v
+                                  ? 'bg-h2/20 text-h2 ring-1 ring-h2/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v === "is-not-automated"
+                                  ? "manual"
+                                  : v === "to-be-automated"
+                                    ? "planned"
+                                    : "automated"}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-16 shrink-0 text-[10.5px] font-medium text-subtle">
+                            Type
+                          </span>
+                          <div class="flex flex-wrap gap-1" role="group" aria-label="Type">
+                            {#each QASE_TYPES as v (v)}
+                              <button
+                                type="button"
+                                onclick={() => setField(tc, "type", v)}
+                                aria-pressed={tc.type === v}
+                                class="rounded px-2 py-0.5 text-[10.5px] capitalize transition-colors {tc.type ===
+                                v
+                                  ? 'bg-accent/20 text-accent ring-1 ring-accent/30'
+                                  : 'bg-surface text-subtle hover:text-text'}"
+                              >
+                                {v}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
                       </div>
 
                       <!-- Preconditions / Description / Postconditions -->
-                      <div class="space-y-2">
-                        <label class="block text-[11px] font-medium text-subtle">
+                      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <label class="block text-[10.5px] font-medium text-subtle">
                           Preconditions
                           <textarea
                             value={tc.preconditions ?? ""}
@@ -498,10 +760,10 @@
                               )}
                             rows="2"
                             dir="auto"
-                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2.5 py-1.5 text-[12px] text-text focus:border-accent focus:outline-none"
+                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
                           ></textarea>
                         </label>
-                        <label class="block text-[11px] font-medium text-subtle">
+                        <label class="block text-[10.5px] font-medium text-subtle">
                           Description
                           <textarea
                             value={tc.description ?? ""}
@@ -513,10 +775,10 @@
                               )}
                             rows="2"
                             dir="auto"
-                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2.5 py-1.5 text-[12px] text-text focus:border-accent focus:outline-none"
+                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
                           ></textarea>
                         </label>
-                        <label class="block text-[11px] font-medium text-subtle">
+                        <label class="block text-[10.5px] font-medium text-subtle">
                           Postconditions
                           <textarea
                             value={tc.postconditions ?? ""}
@@ -528,18 +790,23 @@
                               )}
                             rows="2"
                             dir="auto"
-                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2.5 py-1.5 text-[12px] text-text focus:border-accent focus:outline-none"
+                            class="mt-0.5 w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text focus:border-accent focus:outline-none"
                           ></textarea>
                         </label>
                       </div>
 
-                      <!-- Steps -->
+                      <!-- Keyboard-first Steps -->
                       <div>
-                        <div class="mb-1.5 flex items-center justify-between">
-                          <span class="text-[11px] font-medium text-subtle">Steps</span>
+                        <div class="mb-1.5 flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-medium text-subtle">Steps</span>
+                            <span class="text-[10px] text-subtle/70">
+                              Ctrl+Enter or Tab from data → next step
+                            </span>
+                          </div>
                           <button
                             type="button"
-                            onclick={() => addStep(tc)}
+                            onclick={() => addStepAndFocus(tc)}
                             class="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-text hover:bg-hover"
                           >
                             + Step
@@ -549,8 +816,10 @@
                           {#each tc.steps ?? [] as step, sIdx (sIdx)}
                             <div class="rounded border border-border bg-sidebar/50 p-2">
                               <div class="mb-1.5 flex items-center justify-between">
-                                <span class="font-mono text-[10.5px] text-subtle tabular-nums">
-                                  Step {step.position}
+                                <span
+                                  class="inline-flex h-4 min-w-[20px] items-center justify-center rounded bg-surface px-1 font-mono text-[10px] text-subtle tabular-nums"
+                                >
+                                  {step.position}
                                 </span>
                                 <button
                                   type="button"
@@ -563,8 +832,10 @@
                               </div>
                               <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                                 <textarea
+                                  id="step-action-{tc.id}-{sIdx}"
                                   bind:value={step.action}
                                   oninput={commit}
+                                  onkeydown={(e) => handleStepKeydown(e, tc, sIdx)}
                                   rows="2"
                                   dir="auto"
                                   placeholder="Action"
@@ -574,6 +845,7 @@
                                 <textarea
                                   bind:value={step.expected_result}
                                   oninput={commit}
+                                  onkeydown={(e) => handleStepKeydown(e, tc, sIdx)}
                                   rows="2"
                                   dir="auto"
                                   placeholder="Expected result"
@@ -584,8 +856,9 @@
                               <input
                                 bind:value={step.data}
                                 oninput={commit}
+                                onkeydown={(e) => handleStepKeydown(e, tc, sIdx, true)}
                                 dir="auto"
-                                placeholder="Input data (optional)"
+                                placeholder="Input data (Enter / Tab → next step)"
                                 aria-label="Step {step.position} data"
                                 class="mt-1.5 h-7 w-full rounded border border-border bg-bg px-2 text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
                               />

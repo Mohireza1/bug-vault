@@ -127,13 +127,31 @@
     >
       <div class="flex flex-wrap items-center gap-2">
         <span
-          class="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] font-medium {report.language ===
+          class="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] font-medium {report.language ===
           'py'
             ? 'text-h2'
             : report.language === 'jmx'
               ? 'text-h3'
               : 'text-h1'}"
         >
+          <svg
+            class="h-3 w-3 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            {#if report.language === "jmx"}
+              <path d="M12 14l4-4" />
+              <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+            {:else}
+              <path d="M10 2v7.31L4.69 18.2A2 2 0 0 0 6.4 21h11.2a2 2 0 0 0 1.71-2.8L14 9.31V2" />
+              <path d="M8.5 2h7" />
+            {/if}
+          </svg>
           {report.language === "py"
             ? "Playwright · Python"
             : report.language === "jmx"

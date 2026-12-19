@@ -262,6 +262,28 @@
     class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-1.5"
   >
     <div class="flex items-center gap-2">
+      <span
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-danger"
+        title="Bug tracker"
+        aria-hidden="true"
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m8 2 1.88 1.88M14.12 3.88 16 2" />
+          <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+          <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
+          <path
+            d="M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"
+          />
+        </svg>
+      </span>
       <div
         class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
         role="group"
@@ -309,8 +331,28 @@
             "open",
           )}
         disabled={openCount === 0 || mode === "source"}
-        class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {copiedLabel ===
+        'open'
+          ? 'text-h2'
+          : 'text-muted hover:text-text'}"
       >
+        <svg
+          class="h-3 w-3"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          {#if copiedLabel === "open"}
+            <path d="M20 6 9 17l-5-5" />
+          {:else}
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          {/if}
+        </svg>
         {copiedLabel === "open" ? "Copied" : "Copy open"}
       </button>
 

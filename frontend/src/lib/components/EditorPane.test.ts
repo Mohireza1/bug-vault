@@ -381,6 +381,13 @@ describe("EditorPane", () => {
     await fireEvent.click(screen.getByRole("button", { name: "+ Step" }));
     expect(editorStore.draftText).toContain('"position": 2');
 
+    // Keyboard-first: Ctrl+Enter inside a step adds step 3 without clicking.
+    await fireEvent.keyDown(screen.getByLabelText("Step 2 action"), {
+      key: "Enter",
+      ctrlKey: true,
+    });
+    expect(editorStore.draftText).toContain('"position": 3');
+
     await fireEvent.click(screen.getByRole("button", { name: "Source" }));
     expect(screen.getByLabelText("Text editor")).toBeTruthy();
   });
