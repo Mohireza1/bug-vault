@@ -175,6 +175,22 @@
     }
   }
 
+  function applyCaseStatus(status: QaseRunResult): void {
+    // Never auto-advance on failed/blocked so the user can enter actual behavior,
+    // attach screenshots, or log a bug before moving on.
+    const shouldAdvance = autoAdvance && status !== "failed" && status !== "blocked";
+    onSetCaseStatus(status, shouldAdvance);
+    if (status === "failed" || status === "blocked") {
+      queueMicrotask(() => {
+        const el = document.getElementById(`runner-note-${tc.id}`);
+        if (el) {
+          el.scrollIntoView?.({ block: "nearest" });
+          el.focus();
+        }
+      });
+    }
+  }
+
   function handleWindowKeydown(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
     if (document.querySelector('[role="dialog"]')) return;
@@ -202,23 +218,23 @@
     switch (e.key.toLowerCase()) {
       case "p":
         e.preventDefault();
-        onSetCaseStatus("passed", autoAdvance);
+        applyCaseStatus("passed");
         break;
       case "f":
         e.preventDefault();
-        onSetCaseStatus("failed", autoAdvance);
+        applyCaseStatus("failed");
         break;
       case "b":
         e.preventDefault();
-        onSetCaseStatus("blocked", autoAdvance);
+        applyCaseStatus("blocked");
         break;
       case "s":
         e.preventDefault();
-        onSetCaseStatus("skipped", autoAdvance);
+        applyCaseStatus("skipped");
         break;
       case "i":
         e.preventDefault();
-        onSetCaseStatus("invalid", autoAdvance);
+        applyCaseStatus("invalid");
         break;
     }
   }
@@ -386,7 +402,7 @@
         {@const active = runState.status === status}
         <button
           type="button"
-          onclick={() => onSetCaseStatus(status, autoAdvance)}
+          onclick={() => applyCaseStatus(status)}
           aria-pressed={active}
           class="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[12px] font-semibold transition-all {active
             ? runStatusSolidClass(status)

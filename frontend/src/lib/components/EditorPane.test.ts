@@ -573,11 +573,16 @@ describe("EditorPane", () => {
     await fireEvent.click(within(stepGroup).getByRole("button", { name: "Passed" }));
     expect(screen.getByText("1/2 run")).toBeTruthy();
 
-    // Mark overall Failed with auto-next -> advances to case #202.
+    // Mark overall Failed -> stays on #201 so the user can enter actual behavior / attach screenshots.
     const caseGroup = within(runner).getByRole("group", { name: "Case run status" });
     await fireEvent.click(within(caseGroup).getByRole("button", { name: "Failed" }));
-    expect(within(runner).getByText("2 / 2")).toBeTruthy();
+    expect(within(runner).getByText("1 / 2")).toBeTruthy();
     expect(screen.getByText("1 failed")).toBeTruthy();
+    expect(within(runner).getByLabelText("Actual behavior / failure note")).toBeTruthy();
+
+    // Mark overall Passed with auto-next -> advances to case #202.
+    await fireEvent.click(within(caseGroup).getByRole("button", { name: "Passed" }));
+    expect(within(runner).getByText("2 / 2")).toBeTruthy();
 
     // Source JSON stays pure Qase schema (no run status injected).
     expect(editorStore.draftText).not.toContain('"failed"');
