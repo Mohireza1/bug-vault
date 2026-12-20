@@ -45,8 +45,15 @@
   let bulkConfirm = $state<"complete" | "delete" | null>(null);
 
   let newTitle = $state("");
+  let newTitleEl = $state<HTMLTextAreaElement | null>(null);
   let newSeverity = $state<BugSeverity>("medium");
   let newPriority = $state<BugPriority>("p2");
+
+  function autoResizeNewTitle(): void {
+    if (!newTitleEl) return;
+    newTitleEl.style.height = "auto";
+    newTitleEl.style.height = `${Math.min(newTitleEl.scrollHeight, 160)}px`;
+  }
 
   let editingId = $state<string | null>(null);
   let editValue = $state("");
@@ -154,12 +161,15 @@
     editorStore.updateText(serializeBugFile(headerLines, bugs, trailingLines));
   }
 
-  function addBug(e: SubmitEvent): void {
-    e.preventDefault();
-    const title = newTitle.trim();
+  function addBug(e?: SubmitEvent): void {
+    e?.preventDefault();
+    const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
     bugs = [createBug(title, newSeverity, newPriority), ...bugs];
     newTitle = "";
+    if (newTitleEl) {
+      newTitleEl.style.height = "auto";
+    }
     commit();
   }
 
@@ -216,7 +226,7 @@
             : null;
     if (!marker) return;
     e.preventDefault();
-    const input = e.currentTarget as HTMLInputElement;
+    const input = e.currentTarget as HTMLInputElement | HTMLTextAreaElement;
     const res = wrapInputSelection(input, marker);
     onChange(res.value);
     queueMicrotask(() => {
@@ -614,15 +624,24 @@
             : ''}"
           aria-hidden={selectedCount > 0}
         >
-          <div class="flex items-center gap-2.5">
-            <input
+          <div class="flex items-end gap-2.5">
+            <textarea
+              bind:this={newTitleEl}
               bind:value={newTitle}
+              rows="1"
               dir="auto"
-              onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
+              oninput={autoResizeNewTitle}
+              onkeydown={(e) => {
+                handleFormatShortcut(e, (v) => (newTitle = v));
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  addBug();
+                }
+              }}
               placeholder="Add a bug…"
               aria-label="New bug title"
-              class="h-9 min-w-0 flex-1 rounded-md border border-border bg-bg px-3 text-[13.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-            />
+              class="max-h-[160px] min-h-[36px] min-w-0 flex-1 resize-none overflow-y-auto rounded-md border border-border bg-bg px-3 py-2 text-[13.5px] leading-snug text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+            ></textarea>
             <button
               type="submit"
               class="h-9 shrink-0 rounded-md bg-accent px-4 text-[13px] font-medium text-bg transition-opacity hover:opacity-90"
@@ -689,47 +708,131 @@
         <!-- Multi-selection action bar overlays composer so the bug list NEVER shifts vertically -->
         {#if selectedCount > 0}
           <div
-            class="absolute inset-0 flex flex-wrap items-center justify-between gap-3 bg-accent/10 px-5 text-[12.5px]"
+            class="absolute inset-0 flex items-center justify-between gap-3 bg-sidebar/95 px-5"
             role="toolbar"
             aria-label="Selected bugs"
           >
-            <span class="font-semibold text-accent">{selectedCount} selected</span>
-            <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[12.5px] font-medium text-text tabular-nums">
+              {selectedCount} selected
+            </span>
+
+            <div class="flex items-center gap-1">
               <button
                 type="button"
                 onclick={selectAllVisible}
-                class="h-7 rounded-md border border-border bg-surface px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+                title="Select all visible"
+                aria-label="Select all"
+                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"
               >
-                Select all
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="14" height="14" rx="2" />
+                  <path d="m7 10 2 2 4-4" />
+                  <path d="M7 21h12a2 2 0 0 0 2-2V7" />
+                </svg>
               </button>
+
+              <button
+                type="button"
+                onclick={() => void copyLines(selectedBugs, "selected")}
+                title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+                aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+                class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover {copiedLabel ===
+                'selected'
+                  ? 'text-h2'
+                  : 'text-muted hover:text-text'}"
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  {#if copiedLabel === "selected"}
+                    <path d="M20 6 9 17l-5-5" />
+                  {:else}
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  {/if}
+                </svg>
+              </button>
+
               <button
                 type="button"
                 onclick={() => (bulkConfirm = "complete")}
                 disabled={selectedOpenCount === 0}
-                class="h-7 rounded-md border border-h2/40 bg-h2/15 px-2.5 text-[11.5px] font-medium text-h2 hover:bg-h2/25 disabled:opacity-40"
+                title="Mark selected completed"
+                aria-label="Complete"
+                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
               >
-                Complete
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
               </button>
+
               <button
                 type="button"
                 onclick={() => (bulkConfirm = "delete")}
-                class="h-7 rounded-md border border-danger/40 bg-danger/15 px-2.5 text-[11.5px] font-medium text-danger hover:bg-danger/25"
+                title="Delete selected"
+                aria-label="Delete"
+                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/15 hover:text-danger"
               >
-                Delete
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                </svg>
               </button>
-              <button
-                type="button"
-                onclick={() => void copyLines(selectedBugs, "selected")}
-                class="h-7 rounded-md bg-accent px-3 text-[11.5px] font-medium text-bg hover:opacity-90"
-              >
-                {copiedLabel === "selected" ? "Copied" : "Copy selected"}
-              </button>
+
+              <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
+
               <button
                 type="button"
                 onclick={clearSelection}
-                class="h-7 rounded-md px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+                title="Clear selection (Esc)"
+                aria-label="Clear"
+                class="flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-text"
               >
-                Clear
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
               </button>
             </div>
           </div>

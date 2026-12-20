@@ -33,7 +33,7 @@ export function renderInlineMarkdown(raw: string): string {
 
 /** Wrap the selected range in an input with marker (e.g. `**` or `` ` ``). */
 export function wrapInputSelection(
-  input: HTMLInputElement,
+  input: HTMLInputElement | HTMLTextAreaElement,
   marker: string,
 ): { value: string; start: number; end: number } {
   const start = input.selectionStart ?? input.value.length;
