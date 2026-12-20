@@ -6,6 +6,7 @@
   import { editorStore } from "./lib/state/editor.svelte";
   import { standardsStore } from "./lib/state/standards.svelte";
   import { pluginsStore } from "./lib/state/plugins.svelte";
+  import { keybindingsStore } from "./lib/state/keybindings.svelte";
   import VaultSwitcher from "./lib/components/VaultSwitcher.svelte";
   import FileTree from "./lib/components/FileTree.svelte";
   import EditorPane from "./lib/components/EditorPane.svelte";
@@ -109,28 +110,27 @@
       uiStore.openTutorial();
       return;
     }
-    const mod = e.ctrlKey || e.metaKey;
-    if (!mod || e.altKey) return;
+    if (document.querySelector("[data-recording-keybinding='true']")) return;
 
-    if (e.shiftKey && (e.key.toLowerCase() === "n" || e.code === "KeyN")) {
+    if (keybindingsStore.matches("newVault", e)) {
       e.preventDefault();
       vaultStore.newModalOpen = true;
-    } else if (!e.shiftKey && (e.key === "\\" || e.code === "Backslash")) {
+    } else if (keybindingsStore.matches("toggleSidebar", e)) {
       e.preventDefault();
       uiStore.toggleSidebar();
-    } else if (!e.shiftKey && (e.key === "," || e.code === "Comma")) {
+    } else if (keybindingsStore.matches("settings", e)) {
       e.preventDefault();
       uiStore.settingsOpen = !uiStore.settingsOpen;
-    } else if (!e.shiftKey && (e.key.toLowerCase() === "s" || e.code === "KeyS")) {
+    } else if (keybindingsStore.matches("save", e)) {
       e.preventDefault();
       void editorStore.saveNow();
-    } else if (e.key === "=" || e.key === "+") {
+    } else if (keybindingsStore.matches("zoomIn", e)) {
       e.preventDefault();
       uiStore.zoomIn();
-    } else if (e.key === "-") {
+    } else if (keybindingsStore.matches("zoomOut", e)) {
       e.preventDefault();
       uiStore.zoomOut();
-    } else if (e.key === "0") {
+    } else if (keybindingsStore.matches("zoomReset", e)) {
       e.preventDefault();
       uiStore.resetZoom();
     }

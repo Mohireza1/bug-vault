@@ -4,4 +4,4 @@ package version
 // Version is overridden at build time:
 //
 //	-ldflags "-X bug-vault/internal/version.Version=1.2.3"
-var Version = "0.8.5"
+var Version = "0.9.0"

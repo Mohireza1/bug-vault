@@ -213,10 +213,23 @@
     const nextState = ensureCaseState(id);
     nextState.status = status;
     nextState.updatedAt = new Date().toISOString();
-    onUpdateRun({ ...runMap, [id]: nextState });
-    if (advance && activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
-      const next = navList[activeNavIndex + 1];
-      if (next) onOpenRunner(next.tc.id);
+    const nextRunMap: QaseRunMap = { ...runMap, [id]: nextState };
+    onUpdateRun(nextRunMap);
+    if (advance && navList.length > 0) {
+      const startIdx = activeNavIndex >= 0 ? activeNavIndex + 1 : 0;
+      let target: QaseFlatCase | null = null;
+      for (let offset = 0; offset < navList.length; offset++) {
+        const candidate = navList[(startIdx + offset) % navList.length]!;
+        const st = nextRunMap[candidate.tc.id]?.status ?? "untested";
+        if (st === "untested" && candidate.tc.id !== id) {
+          target = candidate;
+          break;
+        }
+      }
+      if (!target && activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
+        target = navList[activeNavIndex + 1] ?? null;
+      }
+      if (target) onOpenRunner(target.tc.id);
     }
   }
 

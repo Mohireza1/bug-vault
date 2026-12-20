@@ -396,8 +396,30 @@ def test_example(page: Page) -> None:
     ctxMenu = { x: e.clientX, y: e.clientY, path, isDir, area: "sources" };
   }
 
-  function copyPath(relPath: string): void {
-    void navigator.clipboard.writeText(relPath).catch(() => {});
+  function joinOsPath(base: string, rel: string): string {
+    const sep = base.includes("\\") ? "\\" : "/";
+    const cleanBase = base.replace(/[\\/]+$/, "");
+    const cleanRel = rel.replace(/^[\\/]+/, "").replace(/[\\/]+/g, sep);
+    return cleanRel ? `${cleanBase}${sep}${cleanRel}` : cleanBase;
+  }
+
+  function resolveFullPath(targetPath: string): string {
+    if (targetPath.startsWith("@src/")) {
+      const rest = targetPath.slice("@src/".length);
+      const slash = rest.indexOf("/");
+      const id = slash === -1 ? rest : rest.slice(0, slash);
+      const sub = slash === -1 ? "" : rest.slice(slash + 1);
+      const srcObj = vaultStore.sources.find((s) => s.id === id);
+      if (srcObj) {
+        return sub ? joinOsPath(srcObj.path, sub) : srcObj.path;
+      }
+      return targetPath;
+    }
+    return vaultStore.activePath ? joinOsPath(vaultStore.activePath, targetPath) : targetPath;
+  }
+
+  function copyPath(text: string): void {
+    void navigator.clipboard.writeText(text).catch(() => {});
   }
 
   function sourceRootId(virtualPath: string): string | null {
@@ -498,7 +520,7 @@ def test_example(page: Page) -> None:
     if (targetPath.startsWith("@src/")) {
       const rootId = sourceRootId(targetPath);
       const srcObj = rootId ? vaultStore.sources.find((s) => s.id === rootId) : null;
-      const pathToCopy = srcObj ? srcObj.path : targetPath;
+      const fullPath = resolveFullPath(targetPath);
       if (m.isDir) {
         const items: MenuItem[] = [
           {
@@ -512,7 +534,7 @@ def test_example(page: Page) -> None:
             kind: "action",
             label: "Copy path",
             icon: "copy",
-            onSelect: () => copyPath(pathToCopy),
+            onSelect: () => copyPath(fullPath),
           },
           {
             kind: "action",
@@ -554,7 +576,7 @@ def test_example(page: Page) -> None:
           disabled: !!srcObj?.missing,
           onSelect: () => void vaultStore.openInExplorer(targetPath),
         },
-        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(pathToCopy) },
+        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(fullPath) },
       ];
       if (rootId) {
         items.push(
@@ -594,6 +616,12 @@ def test_example(page: Page) -> None:
         {
           kind: "action",
           label: "Copy path",
+          icon: "copy",
+          onSelect: () => copyPath(resolveFullPath(targetPath)),
+        },
+        {
+          kind: "action",
+          label: "Copy relative path",
           icon: "copy",
           onSelect: () => copyPath(targetPath),
         },
@@ -638,7 +666,18 @@ def test_example(page: Page) -> None:
         icon: "folder",
         onSelect: () => void vaultStore.openInExplorer(targetPath),
       },
-      { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
+      {
+        kind: "action",
+        label: "Copy path",
+        icon: "copy",
+        onSelect: () => copyPath(resolveFullPath(targetPath)),
+      },
+      {
+        kind: "action",
+        label: "Copy relative path",
+        icon: "copy",
+        onSelect: () => copyPath(targetPath),
+      },
       { kind: "separator" },
       {
         kind: "action",

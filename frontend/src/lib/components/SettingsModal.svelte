@@ -20,6 +20,13 @@
   } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
+  import {
+    KEYBINDING_DEFS,
+    eventToCombo,
+    formatComboParts,
+    keybindingsStore,
+    type KeybindingId,
+  } from "../state/keybindings.svelte";
 
   interface Props {
     info: AppInfo | null;
@@ -57,7 +64,37 @@
     return next;
   }
 
-  let activeTab = $state<"general" | "protocols" | "plugins" | "logs">("general");
+  let activeTab = $state<"general" | "keybindings" | "protocols" | "plugins" | "logs">("general");
+  let recordingBindingId = $state<KeybindingId | null>(null);
+  let bindingConflict = $state<string | null>(null);
+
+  const TAB_META = {
+    general: { title: "General", subtitle: "Appearance, layout, and editor behavior" },
+    keybindings: {
+      title: "Keybindings",
+      subtitle: "Click any shortcut to rebind it (works on non-Latin layouts)",
+    },
+    protocols: { title: "Protocols", subtitle: "Reusable release standards and sign-off rules" },
+    plugins: { title: "Plugins", subtitle: "Connect external services like Qase" },
+    logs: { title: "Logs", subtitle: "Recent diagnostic events from the app backend" },
+  } as const;
+
+  const globalBindings = KEYBINDING_DEFS.filter((d) => d.scope === "global");
+  const runnerBindings = KEYBINDING_DEFS.filter((d) => d.scope === "runner");
+
+  function stopRecording(): void {
+    recordingBindingId = null;
+    bindingConflict = null;
+  }
+
+  function startRecording(id: KeybindingId): void {
+    if (recordingBindingId === id) {
+      stopRecording();
+      return;
+    }
+    recordingBindingId = id;
+    bindingConflict = null;
+  }
   let configuringPluginId = $state<string | null>(null);
   let editing = $state(false);
   let draftId = $state("");
@@ -262,6 +299,7 @@
   $effect(() => {
     if (uiStore.settingsOpen) {
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      stopRecording();
       activeTab = "general";
       configuringPluginId = null;
       resetQaseForm();
@@ -274,14 +312,18 @@
       queueMicrotask(() => {
         dialogEl?.querySelector<HTMLElement>("button, input")?.focus();
       });
-    } else if (previousFocus) {
-      const target = previousFocus;
-      previousFocus = null;
-      queueMicrotask(() => target.focus());
+    } else {
+      stopRecording();
+      if (previousFocus) {
+        const target = previousFocus;
+        previousFocus = null;
+        queueMicrotask(() => target.focus());
+      }
     }
   });
 
   function close(): void {
+    stopRecording();
     uiStore.settingsOpen = false;
   }
 
@@ -476,6 +518,24 @@
 
   function handleKeydown(e: KeyboardEvent): void {
     if (!uiStore.settingsOpen) return;
+    if (recordingBindingId) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        stopRecording();
+        return;
+      }
+      const combo = eventToCombo(e);
+      if (!combo) return;
+      const conflict = keybindingsStore.findConflict(recordingBindingId, combo);
+      if (conflict) {
+        bindingConflict = `Already used by "${conflict.label}" in this scope.`;
+        return;
+      }
+      keybindingsStore.set(recordingBindingId, combo);
+      stopRecording();
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       if (configuringPluginId) {
@@ -539,189 +599,335 @@
   >
     <div
       bind:this={dialogEl}
-      class="flex max-h-[85vh] w-full flex-col rounded-lg border border-border bg-sidebar p-5 shadow-2xl {activeTab ===
-      'logs'
-        ? 'max-w-2xl'
-        : activeTab === 'protocols' || activeTab === 'plugins'
-          ? 'max-w-lg'
-          : 'max-w-md'}"
+      data-recording-keybinding={recordingBindingId ? "true" : undefined}
+      class="flex h-[620px] max-h-[86vh] w-full max-w-3xl overflow-hidden rounded-xl border border-border bg-sidebar shadow-2xl"
     >
-      <div class="mb-3 flex items-center justify-between">
-        <h2 id="settings-title" class="text-[15px] font-semibold text-text">Settings</h2>
-        <button
-          type="button"
-          onclick={close}
-          class="rounded p-1 text-subtle hover:bg-hover hover:text-text"
-          aria-label="Close"
-        >
-          <svg
-            class="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- Tabs -->
-      <div
-        class="mb-4 flex gap-1 border-b border-border"
-        role="tablist"
+      <!-- Left Navigation Rail -->
+      <nav
+        class="flex w-44 shrink-0 flex-col border-r border-border bg-bg/50 p-3"
         aria-label="Settings sections"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "general"}
-          onclick={() => {
-            activeTab = "general";
-            resetDragState();
-            editing = false;
-            protoError = null;
-          }}
-          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
-          'general'
-            ? 'border-accent text-text'
-            : 'border-transparent text-subtle hover:text-text'}"
-        >
-          General
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "protocols"}
-          onclick={() => {
-            activeTab = "protocols";
-            protoError = null;
-          }}
-          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
-          'protocols'
-            ? 'border-accent text-text'
-            : 'border-transparent text-subtle hover:text-text'}"
-        >
-          Protocols
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "plugins"}
-          onclick={() => {
-            activeTab = "plugins";
-            configuringPluginId = null;
-            resetQaseForm();
-            resetDragState();
-            editing = false;
-            void pluginsStore.load();
-          }}
-          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
-          'plugins'
-            ? 'border-accent text-text'
-            : 'border-transparent text-subtle hover:text-text'}"
-        >
-          Plugins
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "logs"}
-          onclick={() => {
-            activeTab = "logs";
-            configuringPluginId = null;
-            resetQaseForm();
-            resetDragState();
-            editing = false;
-            void loadLogs();
-          }}
-          class="-mb-px border-b-2 px-3 py-1.5 text-[12.5px] font-medium transition-colors {activeTab ===
-          'logs'
-            ? 'border-accent text-text'
-            : 'border-transparent text-subtle hover:text-text'}"
-        >
-          Logs
-        </button>
-      </div>
+        <div class="mb-3 px-2.5 pt-0.5 text-[13px] font-semibold tracking-tight text-text">
+          Settings
+        </div>
 
+        <div class="space-y-0.5" role="tablist" aria-orientation="vertical">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "general"}
+            onclick={() => {
+              activeTab = "general";
+              stopRecording();
+              resetDragState();
+              editing = false;
+              protoError = null;
+            }}
+            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {activeTab ===
+            'general'
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover/70 hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 {activeTab === 'general' ? 'text-accent' : 'text-subtle'}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1Z"
+              />
+            </svg>
+            General
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "keybindings"}
+            onclick={() => {
+              activeTab = "keybindings";
+              stopRecording();
+              resetDragState();
+              editing = false;
+              protoError = null;
+            }}
+            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {activeTab ===
+            'keybindings'
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover/70 hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 {activeTab === 'keybindings'
+                ? 'text-accent'
+                : 'text-subtle'}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
+            </svg>
+            Keybindings
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "protocols"}
+            onclick={() => {
+              activeTab = "protocols";
+              stopRecording();
+              protoError = null;
+            }}
+            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {activeTab ===
+            'protocols'
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover/70 hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 {activeTab === 'protocols'
+                ? 'text-accent'
+                : 'text-subtle'}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 11 3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            Protocols
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "plugins"}
+            onclick={() => {
+              activeTab = "plugins";
+              stopRecording();
+              configuringPluginId = null;
+              resetQaseForm();
+              resetDragState();
+              editing = false;
+              void pluginsStore.load();
+            }}
+            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {activeTab ===
+            'plugins'
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover/70 hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 {activeTab === 'plugins' ? 'text-accent' : 'text-subtle'}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 22v-5" />
+              <path d="M9 8V2" />
+              <path d="M15 8V2" />
+              <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+            </svg>
+            Plugins
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "logs"}
+            onclick={() => {
+              activeTab = "logs";
+              stopRecording();
+              configuringPluginId = null;
+              resetQaseForm();
+              resetDragState();
+              editing = false;
+              void loadLogs();
+            }}
+            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {activeTab ===
+            'logs'
+              ? 'bg-surface text-text'
+              : 'text-muted hover:bg-hover/70 hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 {activeTab === 'logs' ? 'text-accent' : 'text-subtle'}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 17l6-6-6-6" />
+              <path d="M12 19h8" />
+            </svg>
+            Logs
+          </button>
+        </div>
+
+        <div class="mt-auto border-t border-border/70 px-2.5 pt-3">
+          <button
+            type="button"
+            onclick={() => uiStore.openTutorial()}
+            class="mb-2 flex w-full items-center gap-2 rounded-md py-1 text-[11.5px] text-muted transition-colors hover:text-text"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0 text-subtle"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+            </svg>
+            Tutorial
+          </button>
+          <div class="font-mono text-[10.5px] text-subtle" data-selectable>
+            {info ? `v${info.version} · ${info.os}` : "Bug Vault"}
+          </div>
+        </div>
+      </nav>
+
+      <!-- Right Content Area -->
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="flex shrink-0 items-start justify-between border-b border-border px-6 py-4">
+          <div class="min-w-0">
+            <h2 id="settings-title" class="text-[15px] font-semibold text-text">
+              {TAB_META[activeTab].title}
+            </h2>
+            <p class="mt-0.5 text-[12px] text-subtle">{TAB_META[activeTab].subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onclick={close}
+            class="rounded-md p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+            aria-label="Close"
+          >
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">
       {#if activeTab === "general"}
-        <div class="space-y-4">
+        <div class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40">
           <!-- UI scale -->
-          <div>
-            <div class="mb-1.5 flex items-center justify-between">
-              <label for="setting-scale" class="text-[12px] font-medium text-muted">UI scale</label>
-              <div class="flex items-center gap-1.5">
-                <span class="font-mono text-[11.5px] text-text tabular-nums">
-                  {uiStore.percent}%
-                </span>
-                <button
-                  type="button"
-                  onclick={() => uiStore.resetZoom()}
-                  class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
-                >
-                  Reset
-                </button>
-              </div>
+          <div class="flex items-center justify-between gap-6 px-4 py-3.5">
+            <div class="min-w-0">
+              <label for="setting-scale" class="block text-[12.5px] font-medium text-text">
+                UI scale
+              </label>
+              <span class="text-[11.5px] text-subtle">Adjust interface zoom across the app</span>
             </div>
-            <input
-              id="setting-scale"
-              type="range"
-              min="0.8"
-              max="1.6"
-              step="0.1"
-              value={uiStore.scale}
-              oninput={(e) => uiStore.setScale(Number((e.currentTarget as HTMLInputElement).value))}
-              class="w-full accent-accent"
-            />
+            <div class="flex shrink-0 items-center gap-2.5">
+              <input
+                id="setting-scale"
+                type="range"
+                min="0.8"
+                max="1.6"
+                step="0.1"
+                value={uiStore.scale}
+                oninput={(e) =>
+                  uiStore.setScale(Number((e.currentTarget as HTMLInputElement).value))}
+                class="w-28 accent-accent"
+              />
+              <span class="w-10 text-right font-mono text-[11.5px] text-text tabular-nums">
+                {uiStore.percent}%
+              </span>
+              <button
+                type="button"
+                onclick={() => uiStore.resetZoom()}
+                class="rounded border border-border/80 px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+              >
+                Reset
+              </button>
+            </div>
           </div>
 
           <!-- Sidebar width -->
-          <div>
-            <div class="mb-1.5 flex items-center justify-between">
-              <label for="setting-sidebar" class="text-[12px] font-medium text-muted">
+          <div class="flex items-center justify-between gap-6 px-4 py-3.5">
+            <div class="min-w-0">
+              <label for="setting-sidebar" class="block text-[12.5px] font-medium text-text">
                 Sidebar width
               </label>
-              <div class="flex items-center gap-1.5">
-                <span class="font-mono text-[11.5px] text-text tabular-nums">
-                  {uiStore.sidebarWidth}px
-                </span>
-                <button
-                  type="button"
-                  onclick={() => uiStore.resetSidebarWidth()}
-                  class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
-                >
-                  Reset
-                </button>
-              </div>
+              <span class="text-[11.5px] text-subtle">Default Explorer pane width</span>
             </div>
-            <input
-              id="setting-sidebar"
-              type="range"
-              min={MIN_SIDEBAR_WIDTH}
-              max={MAX_SIDEBAR_WIDTH}
-              step="10"
-              value={uiStore.sidebarWidth}
-              oninput={(e) =>
-                uiStore.setSidebarWidth(Number((e.currentTarget as HTMLInputElement).value))}
-              class="w-full accent-accent"
-            />
+            <div class="flex shrink-0 items-center gap-2.5">
+              <input
+                id="setting-sidebar"
+                type="range"
+                min={MIN_SIDEBAR_WIDTH}
+                max={MAX_SIDEBAR_WIDTH}
+                step="10"
+                value={uiStore.sidebarWidth}
+                oninput={(e) =>
+                  uiStore.setSidebarWidth(Number((e.currentTarget as HTMLInputElement).value))}
+                class="w-28 accent-accent"
+              />
+              <span class="w-10 text-right font-mono text-[11.5px] text-text tabular-nums">
+                {uiStore.sidebarWidth}px
+              </span>
+              <button
+                type="button"
+                onclick={() => uiStore.resetSidebarWidth()}
+                class="rounded border border-border/80 px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+              >
+                Reset
+              </button>
+            </div>
           </div>
 
           <!-- Font -->
-          <div>
-            <span class="mb-1.5 block text-[12px] font-medium text-muted">Font</span>
-            <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="UI font">
+          <div class="flex items-center justify-between gap-6 px-4 py-3.5">
+            <div class="min-w-0">
+              <span class="block text-[12.5px] font-medium text-text">Interface font</span>
+              <span class="text-[11.5px] text-subtle">Vazirmatn recommended for RTL / Persian</span>
+            </div>
+            <div
+              class="flex shrink-0 items-center rounded-md border border-border bg-bg p-0.5"
+              role="group"
+              aria-label="UI font"
+            >
               {#each FONT_OPTIONS as opt (opt.id)}
                 <button
                   type="button"
                   onclick={() => uiStore.setFont(opt.id)}
                   aria-pressed={uiStore.font === opt.id}
                   style="font-family: {opt.css}"
-                  class="h-7 rounded border text-[11.5px] transition-colors {uiStore.font === opt.id
-                    ? 'border-accent bg-surface text-text'
-                    : 'border-border bg-bg/60 text-muted hover:border-subtle hover:text-text'}"
+                  class="h-7 rounded px-2.5 text-[11.5px] transition-colors {uiStore.font === opt.id
+                    ? 'bg-surface font-medium text-text'
+                    : 'text-subtle hover:text-text'}"
                 >
                   {opt.label}
                 </button>
@@ -730,51 +936,159 @@
           </div>
 
           <!-- Auto-save delay -->
-          <div>
-            <span class="mb-1.5 block text-[12px] font-medium text-muted">Auto-save delay</span>
-            <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Auto-save delay">
+          <div class="flex items-center justify-between gap-6 px-4 py-3.5">
+            <div class="min-w-0">
+              <span class="block text-[12.5px] font-medium text-text">Auto-save delay</span>
+              <span class="text-[11.5px] text-subtle">Time after typing before writing to disk</span>
+            </div>
+            <div
+              class="flex shrink-0 items-center rounded-md border border-border bg-bg p-0.5"
+              role="group"
+              aria-label="Auto-save delay"
+            >
               {#each AUTOSAVE_OPTIONS as ms (ms)}
                 <button
                   type="button"
                   onclick={() => uiStore.setAutosaveMs(ms)}
                   aria-pressed={uiStore.autosaveMs === ms}
-                  class="h-7 rounded border font-mono text-[11.5px] transition-colors {uiStore.autosaveMs ===
+                  class="h-7 rounded px-2.5 font-mono text-[11.5px] transition-colors {uiStore.autosaveMs ===
                   ms
-                    ? 'border-accent bg-surface text-text'
-                    : 'border-border bg-bg/60 text-muted hover:border-subtle hover:text-text'}"
+                    ? 'bg-surface font-medium text-text'
+                    : 'text-subtle hover:text-text'}"
                 >
                   {ms / 1000}s
                 </button>
               {/each}
             </div>
           </div>
-
-          <!-- About -->
-          <div class="border-t border-border pt-3">
-            <div class="flex items-center justify-between text-[12px]">
-              <span class="text-muted">Version</span>
-              <span class="font-mono text-text" data-selectable>
-                {info ? `v${info.version} · ${info.os}` : "—"}
-              </span>
-            </div>
-          </div>
         </div>
+      {:else if activeTab === "keybindings"}
+        <div class="space-y-5">
+          {#if bindingConflict}
+            <div
+              class="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[12px] text-danger"
+              role="alert"
+            >
+              {bindingConflict}
+            </div>
+          {/if}
 
-        <div class="mt-5 flex items-center justify-between">
-          <button
-            type="button"
-            onclick={() => uiStore.openTutorial()}
-            class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
-          >
-            Tutorial
-          </button>
-          <button
-            type="button"
-            onclick={close}
-            class="h-8 rounded border border-border bg-surface px-3.5 text-[12.5px] font-medium text-text hover:bg-hover"
-          >
-            Done
-          </button>
+          <div class="flex items-center justify-between">
+            <span class="text-[11.5px] font-semibold tracking-wider text-subtle uppercase">
+              Global
+            </span>
+            <button
+              type="button"
+              disabled={!keybindingsStore.hasAnyModified()}
+              onclick={() => {
+                stopRecording();
+                keybindingsStore.resetAll();
+              }}
+              class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+            >
+              Reset all
+            </button>
+          </div>
+
+          <div class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40">
+            {#each globalBindings as def (def.id)}
+              {@const isRecording = recordingBindingId === def.id}
+              {@const modified = keybindingsStore.isModified(def.id)}
+              <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                <div class="min-w-0">
+                  <div class="text-[12.5px] font-medium text-text">{def.label}</div>
+                  <div class="text-[11px] text-subtle">{def.description}</div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  {#if modified && !isRecording}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        stopRecording();
+                        keybindingsStore.reset(def.id);
+                      }}
+                      class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                      title="Reset to default"
+                    >
+                      Reset
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    onclick={() => startRecording(def.id)}
+                    class="inline-flex min-w-[92px] items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11.5px] transition-colors {isRecording
+                      ? 'border-accent bg-accent/15 font-medium text-accent'
+                      : 'border-border bg-sidebar hover:border-subtle'}"
+                    title={isRecording ? "Press keys… (Esc to cancel)" : "Click to change shortcut"}
+                  >
+                    {#if isRecording}
+                      Press keys…
+                    {:else}
+                      {#each formatComboParts(keybindingsStore.get(def.id)) as part, i (i)}
+                        <kbd
+                          class="rounded border border-border/80 bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-text"
+                        >
+                          {part}
+                        </kbd>
+                      {/each}
+                    {/if}
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+
+          <div class="text-[11.5px] font-semibold tracking-wider text-subtle uppercase">
+            Test Runner
+          </div>
+
+          <div class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40">
+            {#each runnerBindings as def (def.id)}
+              {@const isRecording = recordingBindingId === def.id}
+              {@const modified = keybindingsStore.isModified(def.id)}
+              <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                <div class="min-w-0">
+                  <div class="text-[12.5px] font-medium text-text">{def.label}</div>
+                  <div class="text-[11px] text-subtle">{def.description}</div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  {#if modified && !isRecording}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        stopRecording();
+                        keybindingsStore.reset(def.id);
+                      }}
+                      class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                      title="Reset to default"
+                    >
+                      Reset
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    onclick={() => startRecording(def.id)}
+                    class="inline-flex min-w-[92px] items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11.5px] transition-colors {isRecording
+                      ? 'border-accent bg-accent/15 font-medium text-accent'
+                      : 'border-border bg-sidebar hover:border-subtle'}"
+                    title={isRecording ? "Press keys… (Esc to cancel)" : "Click to change shortcut"}
+                  >
+                    {#if isRecording}
+                      Press keys…
+                    {:else}
+                      {#each formatComboParts(keybindingsStore.get(def.id)) as part, i (i)}
+                        <kbd
+                          class="rounded border border-border/80 bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-text"
+                        >
+                          {part}
+                        </kbd>
+                      {/each}
+                    {/if}
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
         </div>
       {:else if activeTab === "logs"}
         <div class="flex min-h-0 flex-1 flex-col gap-2.5">
@@ -1566,6 +1880,8 @@
           </div>
         </form>
       {/if}
+        </div>
+      </div>
     </div>
   </div>
 {/if}

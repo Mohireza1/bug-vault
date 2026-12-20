@@ -448,9 +448,17 @@ class EditorStore {
       const dataUrl = await readFileAsDataUrl(file);
       const comma = dataUrl.indexOf(",");
       const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-      const ext =
-        file.type === "image/jpeg" ? ".jpg" : file.type === "image/webp" ? ".webp" : ".png";
-      const fileName = file.name && file.name.includes(".") ? file.name : `screenshot${ext}`;
+      const extFromMime =
+        file.type === "image/jpeg"
+          ? ".jpg"
+          : file.type === "image/webp"
+            ? ".webp"
+            : file.type === "image/gif"
+              ? ".gif"
+              : file.type === "image/bmp"
+                ? ".bmp"
+                : ".png";
+      const fileName = file.name && file.name.includes(".") ? file.name : `screenshot${extFromMime}`;
       const relPath = await call(VaultService.SaveAttachment(fileName, base64));
       await vaultStore.refreshTree();
       return { relPath, dataUrl };

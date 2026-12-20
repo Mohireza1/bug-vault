@@ -13,6 +13,7 @@
     type QaseStepStatus,
   } from "../editor/qase";
   import { editorStore } from "../state/editor.svelte";
+  import { formatComboShort, keybindingsStore } from "../state/keybindings.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
 
   interface Props {
@@ -247,41 +248,36 @@
       onClose();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.key === "/" || e.code === "Slash") && !e.shiftKey) {
+    if (keybindingsStore.matches("runnerFocusNote", e)) {
       e.preventDefault();
       void focusNoteBox();
       return;
     }
-    if (e.key === "ArrowLeft" && canPrev) {
+    if (keybindingsStore.matches("runnerPrev", e) && canPrev) {
       e.preventDefault();
       onPrev();
       return;
     }
-    if (e.key === "ArrowRight" && canNext) {
+    if (keybindingsStore.matches("runnerNext", e) && canNext) {
       e.preventDefault();
       onNext();
       return;
     }
     if (e.repeat) return;
     if (activeTab === "history") return;
-    // Match by physical key code as well so shortcuts keep working on non-Latin
-    // (e.g. Persian) keyboard layouts.
-    const code = e.code;
-    const key = e.key.toLowerCase();
-    if (code === "KeyP" || key === "p") {
+    if (keybindingsStore.matches("runnerPass", e)) {
       e.preventDefault();
       applyCaseStatus("passed");
-    } else if (code === "KeyF" || key === "f") {
+    } else if (keybindingsStore.matches("runnerFail", e)) {
       e.preventDefault();
       applyCaseStatus("failed");
-    } else if (code === "KeyB" || key === "b") {
+    } else if (keybindingsStore.matches("runnerBlock", e)) {
       e.preventDefault();
       applyCaseStatus("blocked");
-    } else if (code === "KeyS" || key === "s") {
+    } else if (keybindingsStore.matches("runnerSkip", e)) {
       e.preventDefault();
       applyCaseStatus("skipped");
-    } else if (code === "KeyI" || key === "i") {
+    } else if (keybindingsStore.matches("runnerInvalid", e)) {
       e.preventDefault();
       applyCaseStatus("invalid");
     }
@@ -1060,8 +1056,14 @@
   <div
     class="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-sidebar px-4 py-2"
   >
-    <span class="hidden font-mono text-[10px] text-subtle xl:inline">
-      P/F/B/S/I · / note · ←/→ · Esc
+    <span
+      class="hidden truncate font-mono text-[10px] whitespace-nowrap text-subtle xl:inline"
+      title="Pass: {formatComboShort(keybindingsStore.get('runnerPass'))} · Fail: {formatComboShort(keybindingsStore.get('runnerFail'))} · Block: {formatComboShort(keybindingsStore.get('runnerBlock'))} · Skip: {formatComboShort(keybindingsStore.get('runnerSkip'))} · Invalid: {formatComboShort(keybindingsStore.get('runnerInvalid'))} · Note: {formatComboShort(keybindingsStore.get('runnerFocusNote'))}"
+    >
+      {formatComboShort(keybindingsStore.get("runnerPass"))}/{formatComboShort(keybindingsStore.get("runnerFail"))}/{formatComboShort(keybindingsStore.get("runnerBlock"))}/{formatComboShort(keybindingsStore.get("runnerSkip"))}/{formatComboShort(keybindingsStore.get("runnerInvalid"))}
+      · {formatComboShort(keybindingsStore.get("runnerFocusNote"))} note ·
+      {formatComboShort(keybindingsStore.get("runnerPrev"))}/{formatComboShort(keybindingsStore.get("runnerNext"))}
+      · Esc
     </span>
     <div class="ml-auto flex items-center gap-1.5">
       <button

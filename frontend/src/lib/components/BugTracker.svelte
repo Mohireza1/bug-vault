@@ -68,15 +68,24 @@
   let newSeverity = $state<BugSeverity>("medium");
   let newPriority = $state<BugPriority>("p2");
 
+  const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+
+  function isImageFile(file: File): boolean {
+    if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) return false;
+    return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
+  }
+
   async function saveImageFiles(files: File[]): Promise<string[]> {
     const saved: string[] = [];
     for (const file of files) {
-      if (!file.type.startsWith("image/")) continue;
+      if (!isImageFile(file)) continue;
       const res = await editorStore.savePastedImage(file);
       if (res) saved.push(res.relPath);
     }
     return saved;
   }
+
+  let fileDropBugId = $state<string | null>(null);
 
   async function handleComposerPaste(e: ClipboardEvent): Promise<void> {
     const items = Array.from(e.clipboardData?.items ?? []);
@@ -156,13 +165,42 @@
   }
 
   function onBugDragOver(e: DragEvent, id: string): void {
-    if (!dragBugId) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropBugId = id;
+    if (dragBugId) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      dropBugId = id;
+      return;
+    }
+    if (e.dataTransfer?.types.includes("Files")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      fileDropBugId = id;
+    }
+  }
+
+  function onBugDragLeave(e: DragEvent, id: string): void {
+    const current = e.currentTarget as HTMLElement | null;
+    const related = e.relatedTarget as Node | null;
+    if (related && current?.contains(related)) return;
+    if (fileDropBugId === id) fileDropBugId = null;
   }
 
   function onBugDrop(e: DragEvent, targetId: string): void {
+    if (!dragBugId && e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      e.preventDefault();
+      fileDropBugId = null;
+      const files = Array.from(e.dataTransfer.files);
+      void (async () => {
+        const added = await saveImageFiles(files);
+        if (added.length === 0 && !editorStore.saveError) {
+          editorStore.saveError = "Only PNG, JPEG, WebP, GIF, or BMP images can be attached.";
+          return;
+        }
+        appendBugAttachments(targetId, added);
+      })();
+      return;
+    }
+    fileDropBugId = null;
     if (sortBy !== "manual") return;
     if (!dragBugId) return;
     e.preventDefault();
@@ -362,6 +400,29 @@
     if (files.length === 0) return;
     const added = await saveImageFiles(files);
     appendBugAttachments(id, added);
+  }
+
+  async function handleWindowPaste(e: ClipboardEvent): Promise<void> {
+    if (mode !== "tracker") return;
+    if (bulkConfirm || document.querySelector('[role="dialog"]')) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+    const selectedVisible = visibleBugs.filter((b) => selectedIds[b.id]);
+    const targetId =
+      editingId ?? (selectedVisible.length === 1 ? (selectedVisible[0]?.id ?? null) : null);
+    if (!targetId) return;
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const files: File[] = [];
+    for (const item of items) {
+      if (item.type.startsWith("image/") && item.type !== "image/svg+xml") {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length === 0) return;
+    e.preventDefault();
+    const added = await saveImageFiles(files);
+    appendBugAttachments(targetId, added);
   }
 
   async function handleBugEditPaste(id: string, e: ClipboardEvent): Promise<void> {
@@ -698,6 +759,7 @@
   onpointercancel={handleWindowMouseUp}
   onblur={handleWindowMouseUp}
   onkeydown={handleWindowKey}
+  onpaste={(e) => void handleWindowPaste(e)}
 />
 
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
@@ -1310,17 +1372,22 @@
               draggable={sortBy === "manual" && dragArmedId === bug.id}
               ondragstart={(e) => onBugDragStart(e, bug.id)}
               ondragover={(e) => onBugDragOver(e, bug.id)}
+              ondragleave={(e) => onBugDragLeave(e, bug.id)}
               ondrop={(e) => onBugDrop(e, bug.id)}
-              ondragend={resetBugDrag}
+              ondragend={() => {
+                fileDropBugId = null;
+                resetBugDrag();
+              }}
               onmousedown={(e) => handleCardMouseDown(e, bug.id)}
               onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
               class="group rounded-md border px-2.5 py-1.5 transition-colors {isSelected
                 ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'
-                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {isDraggingBug
-                ? 'opacity-45'
-                : ''} {isDropBefore ? 'border-t-2 border-t-accent' : ''} {isDropAfter
-                ? 'border-b-2 border-b-accent'
-                : ''}"
+                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {fileDropBugId ===
+              bug.id
+                ? 'ring-2 ring-accent/70'
+                : ''} {isDraggingBug ? 'opacity-45' : ''} {isDropBefore
+                ? 'border-t-2 border-t-accent'
+                : ''} {isDropAfter ? 'border-b-2 border-b-accent' : ''}"
             >
               <div class="flex items-center gap-2">
                 <!-- Drag handle to reorder (isolated from drag-select) -->
@@ -1545,21 +1612,26 @@
                     </button>
                   </div>
                 {:else}
-                  <div
-                    class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-                  >
-                    <label
-                      class="cursor-pointer rounded p-1 text-subtle hover:bg-hover hover:text-text"
-                      title="Attach image"
+                  <div class="flex shrink-0 items-center gap-0.5">
+                    <input
+                      id="bug-attach-{bug.id}"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      class="sr-only"
+                      onchange={(e) => void handleBugFilePick(bug.id, e)}
+                    />
+                    <button
+                      type="button"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        document.getElementById(`bug-attach-${bug.id}`)?.click();
+                      }}
+                      onmousedown={(e) => e.stopPropagation()}
+                      class="cursor-pointer rounded p-1 text-subtle opacity-50 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-text hover:opacity-100"
+                      title="Attach image (or drag & drop / paste)"
                       aria-label="Attach image to {bug.title}"
                     >
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        class="hidden"
-                        onchange={(e) => void handleBugFilePick(bug.id, e)}
-                      />
                       <svg
                         class="h-3.5 w-3.5"
                         viewBox="0 0 24 24"
@@ -1574,11 +1646,11 @@
                           d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
                         />
                       </svg>
-                    </label>
+                    </button>
                     <button
                       type="button"
                       onclick={() => (confirmingDeleteId = bug.id)}
-                      class="rounded p-1 text-subtle hover:bg-danger/15 hover:text-danger"
+                      class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
                       title="Delete bug"
                       aria-label="Delete {bug.title}"
                     >

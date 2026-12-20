@@ -636,8 +636,12 @@ describe("EditorPane", () => {
 
     const { container } = render(EditorPane);
     const iframe = container.querySelector("iframe");
-    expect(iframe?.getAttribute("srcdoc")).toBe("<h1>Hello Report</h1>");
-    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    const srcdoc = iframe?.getAttribute("srcdoc") ?? "";
+    expect(srcdoc).toContain("/__preview__/reports/");
+    expect(srcdoc).toContain("<h1>Hello Report</h1>");
+    expect(iframe?.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-modals allow-popups",
+    );
     expect(iframe?.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
 
