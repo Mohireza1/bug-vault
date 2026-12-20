@@ -333,6 +333,52 @@
     commit();
   }
 
+  function appendBugAttachments(id: string, added: string[]): void {
+    if (added.length === 0) return;
+    bugs = bugs.map((b) => {
+      if (b.id !== id) return b;
+      const merged = [...(b.attachments ?? [])];
+      for (const p of added) {
+        if (!merged.includes(p)) merged.push(p);
+      }
+      return { ...b, attachments: merged };
+    });
+    commit();
+  }
+
+  function removeBugAttachment(id: string, path: string): void {
+    bugs = bugs.map((b) => {
+      if (b.id !== id) return b;
+      const next = (b.attachments ?? []).filter((p) => p !== path);
+      return next.length > 0 ? { ...b, attachments: next } : { ...b, attachments: undefined };
+    });
+    commit();
+  }
+
+  async function handleBugFilePick(id: string, e: Event): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (files.length === 0) return;
+    const added = await saveImageFiles(files);
+    appendBugAttachments(id, added);
+  }
+
+  async function handleBugEditPaste(id: string, e: ClipboardEvent): Promise<void> {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const files: File[] = [];
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length === 0) return;
+    e.preventDefault();
+    const added = await saveImageFiles(files);
+    appendBugAttachments(id, added);
+  }
+
   function startEdit(bug: BugEntry): void {
     editingId = bug.id;
     editValue = bug.title;
@@ -1317,6 +1363,7 @@
                       bind:value={editValue}
                       dir="auto"
                       onblur={() => commitEdit(bug.id)}
+                      onpaste={(e) => void handleBugEditPaste(bug.id, e)}
                       onkeydown={(e) => {
                         handleFormatShortcut(e, (v) => (editValue = v));
                         if (e.key === "Enter" && !e.isComposing) {
@@ -1498,31 +1545,65 @@
                     </button>
                   </div>
                 {:else}
-                  <button
-                    type="button"
-                    onclick={() => (confirmingDeleteId = bug.id)}
-                    class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
-                    title="Delete bug"
-                    aria-label="Delete {bug.title}"
+                  <div
+                    class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                   >
-                    <svg
-                      class="h-3.5 w-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
+                    <label
+                      class="cursor-pointer rounded p-1 text-subtle hover:bg-hover hover:text-text"
+                      title="Attach image"
+                      aria-label="Attach image to {bug.title}"
                     >
-                      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                    </svg>
-                  </button>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        class="hidden"
+                        onchange={(e) => void handleBugFilePick(bug.id, e)}
+                      />
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                        />
+                      </svg>
+                    </label>
+                    <button
+                      type="button"
+                      onclick={() => (confirmingDeleteId = bug.id)}
+                      class="rounded p-1 text-subtle hover:bg-danger/15 hover:text-danger"
+                      title="Delete bug"
+                      aria-label="Delete {bug.title}"
+                    >
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                      </svg>
+                    </button>
+                  </div>
                 {/if}
               </div>
               {#if bug.attachments && bug.attachments.length > 0}
                 <div class="mt-2 pl-7">
-                  <AttachmentChips paths={bug.attachments} />
+                  <AttachmentChips
+                    paths={bug.attachments}
+                    onRemove={(p) => removeBugAttachment(bug.id, p)}
+                  />
                 </div>
               {/if}
             </article>

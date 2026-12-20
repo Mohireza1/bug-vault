@@ -95,6 +95,13 @@ export function OpenInBrowser(relPath: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenInExplorer reveals a vault or linked-source file or folder in the OS file manager.
+ */
+export function OpenInExplorer(relPath: string): $CancellablePromise<void> {
+    return $Call.ByID(2516934996, relPath);
+}
+
+/**
  * OpenVault opens an existing folder as a vault, adds/moves it to the top of
  * the recent list, and returns the updated state.
  */

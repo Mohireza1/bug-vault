@@ -95,7 +95,8 @@ describe("FileTree", () => {
 
     const readmeItem = screen.getByRole("treeitem", { name: "README.md" });
     await fireEvent.contextMenu(readmeItem, { clientX: 80, clientY: 140 });
-    expect(screen.getByRole("menuitem", { name: /Open/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /^Open$/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /Open in Explorer/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /Copy path/ })).toBeTruthy();
   });
 

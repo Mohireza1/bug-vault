@@ -83,7 +83,13 @@
     kind: "rename" | "delete" | "create-file" | "create-folder";
   } | null>(null);
 
-  let ctxMenu = $state<{ x: number; y: number; path: string | null; isDir: boolean } | null>(null);
+  let ctxMenu = $state<{
+    x: number;
+    y: number;
+    path: string | null;
+    isDir: boolean;
+    area: "tree" | "sources";
+  } | null>(null);
 
   const firstPath = $derived(vaultStore.tree[0]?.relPath ?? null);
 
@@ -373,17 +379,83 @@ def test_example(page: Page) -> None:
     if (path) {
       vaultStore.selectNode(path);
     }
-    ctxMenu = { x: e.clientX, y: e.clientY, path, isDir };
+    ctxMenu = { x: e.clientX, y: e.clientY, path, isDir, area: "tree" };
+  }
+
+  function handleSourcesContextMenu(e: MouseEvent): void {
+    if (!vaultStore.activePath) return;
+    e.preventDefault();
+    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      "button[data-tree-path]",
+    );
+    const path = target?.dataset.treePath ?? null;
+    const isDir = target?.dataset.treeDir === "true";
+    if (path) {
+      vaultStore.selectNode(path);
+    }
+    ctxMenu = { x: e.clientX, y: e.clientY, path, isDir, area: "sources" };
   }
 
   function copyPath(relPath: string): void {
     void navigator.clipboard.writeText(relPath).catch(() => {});
   }
 
+  function sourceRootId(virtualPath: string): string | null {
+    if (!virtualPath.startsWith("@src/")) return null;
+    const rest = virtualPath.slice("@src/".length);
+    if (!rest || rest.includes("/")) return null;
+    return rest;
+  }
+
   const treeMenuItems = $derived.by((): MenuItem[] => {
     const m = ctxMenu;
     if (!m) return [];
     if (!m.path) {
+      if (m.area === "sources") {
+        return [
+          {
+            kind: "action",
+            label: "Link source file",
+            icon: "file",
+            onSelect: () => void vaultStore.addSourceFile(),
+          },
+          {
+            kind: "action",
+            label: "Link source folder",
+            icon: "folder",
+            onSelect: () => void vaultStore.addSource(),
+          },
+          { kind: "separator" },
+          {
+            kind: "action",
+            label: "Copy all source paths",
+            icon: "copy",
+            disabled: vaultStore.sources.length === 0,
+            onSelect: () => void vaultStore.copyAllSourcePaths(),
+          },
+          {
+            kind: "action",
+            label: "Expand all",
+            icon: "folder",
+            disabled: vaultStore.sources.length === 0,
+            onSelect: () => vaultStore.expandAllSources(),
+          },
+          {
+            kind: "action",
+            label: "Collapse all",
+            icon: "clear",
+            disabled: vaultStore.sources.length === 0,
+            onSelect: () => vaultStore.collapseAllSources(),
+          },
+          { kind: "separator" },
+          {
+            kind: "action",
+            label: "Refresh",
+            icon: "refresh",
+            onSelect: () => void vaultStore.refreshTree(),
+          },
+        ];
+      }
       return [
         { kind: "action", label: "New file", icon: "file", onSelect: () => startCreate("file") },
         {
@@ -391,6 +463,27 @@ def test_example(page: Page) -> None:
           label: "New folder",
           icon: "folder",
           onSelect: () => startCreate("folder"),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Open in Explorer",
+          icon: "folder",
+          onSelect: () => void vaultStore.openInExplorer(""),
+        },
+        {
+          kind: "action",
+          label: "Expand all",
+          icon: "folder",
+          disabled: vaultStore.tree.length === 0,
+          onSelect: () => vaultStore.expandAllTree(),
+        },
+        {
+          kind: "action",
+          label: "Collapse all",
+          icon: "clear",
+          disabled: vaultStore.tree.length === 0,
+          onSelect: () => vaultStore.collapseAllTree(),
         },
         { kind: "separator" },
         {
@@ -403,13 +496,23 @@ def test_example(page: Page) -> None:
     }
     const targetPath = m.path;
     if (targetPath.startsWith("@src/")) {
+      const rootId = sourceRootId(targetPath);
+      const srcObj = rootId ? vaultStore.sources.find((s) => s.id === rootId) : null;
+      const pathToCopy = srcObj ? srcObj.path : targetPath;
       if (m.isDir) {
-        return [
+        const items: MenuItem[] = [
+          {
+            kind: "action",
+            label: "Open in Explorer",
+            icon: "folder",
+            disabled: !!srcObj?.missing,
+            onSelect: () => void vaultStore.openInExplorer(targetPath),
+          },
           {
             kind: "action",
             label: "Copy path",
             icon: "copy",
-            onSelect: () => copyPath(targetPath),
+            onSelect: () => copyPath(pathToCopy),
           },
           {
             kind: "action",
@@ -418,20 +521,54 @@ def test_example(page: Page) -> None:
             onSelect: () => void vaultStore.refreshTree(),
           },
         ];
+        if (rootId) {
+          items.push(
+            { kind: "separator" },
+            {
+              kind: "action",
+              label: "Unlink source",
+              icon: "trash",
+              danger: true,
+              onSelect: () => void vaultStore.removeSource(rootId),
+            },
+          );
+        }
+        return items;
       }
-      return [
+      const items: MenuItem[] = [
         {
           kind: "action",
           label: "Open",
           icon: "open",
+          disabled: !!srcObj?.missing,
           onSelect: () => {
             vaultStore.selectNode(targetPath);
             standardsStore.viewOpen = false;
             void editorStore.open(targetPath);
           },
         },
-        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
+        {
+          kind: "action",
+          label: "Open in Explorer",
+          icon: "folder",
+          disabled: !!srcObj?.missing,
+          onSelect: () => void vaultStore.openInExplorer(targetPath),
+        },
+        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(pathToCopy) },
       ];
+      if (rootId) {
+        items.push(
+          { kind: "separator" },
+          {
+            kind: "action",
+            label: "Unlink source",
+            icon: "trash",
+            danger: true,
+            onSelect: () => void vaultStore.removeSource(rootId),
+          },
+        );
+      }
+      return items;
     }
     if (m.isDir) {
       return [
@@ -450,12 +587,23 @@ def test_example(page: Page) -> None:
         { kind: "separator" },
         {
           kind: "action",
+          label: "Open in Explorer",
+          icon: "folder",
+          onSelect: () => void vaultStore.openInExplorer(targetPath),
+        },
+        {
+          kind: "action",
+          label: "Copy path",
+          icon: "copy",
+          onSelect: () => copyPath(targetPath),
+        },
+        {
+          kind: "action",
           label: "Rename",
           icon: "rename",
           shortcut: "F2",
           onSelect: () => (pendingAction = { path: targetPath, kind: "rename" }),
         },
-        { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
         {
           kind: "action",
           label: "Refresh",
@@ -483,6 +631,12 @@ def test_example(page: Page) -> None:
           standardsStore.viewOpen = false;
           void editorStore.open(targetPath);
         },
+      },
+      {
+        kind: "action",
+        label: "Open in Explorer",
+        icon: "folder",
+        onSelect: () => void vaultStore.openInExplorer(targetPath),
       },
       { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
       { kind: "separator" },
@@ -561,6 +715,50 @@ def test_example(page: Page) -> None:
           <path d="M12 11v4M10 13h4" />
         </svg>
       </button>
+      <button
+        type="button"
+        onclick={() => vaultStore.expandAllTree()}
+        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        title="Expand all folders"
+        aria-label="Expand all folders"
+        disabled={!vaultStore.activePath || vaultStore.tree.length === 0}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m7 15 5 5 5-5" />
+          <path d="m7 9 5-5 5 5" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        onclick={() => vaultStore.collapseAllTree()}
+        class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+        title="Collapse all folders"
+        aria-label="Collapse all folders"
+        disabled={!vaultStore.activePath || vaultStore.tree.length === 0}
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m7 20 5-5 5 5" />
+          <path d="m7 4 5 5 5-5" />
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -609,32 +807,106 @@ def test_example(page: Page) -> None:
   </div>
 
   {#if vaultStore.activePath}
-    <!-- Draggable & keyboard-accessible Sources panel divider -->
-    <button
-      type="button"
-      aria-label="Resize sources panel"
-      onmousedown={startSourcesResize}
-      onkeydown={(e) => {
-        if (e.key === "ArrowUp") {
-          e.preventDefault();
-          uiStore.setSourcesHeight(uiStore.sourcesHeight + 16);
-        } else if (e.key === "ArrowDown") {
-          e.preventDefault();
-          uiStore.setSourcesHeight(uiStore.sourcesHeight - 16);
-        }
-      }}
-      class="h-1 shrink-0 cursor-row-resize border-t border-border bg-transparent p-0 transition-colors hover:bg-accent/50 {resizingSources
-        ? 'bg-accent'
-        : ''}"
-    ></button>
+    {#if !uiStore.sourcesCollapsed}
+      <!-- Draggable & keyboard-accessible Sources panel divider -->
+      <button
+        type="button"
+        aria-label="Resize sources panel"
+        onmousedown={startSourcesResize}
+        onkeydown={(e) => {
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            uiStore.setSourcesHeight(uiStore.sourcesHeight + 16);
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            uiStore.setSourcesHeight(uiStore.sourcesHeight - 16);
+          }
+        }}
+        class="h-1 shrink-0 cursor-row-resize border-t border-border bg-transparent p-0 transition-colors hover:bg-accent/50 {resizingSources
+          ? 'bg-accent'
+          : ''}"
+      ></button>
+    {/if}
 
     <div
-      class="flex min-h-0 shrink-0 flex-col px-1.5 pt-1 pb-1.5"
-      style="height: {uiStore.sourcesHeight}px"
+      class="flex min-h-0 shrink-0 flex-col px-1.5 pt-1 pb-1.5 {uiStore.sourcesCollapsed
+        ? 'border-t border-border'
+        : ''}"
+      style={uiStore.sourcesCollapsed ? undefined : `height: ${uiStore.sourcesHeight}px`}
+      oncontextmenu={handleSourcesContextMenu}
+      role="region"
+      aria-label="Sources"
     >
-      <div class="flex shrink-0 items-center justify-between px-1.5 pb-1">
-        <span class="text-[11px] font-medium text-subtle">Sources</span>
+      <div class="flex shrink-0 items-center justify-between px-1.5 {uiStore.sourcesCollapsed ? '' : 'pb-1'}">
+        <button
+          type="button"
+          onclick={() => uiStore.toggleSourcesCollapsed()}
+          aria-expanded={!uiStore.sourcesCollapsed}
+          class="flex min-w-0 flex-1 items-center gap-1 rounded py-0.5 text-left text-[11px] font-medium text-subtle transition-colors hover:text-text"
+        >
+          <svg
+            class="h-3 w-3 shrink-0 transition-transform {uiStore.sourcesCollapsed
+              ? ''
+              : 'rotate-90'}"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+          <span>Sources</span>
+        </button>
         <div class="flex items-center gap-0.5">
+          {#if !uiStore.sourcesCollapsed}
+            <button
+              type="button"
+              onclick={() => vaultStore.expandAllSources()}
+              disabled={vaultStore.sources.length === 0}
+              class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-35"
+              title="Expand all sources"
+              aria-label="Expand all sources"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m7 15 5 5 5-5" />
+                <path d="m7 9 5-5 5 5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onclick={() => vaultStore.collapseAllSources()}
+              disabled={vaultStore.sources.length === 0}
+              class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-35"
+              title="Collapse all sources"
+              aria-label="Collapse all sources"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m7 20 5-5 5 5" />
+                <path d="m7 4 5 5 5-5" />
+              </svg>
+            </button>
+          {/if}
           <button
             type="button"
             onclick={() => void vaultStore.copyAllSourcePaths()}
@@ -720,6 +992,7 @@ def test_example(page: Page) -> None:
         </div>
       </div>
 
+      {#if !uiStore.sourcesCollapsed}
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if vaultStore.sources.length === 0}
           <p class="px-2 py-1 text-[11.5px] text-subtle">No linked sources.</p>
@@ -870,6 +1143,7 @@ def test_example(page: Page) -> None:
           {/each}
         {/if}
       </div>
+      {/if}
     </div>
   {/if}
 </div>

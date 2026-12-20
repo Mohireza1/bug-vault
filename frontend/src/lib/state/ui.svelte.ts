@@ -2,6 +2,7 @@ const SCALE_KEY = "bugvault:ui-scale";
 const SIDEBAR_KEY = "bugvault:sidebar-width";
 const RUNNER_KEY = "bugvault:runner-width";
 const SOURCES_KEY = "bugvault:sources-height";
+const SOURCES_COLLAPSED_KEY = "bugvault:sources-collapsed";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
 const FONT_KEY = "bugvault:ui-font";
 const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
@@ -130,6 +131,7 @@ class UiStore {
     ),
   );
 
+  sourcesCollapsed = $state(readNumber(SOURCES_COLLAPSED_KEY, 0) === 1);
   sidebarHidden = $state(false);
 
   autosaveMs = $state(
@@ -222,6 +224,11 @@ class UiStore {
   setSourcesHeight(height: number): void {
     this.sourcesHeight = clamp(Math.round(height), MIN_SOURCES_HEIGHT, MAX_SOURCES_HEIGHT);
     writeNumber(SOURCES_KEY, this.sourcesHeight);
+  }
+
+  toggleSourcesCollapsed(): void {
+    this.sourcesCollapsed = !this.sourcesCollapsed;
+    writeNumber(SOURCES_COLLAPSED_KEY, this.sourcesCollapsed ? 1 : 0);
   }
 
   toggleSidebar(): void {

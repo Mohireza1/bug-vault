@@ -770,6 +770,69 @@ func (s *VaultService) OpenInBrowser(relPath string) error {
 	return nil
 }
 
+// OpenInExplorer reveals a vault or linked-source file or folder in the OS file manager.
+func (s *VaultService) OpenInExplorer(relPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	active, err := s.requireActive()
+	if err != nil {
+		return err
+	}
+	var target string
+	if strings.TrimSpace(relPath) == "" || strings.TrimSpace(relPath) == "." {
+		target = active
+	} else {
+		base, inner, err := vault.ResolveTarget(active, relPath)
+		if err != nil {
+			return mapVaultError(err)
+		}
+		if inner == "" || inner == "." {
+			target = base
+		} else {
+			full, err := vault.ResolveFilePath(base, inner)
+			if err != nil {
+				return mapVaultError(err)
+			}
+			target = full
+		}
+	}
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return mapVaultError(err)
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		if info.IsDir() {
+			cmd = exec.Command("explorer.exe", abs)
+		} else {
+			cmd = exec.Command("explorer.exe", "/select,"+abs)
+		}
+	case "darwin":
+		if info.IsDir() {
+			cmd = exec.Command("open", abs)
+		} else {
+			cmd = exec.Command("open", "-R", abs)
+		}
+	default:
+		dir := abs
+		if !info.IsDir() {
+			dir = filepath.Dir(abs)
+		}
+		cmd = exec.Command("xdg-open", dir)
+	}
+	if err := cmd.Start(); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
 // ParseTestFile parses a Playwright TypeScript/JavaScript, Python, or JMeter test file
 // into structured suites, descriptions, tags, steps, and static states.
 func (s *VaultService) ParseTestFile(relPath string) (tests.FileReport, error) {

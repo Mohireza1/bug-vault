@@ -368,6 +368,59 @@ class VaultStore {
     this.expanded[relPath] = !this.expanded[relPath];
   }
 
+  private collectDirPaths(nodes: TreeNode[], out: string[]): void {
+    for (const node of nodes) {
+      if (node.isDir) {
+        out.push(node.relPath);
+        if (node.children) this.collectDirPaths(node.children, out);
+      }
+    }
+  }
+
+  expandAllTree(): void {
+    const dirs: string[] = [];
+    this.collectDirPaths(this.tree, dirs);
+    const next: Record<string, boolean> = { ...this.expanded };
+    for (const d of dirs) next[d] = true;
+    this.expanded = next;
+  }
+
+  collapseAllTree(): void {
+    const next: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(this.expanded)) {
+      if (k.startsWith("@src/")) next[k] = v;
+    }
+    this.expanded = next;
+  }
+
+  expandAllSources(): void {
+    const next: Record<string, boolean> = { ...this.expanded };
+    for (const src of this.sources) {
+      if (!src.isDir) continue;
+      next[`@src/${src.id}`] = true;
+      const dirs: string[] = [];
+      if (src.children) this.collectDirPaths(src.children, dirs);
+      for (const d of dirs) next[d] = true;
+    }
+    this.expanded = next;
+  }
+
+  collapseAllSources(): void {
+    const next: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(this.expanded)) {
+      if (!k.startsWith("@src/")) next[k] = v;
+    }
+    this.expanded = next;
+  }
+
+  async openInExplorer(relPath: string): Promise<void> {
+    try {
+      await call(VaultService.OpenInExplorer(relPath));
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   selectNode(relPath: string): void {
     this.selectedPath = relPath;
   }
