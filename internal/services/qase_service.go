@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +140,102 @@ func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRel
 	return text, nil
 }
 
+func (s *QaseService) resolvePushAttachments(ctx context.Context, client *qase.Client, projectCode string, results []qase.ResultInput) error {
+	hasAny := false
+	for _, r := range results {
+		if len(r.Attachments) > 0 {
+			hasAny = true
+			break
+		}
+		for _, st := range r.Steps {
+			if len(st.Attachments) > 0 {
+				hasAny = true
+				break
+			}
+		}
+		if hasAny {
+			break
+		}
+	}
+	if !hasAny {
+		return nil
+	}
+
+	s.mu.Lock()
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if active == "" {
+		return apperr.New(apperr.KindNotFound, "no active vault")
+	}
+
+	const maxUploadBytes int64 = 32 << 20
+	cache := make(map[string]string)
+	uploadList := func(paths []string) ([]string, error) {
+		if len(paths) == 0 {
+			return nil, nil
+		}
+		hashes := make([]string, 0, len(paths))
+		seenHash := make(map[string]bool, len(paths))
+		for _, rel := range paths {
+			rel = strings.TrimSpace(rel)
+			if rel == "" {
+				continue
+			}
+			full, err := vault.ResolveFilePath(active, rel)
+			if err != nil {
+				return nil, mapVaultError(err)
+			}
+			cacheKey := filepath.Clean(full)
+			if runtime.GOOS == "windows" {
+				cacheKey = strings.ToLower(cacheKey)
+			}
+			h, ok := cache[cacheKey]
+			if !ok {
+				info, err := os.Stat(full)
+				if err != nil {
+					return nil, apperr.New(apperr.KindIO, err.Error())
+				}
+				if info.Size() == 0 {
+					return nil, apperr.New(apperr.KindInvalid, "attachment is empty: "+rel)
+				}
+				if info.Size() > maxUploadBytes {
+					return nil, apperr.New(apperr.KindInvalid, "attachment exceeds Qase 32 MB limit: "+rel)
+				}
+				data, err := os.ReadFile(full)
+				if err != nil {
+					return nil, apperr.New(apperr.KindIO, err.Error())
+				}
+				h, err = client.UploadAttachment(ctx, projectCode, filepath.Base(full), data)
+				if err != nil {
+					return nil, mapQaseError(err)
+				}
+				cache[cacheKey] = h
+			}
+			if !seenHash[h] {
+				seenHash[h] = true
+				hashes = append(hashes, h)
+			}
+		}
+		return hashes, nil
+	}
+
+	for i := range results {
+		hashes, err := uploadList(results[i].Attachments)
+		if err != nil {
+			return err
+		}
+		results[i].Attachments = hashes
+		for j := range results[i].Steps {
+			sHashes, err := uploadList(results[i].Steps[j].Attachments)
+			if err != nil {
+				return err
+			}
+			results[i].Steps[j].Attachments = sHashes
+		}
+	}
+	return nil
+}
+
 // ListRuns returns existing test runs for a Qase project code.
 func (s *QaseService) ListRuns(projectCode string) ([]qase.RunSummary, error) {
 	client, err := s.newClient()
@@ -165,6 +264,11 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	// Upload and validate attachments BEFORE creating a new Qase run so any
+	// attachment failure never leaves an empty orphaned run behind.
+	if err := s.resolvePushAttachments(ctx, client, projectCode, results); err != nil {
+		return qase.PushRunSummary{}, err
+	}
 	created := false
 	targetRunID := runID
 	if targetRunID <= 0 {

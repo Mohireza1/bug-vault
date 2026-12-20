@@ -31,6 +31,7 @@
       title: string,
       qaseSeverity: string,
       qasePriority: string,
+      attachments?: string[],
     ) => Promise<{ ok: boolean; error?: string }>;
   }
 
@@ -157,15 +158,22 @@
 
   function ensureCaseState(caseId: number): QaseCaseRunState {
     const cur = runMap[caseId];
-    return cur
-      ? {
-          status: cur.status,
-          steps: { ...cur.steps },
-          stepNotes: cur.stepNotes ? { ...cur.stepNotes } : {},
-          note: cur.note,
-          updatedAt: cur.updatedAt,
-        }
-      : { status: "untested", steps: {}, stepNotes: {} };
+    if (!cur) {
+      return { status: "untested", steps: {}, stepNotes: {}, stepAttachments: {}, attachments: [] };
+    }
+    const clonedStepAtts: Record<number, string[]> = {};
+    for (const [k, v] of Object.entries(cur.stepAttachments ?? {})) {
+      clonedStepAtts[Number(k)] = [...v];
+    }
+    return {
+      status: cur.status,
+      steps: { ...cur.steps },
+      stepNotes: cur.stepNotes ? { ...cur.stepNotes } : {},
+      stepAttachments: clonedStepAtts,
+      note: cur.note,
+      attachments: cur.attachments ? [...cur.attachments] : [],
+      updatedAt: cur.updatedAt,
+    };
   }
 
   function setCaseStatus(status: QaseRunResult, advance = false): void {
@@ -220,6 +228,56 @@
     const id = activeFlatCase.tc.id;
     const nextState = ensureCaseState(id);
     nextState.stepNotes = { ...(nextState.stepNotes ?? {}), [stepIndex]: note };
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function setAttachments(attachments: string[]): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.attachments = attachments;
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function appendAttachments(added: string[]): void {
+    if (!activeFlatCase || added.length === 0) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    const merged = [...(nextState.attachments ?? [])];
+    for (const p of added) {
+      if (!merged.includes(p)) merged.push(p);
+    }
+    nextState.attachments = merged;
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function appendStepAttachments(stepIndex: number, added: string[]): void {
+    if (!activeFlatCase || added.length === 0) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    const merged = [...(nextState.stepAttachments?.[stepIndex] ?? [])];
+    for (const p of added) {
+      if (!merged.includes(p)) merged.push(p);
+    }
+    nextState.stepAttachments = {
+      ...(nextState.stepAttachments ?? {}),
+      [stepIndex]: merged,
+    };
+    nextState.updatedAt = new Date().toISOString();
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function setStepAttachments(stepIndex: number, attachments: string[]): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.stepAttachments = {
+      ...(nextState.stepAttachments ?? {}),
+      [stepIndex]: attachments,
+    };
     nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
   }
@@ -653,7 +711,11 @@
         onSetCaseStatus={setCaseStatus}
         onSetStepStatus={setStepStatus}
         onSetStepNote={setStepNote}
+        onSetStepAttachments={setStepAttachments}
+        onAppendStepAttachments={appendStepAttachments}
         onSetNote={setNote}
+        onSetAttachments={setAttachments}
+        onAppendAttachments={appendAttachments}
         {onLogBug}
         onResetCase={resetActiveCase}
         onToggleAutoAdvance={() => (autoAdvance = !autoAdvance)}

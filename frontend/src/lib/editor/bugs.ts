@@ -17,6 +17,7 @@ export interface BugEntry {
   priority: BugPriority;
   created: string;
   completed: string | null;
+  attachments?: string[];
   extras?: ExtraField[];
 }
 
@@ -30,6 +31,14 @@ export interface ParsedBugFile {
 const TASK_RE = /^-\s+\[([ xX])\]\s+(.*)$/;
 const CODE_SPAN_RE = /`[^`]*`/g;
 const FIELD_RE = /\[([a-zA-Z_]+)::\s*([^\]]*)\]/g;
+
+function encodeAttachmentPath(p: string): string {
+  return p.replaceAll("%", "%25").replaceAll(",", "%2C").replaceAll("]", "%5D");
+}
+
+function decodeAttachmentPath(p: string): string {
+  return p.replaceAll("%5D", "]").replaceAll("%2C", ",").replaceAll("%25", "%");
+}
 
 /** Format a local Date as `YYYY-MM-DD HH:mm`. */
 export function formatTimestamp(date: Date = new Date()): string {
@@ -58,8 +67,9 @@ export function createBug(
   severity: BugSeverity = "medium",
   priority: BugPriority = "p2",
   now: Date = new Date(),
+  attachments?: string[],
 ): BugEntry {
-  return {
+  const entry: BugEntry = {
     id: nextId(),
     done: false,
     title: title.trim(),
@@ -68,6 +78,10 @@ export function createBug(
     created: formatTimestamp(now),
     completed: null,
   };
+  if (attachments && attachments.length > 0) {
+    entry.attachments = [...attachments];
+  }
+  return entry;
 }
 
 /** Toggle a bug's completion state, enforcing automatic completed timestamp. */
@@ -105,6 +119,7 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
     const done = match[1].toLowerCase() === "x";
     const rest = match[2];
     const fields: Record<string, string> = {};
+    const parsedAttachments: string[] = [];
     const extras: ExtraField[] = [];
 
     // Protect inline code spans so literal `[priority:: p0]` inside backticks is never parsed.
@@ -119,7 +134,14 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
       .replace(FIELD_RE, (_all, k: string, v: string) => {
         const keyLower = k.toLowerCase();
         const trimmedVal = v.trim();
-        if (
+        if (keyLower === "attachments") {
+          for (const rawItem of trimmedVal.split(",")) {
+            const decoded = decodeAttachmentPath(rawItem.trim());
+            if (decoded && !parsedAttachments.includes(decoded)) {
+              parsedAttachments.push(decoded);
+            }
+          }
+        } else if (
           keyLower === "severity" ||
           keyLower === "priority" ||
           keyLower === "created" ||
@@ -150,6 +172,9 @@ export function parseBugFile(raw: string, now: Date = new Date()): ParsedBugFile
       created,
       completed,
     };
+    if (parsedAttachments.length > 0) {
+      entry.attachments = parsedAttachments;
+    }
     if (extras.length > 0) {
       entry.extras = extras;
     }
@@ -181,6 +206,9 @@ export function formatBugLine(bug: BugEntry): string {
   ];
   if (bug.done && bug.completed) {
     parts.push(`[completed:: ${bug.completed}]`);
+  }
+  if (bug.attachments && bug.attachments.length > 0) {
+    parts.push(`[attachments:: ${bug.attachments.map(encodeAttachmentPath).join(", ")}]`);
   }
   for (const extra of bug.extras ?? []) {
     parts.push(`[${extra.key}:: ${extra.value}]`);

@@ -15,6 +15,7 @@
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
+  import AttachmentChips from "./AttachmentChips.svelte";
   import DatePicker from "./DatePicker.svelte";
   import FilterPopover from "./FilterPopover.svelte";
 
@@ -60,8 +61,59 @@
 
   let newTitle = $state("");
   let newTitleEl = $state<HTMLTextAreaElement | null>(null);
+  let newAttachments = $state<string[]>([]);
+  let attachInputEl = $state<HTMLInputElement | null>(null);
+  let attaching = $state(false);
   let newSeverity = $state<BugSeverity>("medium");
   let newPriority = $state<BugPriority>("p2");
+
+  async function saveImageFiles(files: File[]): Promise<string[]> {
+    const saved: string[] = [];
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      const res = await editorStore.savePastedImage(file);
+      if (res) saved.push(res.relPath);
+    }
+    return saved;
+  }
+
+  async function handleComposerPaste(e: ClipboardEvent): Promise<void> {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const files: File[] = [];
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length === 0) return;
+    e.preventDefault();
+    attaching = true;
+    try {
+      const added = await saveImageFiles(files);
+      if (added.length > 0) {
+        newAttachments = [...newAttachments, ...added];
+      }
+    } finally {
+      attaching = false;
+    }
+  }
+
+  async function handleComposerFilePick(e: Event): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (files.length === 0) return;
+    attaching = true;
+    try {
+      const added = await saveImageFiles(files);
+      if (added.length > 0) {
+        newAttachments = [...newAttachments, ...added];
+      }
+    } finally {
+      attaching = false;
+    }
+  }
 
   function autoResizeNewTitle(): void {
     if (!newTitleEl) return;
@@ -184,11 +236,13 @@
 
   function addBug(e?: SubmitEvent): void {
     e?.preventDefault();
+    if (attaching) return;
     const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
-    bugs = [createBug(title, newSeverity, newPriority), ...bugs];
+    bugs = [createBug(title, newSeverity, newPriority, new Date(), newAttachments), ...bugs];
     if (statusFilter === "done") statusFilter = "open";
     newTitle = "";
+    newAttachments = [];
     if (newTitleEl) {
       newTitleEl.style.height = "auto";
     }
@@ -686,6 +740,7 @@
               rows="1"
               dir="auto"
               oninput={autoResizeNewTitle}
+              onpaste={(e) => void handleComposerPaste(e)}
               onkeydown={(e) => {
                 handleFormatShortcut(e, (v) => {
                   newTitle = v;
@@ -696,17 +751,57 @@
                   addBug();
                 }
               }}
-              placeholder="Add a bug…"
+              placeholder="Add a bug… (paste screenshot or attach)"
               aria-label="New bug title"
               class="max-h-[160px] min-h-[36px] min-w-0 flex-1 resize-none overflow-y-auto rounded-md border border-border bg-bg px-3 py-2 text-[13.5px] leading-snug text-text placeholder:text-subtle focus:border-accent focus:outline-none"
             ></textarea>
+            <input
+              bind:this={attachInputEl}
+              type="file"
+              accept="image/*"
+              multiple
+              onchange={(e) => void handleComposerFilePick(e)}
+              class="hidden"
+              tabindex="-1"
+            />
+            <button
+              type="button"
+              onclick={() => attachInputEl?.click()}
+              disabled={attaching}
+              title="Attach image"
+              aria-label="Attach image"
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-40"
+            >
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                />
+              </svg>
+            </button>
             <button
               type="submit"
-              class="h-9 shrink-0 rounded-md bg-accent px-4 text-[13px] font-medium text-bg transition-opacity hover:opacity-90"
+              disabled={attaching}
+              class="h-9 shrink-0 rounded-md bg-accent px-4 text-[13px] font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-45"
             >
-              Add
+              {attaching ? "…" : "Add"}
             </button>
           </div>
+
+          {#if newAttachments.length > 0}
+            <AttachmentChips
+              paths={newAttachments}
+              onRemove={(p) => (newAttachments = newAttachments.filter((a) => a !== p))}
+            />
+          {/if}
 
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-4">
@@ -1137,6 +1232,11 @@
                   </button>
                 {/if}
               </div>
+              {#if bug.attachments && bug.attachments.length > 0}
+                <div class="mt-2 pl-7">
+                  <AttachmentChips paths={bug.attachments} />
+                </div>
+              {/if}
             </article>
           {/each}
         </div>

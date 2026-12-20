@@ -1,13 +1,19 @@
 package qase
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 )
+
+const maxAttachmentBytes = 32 << 20 // 32 MB per-file Qase API limit
 
 func suitePayload(s ExportSuite, parentID int64) map[string]any {
 	p := map[string]any{
@@ -119,6 +125,80 @@ func (c *Client) UpdateCase(ctx context.Context, projectCode string, caseID int6
 	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
 	path := fmt.Sprintf("/case/%s/%s", code, strconv.FormatInt(caseID, 10))
 	return c.doJSON(ctx, http.MethodPatch, path, casePayload(tc, suiteID), nil)
+}
+
+// UploadAttachment uploads a single file via POST /attachment/{code} and
+// returns its Qase attachment hash.
+func (c *Client) UploadAttachment(ctx context.Context, projectCode, fileName string, data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", fmt.Errorf("attachment %q is empty", fileName)
+	}
+	if len(data) > maxAttachmentBytes {
+		return "", fmt.Errorf("attachment %q exceeds Qase 32 MB limit", fileName)
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile("file[]", fileName)
+	if err != nil {
+		return "", fmt.Errorf("build multipart form: %w", err)
+	}
+	if _, err := part.Write(data); err != nil {
+		return "", fmt.Errorf("write attachment bytes: %w", err)
+	}
+	if err := mw.Close(); err != nil {
+		return "", fmt.Errorf("close multipart form: %w", err)
+	}
+
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/attachment/"+code, &buf)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Token", c.token)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("upload qase attachment: %w", err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // read-only response body
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", fmt.Errorf("read qase upload response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snippet := strings.TrimSpace(string(raw))
+		if len(snippet) > 512 {
+			snippet = snippet[:512] + "…"
+		}
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return "", fmt.Errorf("%w (HTTP %d): %s", ErrUnauthorized, resp.StatusCode, snippet)
+		case http.StatusNotFound:
+			return "", fmt.Errorf("%w (HTTP %d): %s", ErrNotFound, resp.StatusCode, snippet)
+		case http.StatusTooManyRequests:
+			return "", fmt.Errorf("%w (HTTP %d): %s", ErrRateLimited, resp.StatusCode, snippet)
+		default:
+			return "", fmt.Errorf("qase upload failed (HTTP %d): %s", resp.StatusCode, snippet)
+		}
+	}
+	var env apiEnvelope[[]struct {
+		Hash string `json:"hash"`
+	}]
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return "", fmt.Errorf("decode qase upload response: %w", err)
+	}
+	if !env.Status {
+		if env.ErrorMessage != "" {
+			return "", fmt.Errorf("qase upload error: %s", env.ErrorMessage)
+		}
+		return "", fmt.Errorf("qase upload returned status=false")
+	}
+	if len(env.Result) == 0 || env.Result[0].Hash == "" {
+		return "", fmt.Errorf("qase upload returned no attachment hash for %q", fileName)
+	}
+	return env.Result[0].Hash, nil
 }
 
 // DeleteCase deletes a test case in Qase.

@@ -85,17 +85,19 @@ type RunSummary struct {
 
 // StepResultInput is a single step execution status pushed to Qase.
 type StepResultInput struct {
-	Position int    `json:"position"`
-	Status   string `json:"status"`
-	Comment  string `json:"comment,omitempty"`
+	Position    int      `json:"position"`
+	Status      string   `json:"status"`
+	Comment     string   `json:"comment,omitempty"`
+	Attachments []string `json:"attachments,omitempty"`
 }
 
 // ResultInput is a single case execution result pushed via POST /result/{code}/{id}/bulk.
 type ResultInput struct {
-	CaseID  int64             `json:"case_id"`
-	Status  string            `json:"status"`
-	Comment string            `json:"comment,omitempty"`
-	Steps   []StepResultInput `json:"steps,omitempty"`
+	CaseID      int64             `json:"case_id"`
+	Status      string            `json:"status"`
+	Comment     string            `json:"comment,omitempty"`
+	Attachments []string          `json:"attachments,omitempty"`
+	Steps       []StepResultInput `json:"steps,omitempty"`
 }
 
 // PushRunSummary reports what was created/updated in Qase.
@@ -151,8 +153,9 @@ type ExportCase struct {
 }
 
 type apiEnvelope[T any] struct {
-	Status bool `json:"status"`
-	Result T    `json:"result"`
+	Status       bool   `json:"status"`
+	ErrorMessage string `json:"errorMessage,omitempty"`
+	Result       T      `json:"result"`
 }
 
 type pagedResult[T any] struct {

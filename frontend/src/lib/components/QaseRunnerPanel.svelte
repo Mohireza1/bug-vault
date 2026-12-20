@@ -11,6 +11,8 @@
     type QaseRunResult,
     type QaseStepStatus,
   } from "../editor/qase";
+  import { editorStore } from "../state/editor.svelte";
+  import AttachmentChips from "./AttachmentChips.svelte";
 
   interface Props {
     flatCase: QaseFlatCase;
@@ -22,11 +24,16 @@
     onSetCaseStatus: (status: QaseRunResult, advance?: boolean) => void;
     onSetStepStatus: (stepIndex: number, status: Exclude<QaseStepStatus, "untested">) => void;
     onSetStepNote: (stepIndex: number, note: string) => void;
+    onSetStepAttachments: (stepIndex: number, attachments: string[]) => void;
+    onAppendStepAttachments: (stepIndex: number, added: string[]) => void;
     onSetNote: (note: string) => void;
+    onSetAttachments: (attachments: string[]) => void;
+    onAppendAttachments: (added: string[]) => void;
     onLogBug?: (
       title: string,
       qaseSeverity: string,
       qasePriority: string,
+      attachments?: string[],
     ) => Promise<{ ok: boolean; error?: string }>;
     onResetCase: () => void;
     onToggleAutoAdvance: () => void;
@@ -47,7 +54,11 @@
     onSetCaseStatus,
     onSetStepStatus,
     onSetStepNote,
+    onSetStepAttachments,
+    onAppendStepAttachments,
     onSetNote,
+    onSetAttachments,
+    onAppendAttachments,
     onLogBug,
     onResetCase,
     onToggleAutoAdvance,
@@ -65,13 +76,49 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const logTimers = new Set<ReturnType<typeof setTimeout>>();
 
-  async function submitBug(key: string, title: string): Promise<void> {
+  async function saveImageFiles(files: File[]): Promise<string[]> {
+    const saved: string[] = [];
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      const res = await editorStore.savePastedImage(file);
+      if (res) saved.push(res.relPath);
+    }
+    return saved;
+  }
+
+  async function handlePasteAttachments(
+    e: ClipboardEvent,
+    append: (added: string[]) => void,
+  ): Promise<void> {
+    const files: File[] = [];
+    for (const item of Array.from(e.clipboardData?.items ?? [])) {
+      if (item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length === 0) return;
+    e.preventDefault();
+    const added = await saveImageFiles(files);
+    if (added.length > 0) append(added);
+  }
+
+  async function handlePickAttachments(e: Event, append: (added: string[]) => void): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (files.length === 0) return;
+    const added = await saveImageFiles(files);
+    if (added.length > 0) append(added);
+  }
+
+  async function submitBug(key: string, title: string, attachments?: string[]): Promise<void> {
     if (!onLogBug || !linkedBugFile) return;
     if (logStatus[key] === "saving") return;
     const text = title.trim();
     if (!text) return;
     logStatus[key] = "saving";
-    const res = await onLogBug(text, tc.severity, tc.priority);
+    const res = await onLogBug(text, tc.severity, tc.priority, attachments);
     if (!res.ok) {
       logStatus[key] = res.error ?? "Failed to log bug";
       return;
@@ -91,13 +138,16 @@
   const caseKey = $derived(`case-${tc.id}`);
   const caseLogState = $derived(logStatus[caseKey]);
   const caseNote = $derived(runState.note ?? "");
+  const caseAttachments = $derived(runState.attachments ?? []);
   const canPrev = $derived(flatCase.index > 0);
   const canNext = $derived(flatCase.index < totalCount - 1);
   const hasCaseProgress = $derived(
     runState.status !== "untested" ||
       !!runState.note?.trim() ||
+      (runState.attachments?.length ?? 0) > 0 ||
       Object.values(runState.steps).some((s) => s !== "untested") ||
-      Object.values(runState.stepNotes ?? {}).some((n) => n.trim() !== ""),
+      Object.values(runState.stepNotes ?? {}).some((n) => n.trim() !== "") ||
+      Object.values(runState.stepAttachments ?? {}).some((a) => a.length > 0),
   );
 
   $effect(() => {
@@ -498,8 +548,9 @@
                   {/each}
                 </div>
 
-                {#if stepStatus === "failed" || stepStatus === "blocked" || (runState.stepNotes?.[sIdx] ?? "") !== ""}
+                {#if stepStatus === "failed" || stepStatus === "blocked" || (runState.stepNotes?.[sIdx] ?? "") !== "" || (runState.stepAttachments?.[sIdx]?.length ?? 0) > 0}
                   {@const stepNote = runState.stepNotes?.[sIdx] ?? ""}
+                  {@const stepAtts = runState.stepAttachments?.[sIdx] ?? []}
                   {@const stepKey = `step-${tc.id}-${sIdx}`}
                   {@const stepLogState = logStatus[stepKey]}
                   <div
@@ -520,27 +571,60 @@
                       >
                         Actual behavior (step {step.position ?? sIdx + 1})
                       </label>
-                      {#if linkedBugFile && onLogBug}
-                        <button
-                          type="button"
-                          disabled={!stepNote.trim() || stepLogState === "saving"}
-                          onclick={() =>
-                            void submitBug(
-                              stepKey,
-                              `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
-                            )}
-                          class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {stepLogState ===
-                          'logged'
-                            ? 'border-h2/40 bg-h2/15 text-h2'
-                            : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+                      <div class="flex items-center gap-1">
+                        <label
+                          class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+                          title="Attach image"
+                          aria-label="Attach image to step {step.position ?? sIdx + 1}"
                         >
-                          {stepLogState === "saving"
-                            ? "Logging…"
-                            : stepLogState === "logged"
-                              ? "Logged"
-                              : "Log bug"}
-                        </button>
-                      {/if}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onchange={(e) =>
+                              void handlePickAttachments(e, (added) =>
+                                onAppendStepAttachments(sIdx, added),
+                              )}
+                            class="hidden"
+                          />
+                          <svg
+                            class="h-3 w-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                            />
+                          </svg>
+                        </label>
+                        {#if linkedBugFile && onLogBug}
+                          <button
+                            type="button"
+                            disabled={!stepNote.trim() || stepLogState === "saving"}
+                            onclick={() =>
+                              void submitBug(
+                                stepKey,
+                                `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                                stepAtts,
+                              )}
+                            class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {stepLogState ===
+                            'logged'
+                              ? 'border-h2/40 bg-h2/15 text-h2'
+                              : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+                          >
+                            {stepLogState === "saving"
+                              ? "Logging…"
+                              : stepLogState === "logged"
+                                ? "Logged"
+                                : "Log bug"}
+                          </button>
+                        {/if}
+                      </div>
                     </div>
                     <textarea
                       id="runner-step-note-{tc.id}-{sIdx}"
@@ -549,6 +633,10 @@
                       value={stepNote}
                       oninput={(e) =>
                         onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
+                      onpaste={(e) =>
+                        void handlePasteAttachments(e, (added) =>
+                          onAppendStepAttachments(sIdx, added),
+                        )}
                       onkeydown={(e) => {
                         if (
                           (e.ctrlKey || e.metaKey) &&
@@ -562,12 +650,23 @@
                           void submitBug(
                             stepKey,
                             `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                            stepAtts,
                           );
                         }
                       }}
-                      placeholder="Describe actual behavior observed on this step…"
+                      placeholder="Describe actual behavior (paste screenshot or attach)…"
                       class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
                     ></textarea>
+                    {#if stepAtts.length > 0}
+                      <AttachmentChips
+                        paths={stepAtts}
+                        onRemove={(p) =>
+                          onSetStepAttachments(
+                            sIdx,
+                            stepAtts.filter((a) => a !== p),
+                          )}
+                      />
+                    {/if}
                     {#if stepLogState && stepLogState !== "saving" && stepLogState !== "logged"}
                       <p class="text-[10.5px] text-danger">{stepLogState}</p>
                     {/if}
@@ -593,8 +692,8 @@
     {/if}
 
     <!-- Actual behavior / comment -->
-    <div>
-      <div class="mb-1 flex items-center justify-between gap-2">
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between gap-2">
         <label
           for="runner-note-{tc.id}"
           class="text-[11px] font-medium {runState.status === 'failed'
@@ -607,23 +706,53 @@
             ? "Actual behavior / failure note"
             : "Actual result / note"}
         </label>
-        {#if linkedBugFile && onLogBug}
-          <button
-            type="button"
-            disabled={!caseNote.trim() || caseLogState === "saving"}
-            onclick={() => void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`)}
-            class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {caseLogState ===
-            'logged'
-              ? 'border-h2/40 bg-h2/15 text-h2'
-              : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+        <div class="flex items-center gap-1">
+          <label
+            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+            title="Attach image"
+            aria-label="Attach image to case note"
           >
-            {caseLogState === "saving"
-              ? "Logging…"
-              : caseLogState === "logged"
-                ? "Logged"
-                : "Log bug"}
-          </button>
-        {/if}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onchange={(e) => void handlePickAttachments(e, onAppendAttachments)}
+              class="hidden"
+            />
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              />
+            </svg>
+          </label>
+          {#if linkedBugFile && onLogBug}
+            <button
+              type="button"
+              disabled={!caseNote.trim() || caseLogState === "saving"}
+              onclick={() =>
+                void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`, caseAttachments)}
+              class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {caseLogState ===
+              'logged'
+                ? 'border-h2/40 bg-h2/15 text-h2'
+                : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+            >
+              {caseLogState === "saving"
+                ? "Logging…"
+                : caseLogState === "logged"
+                  ? "Logged"
+                  : "Log bug"}
+            </button>
+          {/if}
+        </div>
       </div>
       <textarea
         id="runner-note-{tc.id}"
@@ -631,6 +760,7 @@
         rows="2"
         value={caseNote}
         oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
+        onpaste={(e) => void handlePasteAttachments(e, onAppendAttachments)}
         onkeydown={(e) => {
           if (
             (e.ctrlKey || e.metaKey) &&
@@ -641,18 +771,24 @@
             logStatus[caseKey] !== "saving"
           ) {
             e.preventDefault();
-            void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`);
+            void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`, caseAttachments);
           }
         }}
         placeholder={runState.status === "failed"
-          ? "Describe actual behavior observed…"
-          : "Optional comment or observed behavior…"}
+          ? "Describe actual behavior (paste screenshot or attach)…"
+          : "Optional comment (paste screenshot or attach)…"}
         class="w-full resize-y rounded-md border px-2.5 py-1.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none {runState.status ===
         'failed'
           ? 'border-danger/50 bg-danger/5'
           : runState.status === 'blocked'
             ? 'border-h3/50 bg-h3/5'
             : 'border-border bg-bg'}"></textarea>
+      {#if caseAttachments.length > 0}
+        <AttachmentChips
+          paths={caseAttachments}
+          onRemove={(p) => onSetAttachments(caseAttachments.filter((a) => a !== p))}
+        />
+      {/if}
       {#if caseLogState && caseLogState !== "saving" && caseLogState !== "logged"}
         <p class="mt-1 text-[10.5px] text-danger">{caseLogState}</p>
       {/if}

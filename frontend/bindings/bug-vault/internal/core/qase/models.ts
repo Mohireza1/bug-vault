@@ -35,6 +35,7 @@ export interface ResultInput {
     "case_id": number;
     "status": string;
     "comment"?: string;
+    "attachments"?: string[] | null;
     "steps"?: StepResultInput[] | null;
 }
 
@@ -54,6 +55,7 @@ export interface StepResultInput {
     "position": number;
     "status": string;
     "comment"?: string;
+    "attachments"?: string[] | null;
 }
 
 /**

@@ -247,7 +247,9 @@ export interface QaseCaseRunState {
   status: QaseRunStatus;
   steps: Record<number, QaseStepStatus>;
   stepNotes?: Record<number, string>;
+  stepAttachments?: Record<number, string[]>;
   note?: string;
+  attachments?: string[];
   updatedAt?: string;
 }
 

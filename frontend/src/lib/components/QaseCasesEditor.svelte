@@ -108,6 +108,7 @@
     title: string,
     qaseSeverity: string,
     qasePriority: string,
+    attachments?: string[],
   ): Promise<{ ok: boolean; error?: string }> {
     const target = effectiveLinkedBugFile.trim();
     if (!target) return { ok: false, error: "No bug file linked." };
@@ -128,7 +129,13 @@
         const fc = await call(VaultService.ReadFile(target));
         const parsed = parseBugFile(fc.text);
         const nextBugs = [
-          createBug(cleanTitle, mapQaseSeverity(qaseSeverity), mapQasePriority(qasePriority)),
+          createBug(
+            cleanTitle,
+            mapQaseSeverity(qaseSeverity),
+            mapQasePriority(qasePriority),
+            new Date(),
+            attachments,
+          ),
           ...parsed.bugs,
         ];
         const nextText = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
@@ -228,6 +235,7 @@
       (item.tc.steps ?? []).forEach((st, idx) => {
         const status = state.steps[idx];
         const comment = state.stepNotes?.[idx]?.trim() ?? "";
+        const stepAtts = state.stepAttachments?.[idx] ?? [];
         if (status && status !== "untested") {
           const entry: QaseStepResultInput = {
             position: st.position > 0 ? st.position : idx + 1,
@@ -236,15 +244,22 @@
           if (comment) {
             entry.comment = comment;
           }
+          if (stepAtts.length > 0) {
+            entry.attachments = [...stepAtts];
+          }
           steps.push(entry);
         }
       });
-      out.push({
+      const result: QaseResultInput = {
         case_id: item.tc.id,
         status: state.status,
         comment: state.note ?? "",
         steps,
-      });
+      };
+      if (state.attachments && state.attachments.length > 0) {
+        result.attachments = [...state.attachments];
+      }
+      out.push(result);
     }
     return out;
   });
