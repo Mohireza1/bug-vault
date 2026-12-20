@@ -9,10 +9,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
 const syncFileName = "qase-sync.json"
+
+var syncStoreMu sync.Mutex
 
 // SyncStore maps vault-relative *.cases.json paths to their Qase pull baseline.
 // Stored at <vaultPath>/.bugvault/qase-sync.json so *.cases.json stays pure Qase schema.
@@ -73,10 +76,13 @@ type SyncApplyResult struct {
 	CasesUpdated  int    `json:"casesUpdated"`
 	CasesDeleted  int    `json:"casesDeleted"`
 	UpdatedText   string `json:"updatedText"`
+	PartialError  string `json:"partialError,omitempty"`
 }
 
 // LoadSyncBaseline returns the saved baseline for relPath inside vaultPath.
 func LoadSyncBaseline(vaultPath, relPath string) (SyncBaseline, bool) {
+	syncStoreMu.Lock()
+	defer syncStoreMu.Unlock()
 	store := loadSyncStore(vaultPath)
 	b, ok := store[normalizeRelKey(relPath)]
 	return b, ok
@@ -84,6 +90,8 @@ func LoadSyncBaseline(vaultPath, relPath string) (SyncBaseline, bool) {
 
 // SaveSyncBaseline persists the baseline for relPath atomically in <vaultPath>/.bugvault/qase-sync.json.
 func SaveSyncBaseline(vaultPath, relPath string, baseline SyncBaseline) error {
+	syncStoreMu.Lock()
+	defer syncStoreMu.Unlock()
 	store := loadSyncStore(vaultPath)
 	store[normalizeRelKey(relPath)] = baseline
 	return saveSyncStore(vaultPath, store)
@@ -287,6 +295,14 @@ func hashCase(c ExportCase, suiteID int64) string {
 		}
 		return strings.TrimSpace(*p)
 	}
+	steps := c.Steps
+	if steps == nil {
+		steps = []ExportStep{}
+	}
+	tags := c.Tags
+	if tags == nil {
+		tags = []string{}
+	}
 	canonical := struct {
 		Title          string       `json:"title"`
 		Description    string       `json:"description"`
@@ -319,8 +335,8 @@ func hashCase(c ExportCase, suiteID int64) string {
 		IsFlaky:        c.IsFlaky,
 		Layer:          c.Layer,
 		StepsType:      c.StepsType,
-		Steps:          c.Steps,
-		Tags:           c.Tags,
+		Steps:          steps,
+		Tags:           tags,
 		IsMuted:        c.IsMuted,
 		SuiteID:        suiteID,
 	}

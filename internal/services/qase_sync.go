@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -10,18 +11,25 @@ import (
 	"time"
 
 	"bug-vault/internal/apperr"
+	"bug-vault/internal/core/plugins"
 	"bug-vault/internal/core/qase"
 	"bug-vault/internal/core/vault"
 )
 
 const syncWorkerCount = 3
 
+var qaseSyncExecMu sync.Mutex
+
 // SyncPreview computes an instant offline diff between localJSON and the last
 // pulled Qase baseline stored in .bugvault/qase-sync.json (0 API calls).
 func (s *QaseService) SyncPreview(targetRelPath, localJSON string) (qase.SyncPlan, error) {
 	s.mu.Lock()
+	enabled := plugins.IsEnabled(s.dataDir, plugins.IDQase)
 	active := vault.LoadRegistry(s.dataDir).ActivePath
 	s.mu.Unlock()
+	if !enabled {
+		return qase.SyncPlan{}, apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
+	}
 	if active == "" {
 		return qase.SyncPlan{}, apperr.New(apperr.KindNotFound, "no active vault")
 	}
@@ -43,13 +51,50 @@ func (s *QaseService) SyncPreview(targetRelPath, localJSON string) (qase.SyncPla
 	if err := json.Unmarshal([]byte(localJSON), &doc); err != nil {
 		return qase.SyncPlan{}, apperr.New(apperr.KindInvalid, "invalid Qase JSON: "+err.Error())
 	}
+	if err := validateUniquePositiveIDs(doc); err != nil {
+		return qase.SyncPlan{}, apperr.New(apperr.KindInvalid, err.Error())
+	}
 	return qase.ComputeSyncPlan(baseline, doc), nil
+}
+
+func validateUniquePositiveIDs(doc qase.ExportDocument) error {
+	seenSuites := map[int64]string{}
+	seenCases := map[int64]string{}
+	var walk func(list []qase.ExportSuite) error
+	walk = func(list []qase.ExportSuite) error {
+		for _, su := range list {
+			if su.ID > 0 {
+				if prev, dup := seenSuites[su.ID]; dup {
+					return fmt.Errorf("duplicate suite ID %d (%q and %q) — give new suites ID 0 or a unique negative ID", su.ID, prev, su.Title)
+				}
+				seenSuites[su.ID] = su.Title
+			}
+			for _, tc := range su.Cases {
+				if tc.ID > 0 {
+					if prev, dup := seenCases[tc.ID]; dup {
+						return fmt.Errorf("duplicate case ID %d (%q and %q) — give new cases ID 0 or a unique negative ID", tc.ID, prev, tc.Title)
+					}
+					seenCases[tc.ID] = tc.Title
+				}
+			}
+			if len(su.Suites) > 0 {
+				if err := walk(su.Suites); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	return walk(doc.Suites)
 }
 
 // ApplySync pushes only changed/added (and optionally deleted) suites and cases
 // to Qase with crash/retry-safe partial checkpointing, deterministic leaf-first
 // suite deletion order, and bounded concurrency for case updates & deletes.
 func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes bool) (qase.SyncApplyResult, error) {
+	qaseSyncExecMu.Lock()
+	defer qaseSyncExecMu.Unlock()
+
 	if err := rejectSourceVirtualPath(targetRelPath); err != nil {
 		return qase.SyncApplyResult{}, err
 	}
@@ -67,6 +112,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	var doc qase.ExportDocument
 	if err := json.Unmarshal([]byte(localJSON), &doc); err != nil {
 		return qase.SyncApplyResult{}, apperr.New(apperr.KindInvalid, "invalid Qase JSON: "+err.Error())
+	}
+	if err := validateUniquePositiveIDs(doc); err != nil {
+		return qase.SyncApplyResult{}, apperr.New(apperr.KindInvalid, err.Error())
 	}
 
 	client, err := s.newClient()
@@ -87,39 +135,45 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	}
 
 	res := qase.SyncApplyResult{}
-	suiteIDMap := map[int64]int64{} // localSuiteID -> real Qase suiteID
+	suiteIDMap := map[int64]int64{} // positive localSuiteID -> real Qase suiteID
 	project := baseline.ProjectCode
 	mutated := false
-	completed := false
+	baselineMu := sync.Mutex{}
 
-	// Track partial progress so if an error occurs mid-sync, already-created IDs
-	// and updated hashes are still checkpointed to disk (preventing duplicates on retry).
+	// Always checkpoint both the file (with assigned IDs) and the in-place updated
+	// baseline whenever at least one remote mutation succeeded. Keeping baseline
+	// updated in-place preserves un-deleted entries when includeDeletes == false.
 	checkpoint := func() {
 		if !mutated {
 			return
 		}
-		b, mErr := json.MarshalIndent(doc, "", "  ")
-		if mErr != nil {
+		if b, mErr := json.MarshalIndent(doc, "", "  "); mErr != nil {
 			slog.Warn("checkpoint marshal failed", "err", mErr)
-			return
-		}
-		updatedText := strings.TrimSpace(string(b)) + "\n"
-		if wErr := vault.WriteFile(active, targetRelPath, updatedText); wErr != nil {
-			slog.Warn("checkpoint write failed", "path", targetRelPath, "err", wErr)
-			return
-		}
-		res.UpdatedText = updatedText
-		if completed {
-			if bErr := qase.SaveSyncBaseline(active, targetRelPath, qase.BuildBaseline(project, baseline.RootSuiteID, doc)); bErr != nil {
-				slog.Warn("update qase sync baseline failed", "path", targetRelPath, "err", bErr)
-			}
 		} else {
-			if bErr := qase.SaveSyncBaseline(active, targetRelPath, baseline); bErr != nil {
-				slog.Warn("checkpoint qase sync baseline failed", "path", targetRelPath, "err", bErr)
+			updatedText := strings.TrimSpace(string(b)) + "\n"
+			if wErr := vault.WriteFile(active, targetRelPath, updatedText); wErr != nil {
+				slog.Warn("checkpoint write failed", "path", targetRelPath, "err", wErr)
+			} else {
+				res.UpdatedText = updatedText
 			}
+		}
+		baseline.LastPulledAt = time.Now().UTC().Format(time.RFC3339)
+		if bErr := qase.SaveSyncBaseline(active, targetRelPath, baseline); bErr != nil {
+			slog.Warn("save qase sync baseline failed", "path", targetRelPath, "err", bErr)
 		}
 	}
 	defer checkpoint()
+
+	partialReturn := func(phase string, opErr error) (qase.SyncApplyResult, error) {
+		slog.Error("qase sync failed", "phase", phase, "project", project, "err", opErr)
+		mapped := mapQaseError(opErr)
+		if mutated {
+			// Return nil error so Wails IPC delivers UpdatedText + PartialError cleanly.
+			res.PartialError = mapped.Message
+			return res, nil
+		}
+		return res, mapped
+	}
 
 	// 1. Walk top-down: create new suites (parents before children) & update modified suites.
 	var walkSuites func(list []qase.ExportSuite, parentID int64) error
@@ -133,8 +187,11 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 			if prev, exists := baseline.Suites[su.ID]; exists && su.ID == baseline.RootSuiteID {
 				effParent = prev.ParentID
 			}
-			if mapped, exists := suiteIDMap[effParent]; exists {
-				effParent = mapped
+			// Never remap effParent == 0 through suiteIDMap (prevents reparenting siblings).
+			if effParent > 0 {
+				if mapped, exists := suiteIDMap[effParent]; exists {
+					effParent = mapped
+				}
 			}
 
 			oldSuiteID := su.ID
@@ -143,7 +200,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 				if cErr != nil {
 					return cErr
 				}
-				suiteIDMap[oldSuiteID] = newID
+				if oldSuiteID > 0 {
+					suiteIDMap[oldSuiteID] = newID
+				}
 				su.ID = newID
 				partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
 					Suites: []qase.ExportSuite{{ID: newID, Title: su.Title, Description: su.Description, Preconditions: su.Preconditions}},
@@ -158,6 +217,13 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 				if uErr := client.UpdateSuite(ctx, project, oldSuiteID, *su, effParent); uErr != nil {
 					return uErr
 				}
+				partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
+					Suites: []qase.ExportSuite{{ID: oldSuiteID, Title: su.Title, Description: su.Description, Preconditions: su.Preconditions}},
+				})
+				if sb, ok := partial.Suites[oldSuiteID]; ok {
+					sb.ParentID = effParent
+					baseline.Suites[oldSuiteID] = sb
+				}
 				mutated = true
 				res.SuitesUpdated++
 			}
@@ -171,8 +237,7 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		return nil
 	}
 	if err := walkSuites(doc.Suites, baseline.RootSuiteID); err != nil {
-		slog.Error("qase sync suite phase failed", "project", project, "err", err)
-		return res, mapQaseError(err)
+		return partialReturn("suites", err)
 	}
 
 	// 2. Collect case creates & updates using the finalized Qase suite IDs.
@@ -205,12 +270,11 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	}
 	collectCases(doc.Suites)
 
-	// 2a. Create new cases sequentially so ID write-back & baseline updates stay trivial and exact.
+	// 2a. Create new cases sequentially so ID write-back & baseline updates stay exact.
 	for _, job := range createJobs {
 		newID, cErr := client.CreateCase(ctx, project, *job.tc, job.suiteID)
 		if cErr != nil {
-			slog.Error("qase sync create case failed", "project", project, "title", job.tc.Title, "err", cErr)
-			return res, mapQaseError(cErr)
+			return partialReturn("create-case", cErr)
 		}
 		job.tc.ID = newID
 		partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
@@ -226,11 +290,11 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	// 2b. Update modified cases concurrently with a bounded worker pool.
 	if len(updateJobs) > 0 {
 		var (
-			wg        sync.WaitGroup
-			firstErr  error
-			errMu     sync.Mutex
-			updatedN  atomic.Int64
-			sem       = make(chan struct{}, syncWorkerCount)
+			wg                  sync.WaitGroup
+			firstErr            error
+			errMu               sync.Mutex
+			updatedN            atomic.Int64
+			sem                 = make(chan struct{}, syncWorkerCount)
 			workCtx, workCancel = context.WithCancel(ctx)
 		)
 		for _, job := range updateJobs {
@@ -251,6 +315,14 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 					errMu.Unlock()
 					return
 				}
+				partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
+					Suites: []qase.ExportSuite{{ID: j.suiteID, Cases: []qase.ExportCase{*j.tc}}},
+				})
+				if cb, ok := partial.Cases[j.tc.ID]; ok {
+					baselineMu.Lock()
+					baseline.Cases[j.tc.ID] = cb
+					baselineMu.Unlock()
+				}
 				updatedN.Add(1)
 			}(job)
 		}
@@ -261,8 +333,7 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 			res.CasesUpdated = n
 		}
 		if firstErr != nil {
-			slog.Error("qase sync update case failed", "project", project, "err", firstErr)
-			return res, mapQaseError(firstErr)
+			return partialReturn("update-case", firstErr)
 		}
 	}
 
@@ -270,12 +341,11 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	if includeDeletes {
 		if len(plan.CasesToDelete) > 0 {
 			var (
-				wg       sync.WaitGroup
-				firstErr error
-				errMu    sync.Mutex
-				delMu    sync.Mutex
-				deletedN atomic.Int64
-				sem      = make(chan struct{}, syncWorkerCount)
+				wg                sync.WaitGroup
+				firstErr          error
+				errMu             sync.Mutex
+				deletedN          atomic.Int64
+				sem               = make(chan struct{}, syncWorkerCount)
 				delCtx, delCancel = context.WithCancel(ctx)
 			)
 			for _, it := range plan.CasesToDelete {
@@ -296,9 +366,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 						errMu.Unlock()
 						return
 					}
-					delMu.Lock()
+					baselineMu.Lock()
 					delete(baseline.Cases, caseID)
-					delMu.Unlock()
+					baselineMu.Unlock()
 					deletedN.Add(1)
 				}(it.ID)
 			}
@@ -309,16 +379,14 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 				res.CasesDeleted = n
 			}
 			if firstErr != nil {
-				slog.Error("qase sync delete case failed", "project", project, "err", firstErr)
-				return res, mapQaseError(firstErr)
+				return partialReturn("delete-case", firstErr)
 			}
 		}
 
 		// plan.SuitesToDelete is already sorted strictly leaf-first.
 		for _, it := range plan.SuitesToDelete {
 			if dErr := client.DeleteSuite(ctx, project, it.ID); dErr != nil {
-				slog.Error("qase sync delete suite failed", "suiteId", it.ID, "err", dErr)
-				return res, mapQaseError(dErr)
+				return partialReturn("delete-suite", dErr)
 			}
 			delete(baseline.Suites, it.ID)
 			mutated = true
@@ -326,8 +394,6 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		}
 	}
 
-	completed = true
-	mutated = true
 	slog.Info("qase sync applied",
 		"project", project,
 		"casesCreated", res.CasesCreated,

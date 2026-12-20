@@ -80,7 +80,7 @@ func ClassifyFile(name string) FileKind {
 	switch ext {
 	case ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
 		".csv", ".tsv", ".jtl", ".log", ".xml", ".css",
-		".env", ".sh", ".ps1", ".bat", ".sql", ".ts", ".js", ".py":
+		".env", ".sh", ".ps1", ".bat", ".sql", ".ts", ".mts", ".js", ".mjs", ".cjs", ".py":
 		return KindText
 	}
 
@@ -126,7 +126,9 @@ func isQaseJSON(data []byte) bool {
 func isPlaywrightTestName(lower string) bool {
 	if strings.HasSuffix(lower, ".spec.ts") || strings.HasSuffix(lower, ".test.ts") ||
 		strings.HasSuffix(lower, ".spec.js") || strings.HasSuffix(lower, ".test.js") ||
-		strings.HasSuffix(lower, ".spec.mts") || strings.HasSuffix(lower, ".test.mts") {
+		strings.HasSuffix(lower, ".spec.mts") || strings.HasSuffix(lower, ".test.mts") ||
+		strings.HasSuffix(lower, ".spec.mjs") || strings.HasSuffix(lower, ".test.mjs") ||
+		strings.HasSuffix(lower, ".spec.cjs") || strings.HasSuffix(lower, ".test.cjs") {
 		return true
 	}
 	if strings.HasSuffix(lower, ".py") && (strings.HasPrefix(lower, "test_") || strings.HasSuffix(lower, "_test.py")) {

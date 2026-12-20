@@ -75,7 +75,7 @@
     if (runnerCaseId !== null && visibleCases.some((c) => c.tc.id === runnerCaseId)) {
       return visibleCases;
     }
-    return visibleCases;
+    return flatCases;
   });
 
   const activeNavIndex = $derived(
@@ -481,17 +481,18 @@
                                   </div>
                                 {/if}
                                 {#if step.expected_result}
-                                  <p
-                                    dir="auto"
-                                    class="border-l-2 border-border pl-2 text-[12px] leading-relaxed whitespace-pre-wrap text-muted"
+                                  <div
+                                    class="border-l-2 border-border pl-2 text-[12px] leading-relaxed"
                                   >
                                     <span
-                                      class="mr-1 text-[10px] font-semibold tracking-wide text-subtle uppercase"
+                                      class="text-[10px] font-semibold tracking-wide text-subtle uppercase"
                                     >
-                                      Expected:
+                                      Expected
                                     </span>
-                                    {step.expected_result}
-                                  </p>
+                                    <p dir="auto" class="whitespace-pre-wrap text-muted">
+                                      {step.expected_result}
+                                    </p>
+                                  </div>
                                 {/if}
                               </div>
                             </li>

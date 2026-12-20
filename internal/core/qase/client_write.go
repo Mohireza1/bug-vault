@@ -42,6 +42,10 @@ func casePayload(c ExportCase, suiteID int64) map[string]any {
 			"data":            st.Data,
 		})
 	}
+	tags := c.Tags
+	if tags == nil {
+		tags = []string{}
+	}
 	p := map[string]any{
 		"title":          strings.TrimSpace(c.Title),
 		"description":    strVal(c.Description),
@@ -57,7 +61,7 @@ func casePayload(c ExportCase, suiteID int64) map[string]any {
 		"layer":          unmapLayer(c.Layer),
 		"steps_type":     stepsType,
 		"steps":          steps,
-		"tags":           c.Tags,
+		"tags":           tags,
 		"is_muted":       unmapYesNo(c.IsMuted),
 	}
 	if suiteID > 0 {
@@ -74,6 +78,9 @@ func (c *Client) CreateSuite(ctx context.Context, projectCode string, s ExportSu
 	}]
 	if err := c.doJSON(ctx, http.MethodPost, "/suite/"+code, suitePayload(s, parentID), &env); err != nil {
 		return 0, err
+	}
+	if env.Result.ID <= 0 {
+		return 0, fmt.Errorf("qase returned invalid suite ID (%d) for %q", env.Result.ID, s.Title)
 	}
 	return env.Result.ID, nil
 }
@@ -100,6 +107,9 @@ func (c *Client) CreateCase(ctx context.Context, projectCode string, tc ExportCa
 	}]
 	if err := c.doJSON(ctx, http.MethodPost, "/case/"+code, casePayload(tc, suiteID), &env); err != nil {
 		return 0, err
+	}
+	if env.Result.ID <= 0 {
+		return 0, fmt.Errorf("qase returned invalid case ID (%d) for %q", env.Result.ID, tc.Title)
 	}
 	return env.Result.ID, nil
 }

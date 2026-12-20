@@ -172,6 +172,7 @@
     if (!code) return;
     const seq = ++suiteSeq;
     suitesLoading = true;
+    confirmingOverwrite = false;
     suites = [];
     selectedSuiteId = 0;
     suiteQuery = "";
@@ -188,6 +189,7 @@
 
   async function selectProject(code: string): Promise<void> {
     projectCode = code;
+    confirmingOverwrite = false;
     error = null;
     if (mode === "pull") {
       await loadSuites(code);
@@ -438,7 +440,11 @@
 
               {#if suitesLoading}
                 <p class="px-2 py-3 text-center text-[11.5px] text-subtle">Loading suites…</p>
-              {:else if suiteTreeMeta.visibleRows.length === 0 && suites.length > 0}
+              {:else if suites.length === 0}
+                <p class="px-2 py-3 text-center text-[11.5px] text-subtle">
+                  No suites in this project yet.
+                </p>
+              {:else if suiteTreeMeta.visibleRows.length === 0}
                 <p class="px-2 py-3 text-center text-[11.5px] text-subtle">No matching suites.</p>
               {:else}
                 {#each suiteTreeMeta.visibleRows as row (row.suite.id)}
@@ -449,7 +455,9 @@
                     class="flex items-center rounded transition-colors {isSelected
                       ? 'bg-surface text-text'
                       : 'text-muted hover:bg-hover/60 hover:text-text'}"
-                    style="padding-left: {suiteQuery.trim() ? 4 : row.depth * 14 + 4}px"
+                    style="padding-left: {suiteQuery.trim()
+                      ? 4
+                      : Math.min(row.depth, 8) * 14 + 4}px"
                   >
                     {#if row.hasChildren && !suiteQuery.trim()}
                       <button
@@ -573,7 +581,7 @@
             {#if mode === "pull" && confirmingOverwrite}
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || suitesLoading}
                 onclick={() => void doPull()}
                 class="h-8 rounded bg-danger px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
               >

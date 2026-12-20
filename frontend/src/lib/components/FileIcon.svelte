@@ -26,14 +26,14 @@
     if (lower.endsWith(".bugs.md")) return "bugs";
     if (lower.endsWith(".tasks.md")) return "tasks";
     if (lower.endsWith(".cases.json")) return "cases";
-    if (/\.(spec|test)\.(ts|js|mjs|cjs)$|^test_.*\.py$|_test\.py$/i.test(lower)) return "test";
+    if (/\.(spec|test)\.(ts|mts|js|mjs|cjs)$|^test_.*\.py$|_test\.py$/i.test(lower)) return "test";
     if (lower.endsWith(".jmx") || lower.endsWith(".jtl")) return "jmeter";
     if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".mdx")) {
       return "markdown";
     }
     if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
     if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/.test(lower)) return "image";
-    if (/\.(ts|tsx|js|jsx|mjs|cjs|py|go|css|scss)$/.test(lower)) return "code";
+    if (/\.(ts|mts|tsx|js|mjs|cjs|jsx|py|go|css|scss)$/.test(lower)) return "code";
     if (/\.(json|ya?ml|toml|xml|ini|cfg|env)$/.test(lower)) return "data";
     if (/\.(csv|tsv|sql)$/.test(lower)) return "table";
     if (/\.(sh|ps1|bat|cmd)$/.test(lower)) return "shell";

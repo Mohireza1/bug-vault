@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { Browser } from "@wailsio/runtime";
   import {
     AppService,
@@ -82,6 +83,12 @@
   let logLoading = $state(false);
   let logError = $state<string | null>(null);
   let logCopied = $state(false);
+  let logSeq = 0;
+  let logCopiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (logCopiedTimer) clearTimeout(logCopiedTimer);
+  });
 
   const parsedLogs = $derived.by<ParsedLogEntry[]>(() =>
     [...logLines].reverse().map((line) => {
@@ -112,30 +119,36 @@
   );
 
   async function loadLogs(): Promise<void> {
+    const seq = ++logSeq;
     logLoading = true;
     logError = null;
     try {
       const snap = await call(AppService.GetLogs(300));
+      if (seq !== logSeq) return;
       logPath = snap.path;
       logLines = snap.lines ?? [];
     } catch (e) {
+      if (seq !== logSeq) return;
       logError = e instanceof Error ? e.message : String(e);
     } finally {
-      logLoading = false;
+      if (seq === logSeq) logLoading = false;
     }
   }
 
   async function copyLogs(): Promise<void> {
+    logError = null;
     try {
       await navigator.clipboard.writeText(logLines.join("\n"));
       logCopied = true;
-      setTimeout(() => (logCopied = false), 1400);
+      if (logCopiedTimer) clearTimeout(logCopiedTimer);
+      logCopiedTimer = setTimeout(() => (logCopied = false), 1400);
     } catch {
       logError = "Could not copy logs.";
     }
   }
 
   async function clearLogs(): Promise<void> {
+    logError = null;
     try {
       await call(AppService.ClearLogs());
       logLines = [];
@@ -145,6 +158,7 @@
   }
 
   async function openLogsFolder(): Promise<void> {
+    logError = null;
     try {
       await call(AppService.OpenLogsFolder());
     } catch (e) {
@@ -250,6 +264,10 @@
       activeTab = "general";
       configuringPluginId = null;
       resetQaseForm();
+      logError = null;
+      logQuery = "";
+      logLevelFilter = "ALL";
+      pluginsStore.error = null;
       editing = false;
       protoError = null;
       queueMicrotask(() => {
@@ -474,13 +492,17 @@
     if (e.key === "Tab" && dialogEl) {
       const focusables = Array.from(
         dialogEl.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
         ),
       );
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      const inside = dialogEl.contains(document.activeElement);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last?.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -590,6 +612,7 @@
           onclick={() => {
             activeTab = "plugins";
             configuringPluginId = null;
+            resetQaseForm();
             resetDragState();
             editing = false;
             void pluginsStore.load();
@@ -608,6 +631,7 @@
           onclick={() => {
             activeTab = "logs";
             configuringPluginId = null;
+            resetQaseForm();
             resetDragState();
             editing = false;
             void loadLogs();
@@ -1210,7 +1234,7 @@
                   onclick={() => startDuplicateProtocol(proto)}
                   class="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
                   title="Duplicate"
-                  aria-label="Duplicate"
+                  aria-label="Duplicate {proto.name}"
                 >
                   <svg
                     class="h-3.5 w-3.5"

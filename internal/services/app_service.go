@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"bug-vault/internal/apperr"
 	"bug-vault/internal/core"
@@ -103,7 +104,15 @@ func (s *AppService) OpenLogsFolder() error {
 
 // LogClientEvent writes a frontend diagnostic message into the rotated log file.
 func (s *AppService) LogClientEvent(level, source, message string) {
-	switch level {
+	const maxSrc = 80
+	const maxMsg = 2048
+	if len(source) > maxSrc {
+		source = source[:maxSrc]
+	}
+	if len(message) > maxMsg {
+		message = message[:maxMsg] + "…"
+	}
+	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "error":
 		slog.Error(message, "src", source)
 	case "warn":

@@ -77,6 +77,7 @@ export interface SyncApplyResult {
     "casesUpdated": number;
     "casesDeleted": number;
     "updatedText": string;
+    "partialError"?: string;
 }
 
 /**

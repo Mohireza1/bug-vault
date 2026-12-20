@@ -35,6 +35,7 @@
   });
 
   async function loadPlan(): Promise<void> {
+    if (result) return;
     loading = true;
     error = null;
     try {
@@ -51,10 +52,15 @@
     error = null;
     try {
       const res = await call(QaseService.ApplySync(relPath, localJSON, includeDeletes));
-      result = res;
       if (res.updatedText) {
         onSynced(res.updatedText);
       }
+      if (res.partialError) {
+        error = `Partial sync (completed progress saved): ${res.partialError}`;
+        plan = await call(QaseService.SyncPreview(relPath, res.updatedText || localJSON));
+        return;
+      }
+      result = res;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -63,7 +69,7 @@
   }
 
   function handleKeydown(e: KeyboardEvent): void {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !busy) {
       e.preventDefault();
       onClose();
     }
@@ -94,8 +100,9 @@
       </div>
       <button
         type="button"
+        disabled={busy}
         onclick={onClose}
-        class="rounded p-1 text-subtle hover:bg-hover hover:text-text"
+        class="rounded p-1 text-subtle hover:bg-hover hover:text-text disabled:opacity-40"
         aria-label="Close"
       >
         <svg
@@ -182,7 +189,7 @@
             <div class="space-y-1">
               <div class="text-[11px] font-semibold text-h2 uppercase">New</div>
               <div class="divide-y divide-border/60 rounded border border-border bg-bg/40">
-                {#each suitesToCreate as item (item.id + ":" + item.title)}
+                {#each suitesToCreate as item, idx (item.id + ":" + item.title + ":" + idx)}
                   <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
                     <span dir="auto" class="min-w-0 truncate text-text">
                       <span class="mr-1.5 font-mono text-[10px] text-h2">SUITE</span>
@@ -195,7 +202,7 @@
                     {/if}
                   </div>
                 {/each}
-                {#each casesToCreate as item (item.id + ":" + item.title)}
+                {#each casesToCreate as item, idx (item.id + ":" + item.title + ":" + idx)}
                   <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
                     <span dir="auto" class="min-w-0 truncate text-text">
                       <span class="mr-1.5 font-mono text-[10px] text-h2">CASE</span>
@@ -278,8 +285,9 @@
       <div class="mt-4 flex items-center justify-end gap-1.5">
         <button
           type="button"
+          disabled={busy}
           onclick={onClose}
-          class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+          class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text disabled:opacity-40"
         >
           Cancel
         </button>

@@ -24,21 +24,63 @@ func LogFilePath(dataDir string) string {
 	return filepath.Join(LogsDir(dataDir), "bugvault.log")
 }
 
-// ReadTailLines reads up to maxLines trailing lines from bugvault.log.
+// ReadTailLines reads up to maxLines trailing non-empty lines from bugvault.log
+// using a bounded backward chunked scan so huge log files never spike memory.
 func ReadTailLines(dataDir string, maxLines int) (string, []string, error) {
 	path := LogFilePath(dataDir)
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return path, []string{}, nil
 		}
 		return path, nil, err
 	}
+	defer f.Close() //nolint:errcheck
+
 	if maxLines <= 0 {
 		maxLines = 200
 	}
-	rawLines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
-	lines := make([]string, 0, len(rawLines))
+	if maxLines > 2000 {
+		maxLines = 2000
+	}
+	st, err := f.Stat()
+	if err != nil {
+		return path, nil, err
+	}
+	size := st.Size()
+	if size == 0 {
+		return path, []string{}, nil
+	}
+
+	const chunkSize int64 = 64 * 1024
+	var buf []byte
+	offset := size
+	for offset > 0 {
+		readLen := chunkSize
+		if offset < readLen {
+			readLen = offset
+		}
+		offset -= readLen
+		chunk := make([]byte, readLen)
+		n, rErr := f.ReadAt(chunk, offset)
+		if n > 0 {
+			buf = append(chunk[:n], buf...)
+		}
+		if rErr != nil && rErr != io.EOF {
+			return path, nil, rErr
+		}
+		// Stop early once we have enough newline boundaries (plus headroom for blanks).
+		if strings.Count(string(buf), "\n") > maxLines+32 {
+			break
+		}
+	}
+
+	rawLines := strings.Split(strings.ReplaceAll(string(buf), "\r\n", "\n"), "\n")
+	// If we didn't read from offset 0, the first slice may be a partial line.
+	if offset > 0 && len(rawLines) > 0 {
+		rawLines = rawLines[1:]
+	}
+	lines := make([]string, 0, maxLines)
 	for _, l := range rawLines {
 		if strings.TrimSpace(l) != "" {
 			lines = append(lines, l)

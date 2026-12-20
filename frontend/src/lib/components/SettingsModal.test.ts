@@ -70,8 +70,7 @@ describe("SettingsModal protocols tab", () => {
     render(SettingsModal, { info: null });
     await fireEvent.click(screen.getByRole("tab", { name: "Protocols" }));
 
-    const dupButtons = screen.getAllByRole("button", { name: "Duplicate" });
-    await fireEvent.click(dupButtons[0]!);
+    await fireEvent.click(screen.getByRole("button", { name: "Duplicate Example" }));
 
     const nameInput = screen.getByLabelText("Protocol name") as HTMLInputElement;
     expect(nameInput.value).toBe("Example Copy");

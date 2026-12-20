@@ -277,10 +277,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body, out any)
 		}
 		return fmt.Errorf("qase API error (%d): %s", resp.StatusCode, snippet)
 	}
-	if out != nil {
-		if err := json.Unmarshal(raw, out); err != nil {
-			return fmt.Errorf("decode qase response: %w", err)
-		}
+	if len(raw) > 0 {
 		var statusCheck struct {
 			Status       *bool  `json:"status"`
 			ErrorMessage string `json:"errorMessage"`
@@ -291,6 +288,11 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body, out any)
 				msg = "Qase API returned status=false"
 			}
 			return errors.New(msg)
+		}
+	}
+	if out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return fmt.Errorf("decode qase response: %w", err)
 		}
 	}
 	return nil

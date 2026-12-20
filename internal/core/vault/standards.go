@@ -83,19 +83,27 @@ func DefaultStandards() []StandardItem {
 // ReadStandards loads <vaultPath>/.bugvault/standards.json, returning
 // DefaultStandards() only when the file does not exist yet.
 func ReadStandards(vaultPath string) []StandardItem {
+	items, err := readStandardsStrict(vaultPath)
+	if err != nil {
+		return []StandardItem{}
+	}
+	return items
+}
+
+func readStandardsStrict(vaultPath string) ([]StandardItem, error) {
 	path := filepath.Join(vaultPath, metaDirName, standardsFileName)
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return DefaultStandards()
+			return DefaultStandards(), nil
 		}
-		return []StandardItem{}
+		return nil, fmt.Errorf("read standards: %w", err)
 	}
 	var items []StandardItem
 	if err := json.Unmarshal(b, &items); err != nil || items == nil {
-		return []StandardItem{}
+		return nil, fmt.Errorf("invalid standards.json: %w", err)
 	}
-	return normalizeStandards(items)
+	return normalizeStandards(items), nil
 }
 
 // SaveStandards persists the checklist atomically to .bugvault/standards.json.
@@ -149,7 +157,10 @@ func normalizeStandards(items []StandardItem) []StandardItem {
 // EvaluateReadiness checks all *.bugs.md files and all standards/subtasks in
 // the vault to determine whether the project may be finished.
 func EvaluateReadiness(vaultPath string) (ProjectReadiness, error) {
-	items := ReadStandards(vaultPath)
+	items, err := readStandardsStrict(vaultPath)
+	if err != nil {
+		return ProjectReadiness{}, err
+	}
 	bugFiles, openBugs, totalBugs, err := scanBugFiles(vaultPath)
 	if err != nil {
 		return ProjectReadiness{}, err

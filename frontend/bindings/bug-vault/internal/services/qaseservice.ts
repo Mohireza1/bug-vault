@@ -18,7 +18,8 @@ import * as qase$0 from "../core/qase/models.js";
 
 /**
  * ApplySync pushes only changed/added (and optionally deleted) suites and cases
- * to Qase, assigns real Qase IDs back into targetRelPath, and updates the sync baseline.
+ * to Qase with crash/retry-safe partial checkpointing, deterministic leaf-first
+ * suite deletion order, and bounded concurrency for case updates & deletes.
  */
 export function ApplySync(targetRelPath: string, localJSON: string, includeDeletes: boolean): $CancellablePromise<qase$0.SyncApplyResult> {
     return $Call.ByID(585116383, targetRelPath, localJSON, includeDeletes);

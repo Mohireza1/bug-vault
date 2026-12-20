@@ -96,6 +96,7 @@
       onClose();
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "ArrowLeft" && canPrev) {
       e.preventDefault();
       onPrev();
@@ -106,7 +107,7 @@
       onNext();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat) return;
     switch (e.key.toLowerCase()) {
       case "p":
         e.preventDefault();

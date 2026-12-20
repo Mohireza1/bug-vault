@@ -353,15 +353,17 @@ export function deriveCaseStatusFromSteps(
   steps: Record<number, QaseStepStatus>,
 ): QaseRunStatus | null {
   if (stepCount <= 0) return null;
+  let hasBlocked = false;
   let passedCount = 0;
   let skippedCount = 0;
   for (let i = 0; i < stepCount; i++) {
     const st = steps[i] ?? "untested";
     if (st === "failed") return "failed";
-    if (st === "blocked") return "blocked";
-    if (st === "passed") passedCount++;
+    if (st === "blocked") hasBlocked = true;
+    else if (st === "passed") passedCount++;
     else if (st === "skipped") skippedCount++;
   }
+  if (hasBlocked) return "blocked";
   if (passedCount + skippedCount === stepCount && passedCount > 0) return "passed";
   if (skippedCount === stepCount) return "skipped";
   return null;

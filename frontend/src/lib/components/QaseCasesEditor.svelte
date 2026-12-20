@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import {
     countSuiteCases,
     createCase,
@@ -93,6 +93,21 @@
     const parsed = parseQase(text);
     doc = parsed.doc;
     parseError = parsed.error;
+    // Prune orphaned run results for case IDs no longer in the document.
+    if (doc) {
+      const validIds = new Set(flattenQaseCases(doc.suites).map((c) => c.tc.id));
+      const pruned: QaseRunMap = {};
+      let changed = false;
+      for (const [key, val] of Object.entries(runMap)) {
+        const id = Number(key);
+        if (validIds.has(id)) pruned[id] = val;
+        else changed = true;
+      }
+      if (changed) {
+        runMap = pruned;
+        saveRunMap(pruned);
+      }
+    }
     runnerCaseId = null;
     if (mode === "source") mode = "rich";
   }
@@ -177,13 +192,12 @@
     saveRunMap({});
   }
 
-  function editCaseFromPreview(caseId: number): void {
+  async function editCaseFromPreview(caseId: number): Promise<void> {
     expandedCases[caseId] = true;
     runnerCaseId = null;
     mode = "rich";
-    queueMicrotask(() => {
-      document.getElementById(`case-title-${caseId}`)?.focus();
-    });
+    await tick();
+    document.getElementById(`case-title-${caseId}`)?.focus();
   }
 
   function matchesFlatCase(item: QaseFlatCase): boolean {
@@ -316,6 +330,7 @@
           </svg>
           <input
             bind:value={query}
+            dir="auto"
             placeholder="Filter…"
             aria-label="Filter test cases"
             class="h-6 w-36 rounded border border-border bg-bg pr-2 pl-6 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
