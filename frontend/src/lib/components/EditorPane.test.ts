@@ -274,6 +274,10 @@ describe("EditorPane", () => {
     );
 
     // Update severity & priority using the hover pickers.
+    // Click the severity badge to expand inline picker, then click critical.
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Severity medium for Save button freezes" }),
+    );
     await fireEvent.click(
       screen
         .getByRole("group", { name: "Set severity for Save button freezes" })
@@ -281,6 +285,10 @@ describe("EditorPane", () => {
     );
     expect(editorStore.draftText).toContain("[severity:: critical]");
 
+    // Click the priority badge to expand inline picker, then click P1.
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Priority p2 for Save button freezes" }),
+    );
     const p1Btn = screen
       .getByRole("group", { name: "Set priority for Save button freezes" })
       .querySelectorAll("button")[1]!;
@@ -306,7 +314,8 @@ describe("EditorPane", () => {
       size: 120,
       text:
         "- [ ] **Crash** in `auth.ts` [severity:: high] [priority:: p1] [created:: 2026-12-19 10:00]\n" +
-        "- [ ] Second bug [severity:: low] [priority:: p3] [created:: 2026-12-19 10:05]\n",
+        "- [ ] Second bug [severity:: low] [priority:: p3] [created:: 2026-12-19 10:05]\n" +
+        "- [ ] Third bug [severity:: low] [priority:: p3] [created:: 2026-12-20 09:00]\n",
       dataUrl: "",
       mimeType: "",
     };
@@ -316,9 +325,11 @@ describe("EditorPane", () => {
     expect(container.querySelector("strong")?.textContent).toBe("Crash");
     expect(container.querySelector("code")?.textContent).toBe("auth.ts");
 
-    // Drag-select across both bug cards.
+    // Drag-select 0 -> 2 -> back to 1: card 2 must deselect.
     const cards = container.querySelectorAll("article");
     await fireEvent.mouseDown(cards[0]!, { button: 0, buttons: 1 });
+    await fireEvent.mouseEnter(cards[2]!, { buttons: 1 });
+    expect(screen.getByText("3 selected")).toBeTruthy();
     await fireEvent.mouseEnter(cards[1]!, { buttons: 1 });
     await fireEvent.mouseUp(window);
 
@@ -327,6 +338,25 @@ describe("EditorPane", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0]?.[0]).toContain("**Crash** in `auth.ts`");
     expect(writeText.mock.calls[0]?.[0]).toContain("Second bug");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("Third bug");
+
+    // Date filter narrows visible rows.
+    await fireEvent.input(screen.getByLabelText("Filter by added date"), {
+      target: { value: "2026-12-20" },
+    });
+    expect(container.querySelectorAll("article").length).toBe(1);
+    await fireEvent.input(screen.getByLabelText("Filter by added date"), {
+      target: { value: "" },
+    });
+
+    // Bulk Delete opens guard dialog and removes selected bugs on confirm.
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dlg = screen.getByRole("dialog");
+    expect(dlg.textContent).toContain("Delete 2 selected bugs?");
+    await fireEvent.click(within(dlg).getByRole("button", { name: "Delete" }));
+    expect(container.querySelectorAll("article").length).toBe(1);
+    expect(editorStore.draftText).toContain("Third bug");
+    expect(editorStore.draftText).not.toContain("Second bug");
   });
 
   it("renders QaseCasesEditor, expands a case, adds a step, and toggles Source mode", async () => {

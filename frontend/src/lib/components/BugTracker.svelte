@@ -32,10 +32,14 @@
     bugs = parsed.bugs;
     editingId = null;
     confirmingDeleteId = null;
+    editingMeta = null;
     selectedIds = {};
   });
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
+  let createdFilter = $state("");
+  let completedFilter = $state("");
+  let bulkConfirm = $state<"complete" | "delete" | null>(null);
 
   let newTitle = $state("");
   let newSeverity = $state<BugSeverity>("medium");
@@ -45,10 +49,13 @@
   let editValue = $state("");
   let editInput = $state<HTMLInputElement | null>(null);
   let confirmingDeleteId = $state<string | null>(null);
+  let editingMeta = $state<{ id: string; kind: "severity" | "priority" } | null>(null);
 
   let selectedIds = $state<Record<string, boolean>>({});
   let dragSelecting = false;
   let dragMode: "select" | "deselect" = "select";
+  let dragAnchorIndex = -1;
+  let dragBaseSelected: Record<string, boolean> = {};
 
   let dragBugId = $state<string | null>(null);
   let dropBugId = $state<string | null>(null);
@@ -108,14 +115,18 @@
 
   const visibleBugs = $derived(
     bugs.filter((b) => {
-      if (statusFilter === "open") return !b.done;
-      if (statusFilter === "done") return b.done;
+      if (statusFilter === "open" && b.done) return false;
+      if (statusFilter === "done" && !b.done) return false;
+      if (createdFilter && !b.created.startsWith(createdFilter)) return false;
+      if (completedFilter && !(b.completed ?? "").startsWith(completedFilter)) return false;
       return true;
     }),
   );
 
   const selectedBugs = $derived(bugs.filter((b) => selectedIds[b.id]));
   const selectedCount = $derived(selectedBugs.length);
+  const selectedOpenCount = $derived(selectedBugs.filter((b) => !b.done).length);
+  const hasDateFilter = $derived(createdFilter !== "" || completedFilter !== "");
 
   $effect(() => {
     if (editingId && editInput) {
@@ -198,16 +209,6 @@
     });
   }
 
-  function toggleSelect(id: string): void {
-    if (selectedIds[id]) {
-      const next = { ...selectedIds };
-      delete next[id];
-      selectedIds = next;
-    } else {
-      selectedIds = { ...selectedIds, [id]: true };
-    }
-  }
-
   function setSelected(id: string, value: boolean): void {
     if (value) {
       if (!selectedIds[id]) selectedIds = { ...selectedIds, [id]: true };
@@ -230,13 +231,50 @@
     selectedIds = {};
   }
 
+  function confirmBulkAction(): void {
+    const action = bulkConfirm;
+    bulkConfirm = null;
+    if (!action || selectedCount === 0) return;
+    if (action === "complete") {
+      bugs = bugs.map((b) => (selectedIds[b.id] && !b.done ? toggleBugDone(b) : b));
+    } else {
+      bugs = bugs.filter((b) => !selectedIds[b.id]);
+    }
+    selectedIds = {};
+    commit();
+  }
+
+  function applyDragRange(targetIndex: number): void {
+    if (dragAnchorIndex === -1 || targetIndex === -1) return;
+    const lo = Math.min(dragAnchorIndex, targetIndex);
+    const hi = Math.max(dragAnchorIndex, targetIndex);
+    const next: Record<string, boolean> = { ...dragBaseSelected };
+    for (let i = lo; i <= hi; i++) {
+      const item = visibleBugs[i];
+      if (!item) continue;
+      if (dragMode === "select") {
+        next[item.id] = true;
+      } else {
+        delete next[item.id];
+      }
+    }
+    selectedIds = next;
+  }
+
   function handleCardMouseDown(e: MouseEvent, id: string): void {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, input, label, select, textarea, a, [data-drag-handle]")) return;
+    const idx = visibleBugs.findIndex((b) => b.id === id);
     dragSelecting = true;
     dragMode = selectedIds[id] ? "deselect" : "select";
-    setSelected(id, dragMode === "select");
+    dragAnchorIndex = idx;
+    dragBaseSelected = { ...selectedIds };
+    if (idx !== -1) {
+      applyDragRange(idx);
+    } else {
+      setSelected(id, dragMode === "select");
+    }
     e.preventDefault();
   }
 
@@ -244,18 +282,34 @@
     if (!dragSelecting) return;
     if ((e.buttons & 1) === 0) {
       dragSelecting = false;
+      dragAnchorIndex = -1;
+      dragBaseSelected = {};
       return;
     }
-    setSelected(id, dragMode === "select");
+    const idx = visibleBugs.findIndex((b) => b.id === id);
+    if (idx !== -1 && dragAnchorIndex !== -1) {
+      applyDragRange(idx);
+    }
   }
 
   function handleWindowMouseUp(): void {
     dragSelecting = false;
+    dragAnchorIndex = -1;
+    dragBaseSelected = {};
     dragArmedId = null;
   }
 
   function handleWindowKey(e: KeyboardEvent): void {
-    if (e.key === "Escape" && selectedCount > 0 && !editingId) {
+    if (e.key !== "Escape") return;
+    if (bulkConfirm) {
+      bulkConfirm = null;
+      return;
+    }
+    if (editingMeta) {
+      editingMeta = null;
+      return;
+    }
+    if (selectedCount > 0 && !editingId) {
       clearSelection();
     }
   }
@@ -388,6 +442,42 @@
           All
         </button>
       </div>
+
+      {#if mode === "tracker"}
+        <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-subtle">
+          <label class="flex items-center gap-1" title="Filter by created date">
+            <span>Added</span>
+            <input
+              type="date"
+              bind:value={createdFilter}
+              aria-label="Filter by added date"
+              class="h-6 rounded border border-border bg-bg px-1.5 font-mono text-[10.5px] text-text focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label class="flex items-center gap-1" title="Filter by completed date">
+            <span>Done</span>
+            <input
+              type="date"
+              bind:value={completedFilter}
+              aria-label="Filter by completed date"
+              class="h-6 rounded border border-border bg-bg px-1.5 font-mono text-[10.5px] text-text focus:border-accent focus:outline-none"
+            />
+          </label>
+          {#if hasDateFilter}
+            <button
+              type="button"
+              onclick={() => {
+                createdFilter = "";
+                completedFilter = "";
+              }}
+              class="h-6 rounded px-1.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+              title="Clear date filters"
+            >
+              ×
+            </button>
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <div class="flex items-center gap-1.5">
@@ -537,6 +627,21 @@
           </button>
           <button
             type="button"
+            onclick={() => (bulkConfirm = "complete")}
+            disabled={selectedOpenCount === 0}
+            class="h-6 rounded border border-h2/40 bg-h2/15 px-2 text-[11px] font-medium text-h2 hover:bg-h2/25 disabled:opacity-40"
+          >
+            Complete
+          </button>
+          <button
+            type="button"
+            onclick={() => (bulkConfirm = "delete")}
+            class="h-6 rounded border border-danger/40 bg-danger/15 px-2 text-[11px] font-medium text-danger hover:bg-danger/25"
+          >
+            Delete
+          </button>
+          <button
+            type="button"
             onclick={() => void copyLines(selectedBugs, "selected")}
             class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90"
           >
@@ -557,11 +662,13 @@
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       {#if visibleBugs.length === 0}
         <p class="py-10 text-center text-[12.5px] text-subtle">
-          {statusFilter === "open"
-            ? "No open bugs."
-            : statusFilter === "done"
-              ? "No completed bugs yet."
-              : "No bugs logged yet."}
+          {hasDateFilter
+            ? "No bugs match the current filters."
+            : statusFilter === "open"
+              ? "No open bugs."
+              : statusFilter === "done"
+                ? "No completed bugs yet."
+                : "No bugs logged yet."}
         </p>
       {:else}
         <div class="space-y-1.5">
@@ -582,15 +689,15 @@
               ondragend={resetBugDrag}
               onmousedown={(e) => handleCardMouseDown(e, bug.id)}
               onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
-              class="group rounded-md border px-3 py-2.5 transition-colors {isSelected
-                ? 'border-accent/60 bg-accent/10'
+              class="group rounded-md border px-2.5 py-1.5 transition-colors {isSelected
+                ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'
                 : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {isDraggingBug
                 ? 'opacity-45'
                 : ''} {isDropBefore ? 'border-t-2 border-t-accent' : ''} {isDropAfter
                 ? 'border-b-2 border-b-accent'
                 : ''}"
             >
-              <div class="flex items-start gap-2">
+              <div class="flex items-center gap-2">
                 <!-- Drag handle to reorder (isolated from drag-select) -->
                 <span
                   role="presentation"
@@ -598,7 +705,7 @@
                   title="Drag to reorder"
                   onpointerdown={() => (dragArmedId = bug.id)}
                   onpointerup={() => (dragArmedId = null)}
-                  class="mt-0.5 -ml-1 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+                  class="-ml-0.5 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
                 >
                   <svg
                     class="h-3.5 w-3.5"
@@ -615,128 +722,128 @@
                   </svg>
                 </span>
 
-                <!-- Selection checkbox (Telegram-style bulk select) -->
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onchange={() => toggleSelect(bug.id)}
-                  aria-label="Select {bug.title}"
-                  class="mt-1 h-3.5 w-3.5 shrink-0 accent-accent transition-opacity {isSelected ||
-                  selectedCount > 0
-                    ? 'opacity-100'
-                    : 'opacity-25 group-hover:opacity-100 focus:opacity-100'}"
-                />
-
-                <!-- Done/completed checkbox -->
+                <!-- Single Done/Completed checkbox (click card background or drag across rows to select) -->
                 <input
                   type="checkbox"
                   checked={bug.done}
                   onchange={() => toggle(bug.id)}
                   aria-label="Mark {bug.title} {bug.done ? 'open' : 'completed'}"
-                  class="mt-1 h-4 w-4 shrink-0 rounded-full accent-h2"
+                  class="h-3.5 w-3.5 shrink-0 accent-h2"
                 />
 
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    {#if editingId === bug.id}
-                      <input
-                        bind:this={editInput}
-                        bind:value={editValue}
-                        dir="auto"
-                        onblur={() => commitEdit(bug.id)}
-                        onkeydown={(e) => {
-                          handleFormatShortcut(e, (v) => (editValue = v));
-                          if (e.key === "Enter") commitEdit(bug.id);
-                          else if (e.key === "Escape") editingId = null;
-                        }}
-                        aria-label="Edit bug title"
-                        class="h-6 min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
-                      />
-                    {:else}
-                      <button
-                        type="button"
-                        dir="auto"
-                        onclick={() => startEdit(bug)}
-                        class="text-start text-[13.5px] font-medium {bug.done
-                          ? 'text-subtle line-through'
-                          : 'text-text'}"
-                      >
-                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                        {@html renderInlineMarkdown(bug.title)}
-                      </button>
-                    {/if}
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  {#if editingId === bug.id}
+                    <input
+                      bind:this={editInput}
+                      bind:value={editValue}
+                      dir="auto"
+                      onblur={() => commitEdit(bug.id)}
+                      onkeydown={(e) => {
+                        handleFormatShortcut(e, (v) => (editValue = v));
+                        if (e.key === "Enter") commitEdit(bug.id);
+                        else if (e.key === "Escape") editingId = null;
+                      }}
+                      aria-label="Edit bug title"
+                      class="h-6 min-w-[160px] flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
+                    />
+                  {:else}
+                    <button
+                      type="button"
+                      dir="auto"
+                      onclick={() => startEdit(bug)}
+                      class="min-w-0 text-start text-[13px] leading-snug font-medium {bug.done
+                        ? 'text-subtle line-through'
+                        : 'text-text'}"
+                    >
+                      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                      {@html renderInlineMarkdown(bug.title)}
+                    </button>
+                  {/if}
 
-                    <span
-                      class="rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium {severityClass(
+                  <!-- Inline click-to-edit Severity badge/picker (zero wasted vertical space) -->
+                  {#if editingMeta?.id === bug.id && editingMeta.kind === "severity"}
+                    <div
+                      class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
+                      role="group"
+                      aria-label="Set severity for {bug.title}"
+                    >
+                      {#each SEVERITIES as s (s)}
+                        <button
+                          type="button"
+                          onclick={() => {
+                            setSeverity(bug.id, s);
+                            editingMeta = null;
+                          }}
+                          aria-pressed={bug.severity === s}
+                          class="rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors {bug.severity ===
+                          s
+                            ? severityClass(s)
+                            : 'text-subtle hover:bg-hover hover:text-text'}"
+                        >
+                          {s}
+                        </button>
+                      {/each}
+                    </div>
+                  {:else}
+                    <button
+                      type="button"
+                      onclick={() => (editingMeta = { id: bug.id, kind: "severity" })}
+                      title="Change severity"
+                      aria-label="Severity {bug.severity} for {bug.title}"
+                      class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium transition-opacity hover:opacity-85 {severityClass(
                         bug.severity,
                       )}"
                     >
                       {bug.severity}
-                    </span>
-                    <span
-                      class="rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium uppercase {priorityClass(
+                    </button>
+                  {/if}
+
+                  <!-- Inline click-to-edit Priority badge/picker -->
+                  {#if editingMeta?.id === bug.id && editingMeta.kind === "priority"}
+                    <div
+                      class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
+                      role="group"
+                      aria-label="Set priority for {bug.title}"
+                    >
+                      {#each PRIORITIES as p (p)}
+                        <button
+                          type="button"
+                          onclick={() => {
+                            setPriority(bug.id, p);
+                            editingMeta = null;
+                          }}
+                          aria-pressed={bug.priority === p}
+                          class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {bug.priority ===
+                          p
+                            ? priorityClass(p)
+                            : 'text-subtle hover:bg-hover hover:text-text'}"
+                        >
+                          {p}
+                        </button>
+                      {/each}
+                    </div>
+                  {:else}
+                    <button
+                      type="button"
+                      onclick={() => (editingMeta = { id: bug.id, kind: "priority" })}
+                      title="Change priority"
+                      aria-label="Priority {bug.priority} for {bug.title}"
+                      class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium uppercase transition-opacity hover:opacity-85 {priorityClass(
                         bug.priority,
                       )}"
                     >
                       {bug.priority}
-                    </span>
-                  </div>
+                    </button>
+                  {/if}
+                </div>
 
-                  <!-- Swapped bottom row: hover severity/priority pickers on LEFT, timestamps on RIGHT -->
-                  <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      class="flex flex-wrap items-center gap-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-                    >
-                      <div
-                        class="flex items-center gap-0.5"
-                        role="group"
-                        aria-label="Set severity for {bug.title}"
-                      >
-                        {#each SEVERITIES as s (s)}
-                          <button
-                            type="button"
-                            onclick={() => setSeverity(bug.id, s)}
-                            aria-pressed={bug.severity === s}
-                            class="rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors {bug.severity ===
-                            s
-                              ? severityClass(s)
-                              : 'bg-bg text-subtle hover:bg-hover hover:text-text'}"
-                          >
-                            {s}
-                          </button>
-                        {/each}
-                      </div>
-
-                      <div
-                        class="flex items-center gap-0.5"
-                        role="group"
-                        aria-label="Set priority for {bug.title}"
-                      >
-                        {#each PRIORITIES as p (p)}
-                          <button
-                            type="button"
-                            onclick={() => setPriority(bug.id, p)}
-                            aria-pressed={bug.priority === p}
-                            class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {bug.priority ===
-                            p
-                              ? priorityClass(p)
-                              : 'bg-bg text-subtle hover:bg-hover hover:text-text'}"
-                          >
-                            {p}
-                          </button>
-                        {/each}
-                      </div>
-                    </div>
-
-                    <div
-                      class="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-subtle"
-                    >
-                      <span>created {bug.created}</span>
-                      {#if bug.completed}
-                        <span class="text-h2">done {bug.completed}</span>
-                      {/if}
-                    </div>
-                  </div>
+                <div
+                  class="hidden shrink-0 items-center gap-2 font-mono text-[10px] text-subtle sm:flex"
+                >
+                  <span title="Created {bug.created}">{bug.created}</span>
+                  {#if bug.completed}
+                    <span class="text-h2" title="Completed {bug.completed}">✓ {bug.completed}</span>
+                  {/if}
                 </div>
 
                 {#if confirmingDeleteId === bug.id}
@@ -786,3 +893,44 @@
     </div>
   {/if}
 </div>
+
+{#if bulkConfirm}
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="bulk-bug-dialog-title"
+  >
+    <div class="w-full max-w-sm rounded-lg border border-border bg-sidebar p-5 shadow-2xl">
+      <h3 id="bulk-bug-dialog-title" class="text-[14px] font-semibold text-text">
+        {bulkConfirm === "delete"
+          ? `Delete ${selectedCount} selected bug${selectedCount === 1 ? "" : "s"}?`
+          : `Complete ${selectedOpenCount} selected bug${selectedOpenCount === 1 ? "" : "s"}?`}
+      </h3>
+      <p class="mt-1.5 text-[12px] text-muted">
+        {bulkConfirm === "delete"
+          ? "Selected entries will be permanently removed from this bug file."
+          : "All selected open entries will be marked completed with the current timestamp."}
+      </p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onclick={() => (bulkConfirm = null)}
+          class="h-7 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onclick={confirmBulkAction}
+          class="h-7 rounded px-3 text-[12px] font-medium transition-opacity hover:opacity-90 {bulkConfirm ===
+          'delete'
+            ? 'bg-danger text-bg'
+            : 'bg-h2 text-bg'}"
+        >
+          {bulkConfirm === "delete" ? "Delete" : "Complete"}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
