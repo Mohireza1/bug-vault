@@ -2,6 +2,7 @@
  * The ONLY module UI code should use to talk to Go.
  * Components import from "lib/ipc", never from "bindings/" directly.
  */
+import { Events } from "@wailsio/runtime";
 import {
   AppService,
   PluginService,
@@ -9,6 +10,34 @@ import {
   VaultService,
 } from "../../../bindings/bug-vault/internal/services";
 export { AppService, PluginService, QaseService, VaultService };
+
+export interface FileChangedEvent {
+  relPath: string;
+  deleted: boolean;
+}
+
+/**
+ * Subscribe to asynchronous external file-change notifications from Go.
+ * Returns an unsubscribe function.
+ */
+export function onFileChanged(cb: (ev: FileChangedEvent) => void): () => void {
+  return Events.On("vault:file-changed", (ev) => {
+    const data = ev?.data as Partial<FileChangedEvent> | undefined;
+    if (data && typeof data.relPath === "string") {
+      cb({ relPath: data.relPath, deleted: Boolean(data.deleted) });
+    }
+  });
+}
+
+/**
+ * Subscribe to asynchronous vault / source directory tree change notifications.
+ * Returns an unsubscribe function.
+ */
+export function onTreeChanged(cb: () => void): () => void {
+  return Events.On("vault:tree-changed", () => {
+    cb();
+  });
+}
 export type {
   AppInfo,
   LogSnapshot,

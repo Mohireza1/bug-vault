@@ -207,6 +207,20 @@ export function State(): $CancellablePromise<$models.VaultState> {
 }
 
 /**
+ * TreeAndSources returns only the active vault file tree and linked sources.
+ */
+export function TreeAndSources(): $CancellablePromise<$models.TreeSnapshot> {
+    return $Call.ByID(4189534873);
+}
+
+/**
+ * WatchFiles updates the set of currently open files monitored for external changes.
+ */
+export function WatchFiles(relPaths: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(259080470, relPaths);
+}
+
+/**
  * WriteFile saves text content atomically to a file inside the active vault (or a linked source).
  */
 export function WriteFile(relPath: string, content: string): $CancellablePromise<void> {

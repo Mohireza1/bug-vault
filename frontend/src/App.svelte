@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { AppService, call, type AppInfo, type TreeNode } from "./lib/ipc";
+  import { AppService, call, onFileChanged, type AppInfo, type TreeNode } from "./lib/ipc";
   import { uiStore } from "./lib/state/ui.svelte";
   import { vaultStore } from "./lib/state/vault.svelte";
   import { editorStore } from "./lib/state/editor.svelte";
@@ -62,20 +62,26 @@
     }
   });
 
-  onMount(async () => {
+  onMount(() => {
     uiStore.apply();
     vaultStore.setBeforeVaultChange(() => editorStore.saveNow());
     vaultStore.setTabHandlers(
       (oldRel, newRel) => editorStore.handleRename(oldRel, newRel),
       (prefix) => editorStore.closeByPrefix(prefix),
     );
-    await Promise.all([
+    const unsubFileChanged = onFileChanged((ev) => {
+      void editorStore.handleExternalChange(ev.relPath, ev.deleted);
+    });
+    void Promise.all([
       vaultStore.load(),
       pluginsStore.load(),
       call(AppService.Info())
         .then((i) => (info = i))
         .catch(() => {}),
     ]);
+    return () => {
+      unsubFileChanged();
+    };
   });
 
   function startResize(e: MouseEvent): void {

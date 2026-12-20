@@ -95,6 +95,26 @@
   });
 
   const initialParsed = parseFrontmatter(editorStore.draftText);
+  let lastExternalVersion = editorStore.externalVersion;
+  let suppressEditorUpdate = false;
+
+  $effect(() => {
+    const version = editorStore.externalVersion;
+    if (version === lastExternalVersion) return;
+    lastExternalVersion = version;
+    const parsed = parseFrontmatter(editorStore.draftText);
+    hasFrontmatter = parsed.hasFrontmatter;
+    rawFrontmatter = parsed.rawBlock;
+    fields = parsed.fields;
+    if (editor && mode === "rich") {
+      suppressEditorUpdate = true;
+      try {
+        editor.commands.setContent(parsed.body, { contentType: "markdown" });
+      } finally {
+        suppressEditorUpdate = false;
+      }
+    }
+  });
 
   let editorEl = $state<HTMLElement | null>(null);
   let sourceGutterEl = $state<HTMLDivElement | null>(null);
@@ -737,6 +757,7 @@
         bubble = null;
       },
       onUpdate({ editor: e }) {
+        if (suppressEditorUpdate) return;
         pushUpdate(e.getMarkdown());
       },
     });

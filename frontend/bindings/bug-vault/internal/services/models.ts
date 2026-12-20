@@ -23,6 +23,16 @@ export interface LogSnapshot {
 }
 
 /**
+ * TreeSnapshot is the lightweight payload returned when refreshing only the
+ * active vault file tree and linked sources (skipping protocols & templates).
+ */
+export interface TreeSnapshot {
+    "activePath": string;
+    "tree": vault$0.Node[] | null;
+    "sources": vault$0.SourceNode[] | null;
+}
+
+/**
  * VaultState is the snapshot returned to the UI whenever vaults change.
  */
 export interface VaultState {

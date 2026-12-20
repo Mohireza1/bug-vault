@@ -17,10 +17,23 @@
   import { editorStore } from "../state/editor.svelte";
 
   const initial = parseTaskFile(editorStore.draftText);
+  let lastExternalVersion = editorStore.externalVersion;
 
   let headerLines = $state<string[]>(initial.headerLines);
   let trailingLines = $state<string[]>(initial.trailingLines);
   let tasks = $state<TaskEntry[]>(initial.tasks);
+
+  $effect(() => {
+    const version = editorStore.externalVersion;
+    if (version === lastExternalVersion) return;
+    lastExternalVersion = version;
+    const parsed = parseTaskFile(editorStore.draftText);
+    headerLines = parsed.headerLines;
+    trailingLines = parsed.trailingLines;
+    tasks = parsed.tasks;
+    editingId = null;
+    confirmingDeleteId = null;
+  });
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
 

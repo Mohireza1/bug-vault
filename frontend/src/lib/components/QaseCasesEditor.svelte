@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import {
     countSuiteCases,
     createCase,
@@ -28,6 +28,38 @@
 
   const initial = parseQase(editorStore.draftText);
   const runStorageKey = `bugvault:qase-run:${editorStore.file?.relPath ?? "default"}`;
+  let lastExternalVersion = editorStore.externalVersion;
+
+  $effect(() => {
+    const version = editorStore.externalVersion;
+    if (version === lastExternalVersion) return;
+    lastExternalVersion = version;
+    const parsed = parseQase(editorStore.draftText);
+    doc = parsed.doc;
+    parseError = parsed.error;
+    if (parsed.doc) {
+      const validIds: Record<number, true> = Object.create(null);
+      for (const item of flattenQaseCases(parsed.doc.suites)) {
+        validIds[item.tc.id] = true;
+      }
+      untrack(() => {
+        let changed = false;
+        const nextRun: QaseRunMap = {};
+        for (const [k, v] of Object.entries(runMap)) {
+          const id = Number(k);
+          if (validIds[id]) {
+            nextRun[id] = v;
+          } else {
+            changed = true;
+          }
+        }
+        if (changed) {
+          runMap = nextRun;
+          saveRunMap(nextRun);
+        }
+      });
+    }
+  });
 
   function loadRunMap(): QaseRunMap {
     try {

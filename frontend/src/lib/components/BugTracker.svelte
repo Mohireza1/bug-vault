@@ -16,10 +16,24 @@
   import { editorStore } from "../state/editor.svelte";
 
   const initial = parseBugFile(editorStore.draftText);
+  let lastExternalVersion = editorStore.externalVersion;
 
   let headerLines = $state<string[]>(initial.headerLines);
   let trailingLines = $state<string[]>(initial.trailingLines);
   let bugs = $state<BugEntry[]>(initial.bugs);
+
+  $effect(() => {
+    const version = editorStore.externalVersion;
+    if (version === lastExternalVersion) return;
+    lastExternalVersion = version;
+    const parsed = parseBugFile(editorStore.draftText);
+    headerLines = parsed.headerLines;
+    trailingLines = parsed.trailingLines;
+    bugs = parsed.bugs;
+    editingId = null;
+    confirmingDeleteId = null;
+    selectedIds = {};
+  });
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
 

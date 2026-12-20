@@ -15,5 +15,6 @@ export {
 export type {
     AppInfo,
     LogSnapshot,
+    TreeSnapshot,
     VaultState
 } from "./models.js";

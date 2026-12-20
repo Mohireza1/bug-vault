@@ -121,6 +121,15 @@ func main() {
 
 	trackWindowState(win, dataDir, state, logger)
 
+	stopWatcher, err := services.AttachFileWatcher(vaultSvc, func(name string, data any) {
+		app.Event.Emit(name, data)
+	})
+	if err != nil {
+		logger.Warn("file watcher disabled", "err", err)
+	} else {
+		defer stopWatcher()
+	}
+
 	if err := app.Run(); err != nil {
 		logger.Error("app exited with error", "err", err)
 		os.Exit(1)

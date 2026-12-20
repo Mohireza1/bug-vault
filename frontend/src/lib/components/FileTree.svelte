@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { onTreeChanged } from "../ipc";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import { QASE_STARTER_JSON } from "../editor/qase";
@@ -12,10 +13,13 @@
       if (!vaultStore.activePath || creatingKind || pendingAction) return;
       void vaultStore.refreshTree(true);
     };
-    const timer = setInterval(silentRefresh, 3000);
+    const unsubTree = onTreeChanged(() => {
+      if (!vaultStore.activePath || creatingKind || pendingAction) return;
+      void vaultStore.refreshTree(true);
+    });
     window.addEventListener("focus", silentRefresh);
     return () => {
-      clearInterval(timer);
+      unsubTree();
       window.removeEventListener("focus", silentRefresh);
     };
   });

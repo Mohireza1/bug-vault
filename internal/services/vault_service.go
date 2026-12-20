@@ -28,12 +28,155 @@ type VaultState struct {
 	Sources       []vault.SourceNode `json:"sources"`
 }
 
+// FileChangedEvent is emitted asynchronously when a watched open file is
+// modified or deleted externally.
+type FileChangedEvent struct {
+	RelPath string `json:"relPath"`
+	Deleted bool   `json:"deleted"`
+}
+
 // VaultService exposes vault switching, creation, and in-app file tree actions.
 type VaultService struct {
 	mu       sync.Mutex
 	dataDir  string
 	pickDir  DirPicker
 	pickFile DirPicker
+	watcher  *vault.FileWatcher
+}
+
+// TreeSnapshot is the lightweight payload returned when refreshing only the
+// active vault file tree and linked sources (skipping protocols & templates).
+type TreeSnapshot struct {
+	ActivePath string             `json:"activePath"`
+	Tree       []vault.Node       `json:"tree"`
+	Sources    []vault.SourceNode `json:"sources"`
+}
+
+// AttachFileWatcher begins monitoring open files and the active vault/source
+// directories using fsnotify, emitting "vault:file-changed" and
+// "vault:tree-changed" events via emit. It returns a stop function to call on
+// shutdown. Kept as a package-level function so Wails does not expose it as an
+// RPC method.
+func AttachFileWatcher(s *VaultService, emit func(name string, data any)) (func(), error) {
+	w, err := vault.NewFileWatcher(
+		func(relPath string, deleted bool) {
+			if emit != nil {
+				emit("vault:file-changed", FileChangedEvent{RelPath: relPath, Deleted: deleted})
+			}
+		},
+		func() {
+			if emit != nil {
+				emit("vault:tree-changed", nil)
+			}
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	old := s.watcher
+	s.watcher = w
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if old != nil {
+		old.Stop()
+	}
+
+	w.SetTreeRoots(treeWatchRoots(active))
+
+	return func() {
+		s.mu.Lock()
+		cur := s.watcher
+		if cur == w {
+			s.watcher = nil
+		}
+		s.mu.Unlock()
+		w.Stop()
+	}, nil
+}
+
+func treeWatchRoots(activePath string) []string {
+	if activePath == "" {
+		return nil
+	}
+	roots := []string{activePath}
+	for _, src := range vault.ReadSources(activePath) {
+		if src.Path == "" {
+			continue
+		}
+		if info, err := os.Stat(src.Path); err == nil && info.IsDir() {
+			roots = append(roots, src.Path)
+		}
+	}
+	return roots
+}
+
+func (s *VaultService) syncTreeRootsLocked(activePath string) {
+	if s.watcher != nil {
+		s.watcher.SetTreeRoots(treeWatchRoots(activePath))
+	}
+}
+
+// TreeAndSources returns only the active vault file tree and linked sources.
+func (s *VaultService) TreeAndSources() (TreeSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	reg := vault.LoadRegistry(s.dataDir)
+	if reg.ActivePath == "" {
+		return TreeSnapshot{
+			ActivePath: "",
+			Tree:       []vault.Node{},
+			Sources:    []vault.SourceNode{},
+		}, nil
+	}
+	tree := []vault.Node{}
+	if t, err := vault.BuildTree(reg.ActivePath); err == nil {
+		tree = t
+	}
+	sources := vault.BuildSourceTrees(vault.ReadSources(reg.ActivePath))
+	return TreeSnapshot{
+		ActivePath: reg.ActivePath,
+		Tree:       tree,
+		Sources:    sources,
+	}, nil
+}
+
+// WatchFiles updates the set of currently open files monitored for external changes.
+func (s *VaultService) WatchFiles(relPaths []string) error {
+	s.mu.Lock()
+	w := s.watcher
+	if w == nil {
+		s.mu.Unlock()
+		return nil
+	}
+	reg := vault.LoadRegistry(s.dataDir)
+	active := reg.ActivePath
+	s.mu.Unlock()
+
+	if active == "" || len(relPaths) == 0 {
+		w.Clear()
+		return nil
+	}
+
+	targets := make([]vault.FileWatchTarget, 0, len(relPaths))
+	for _, rel := range relPaths {
+		if rel == "" {
+			continue
+		}
+		base, inner, err := vault.ResolveTarget(active, rel)
+		if err != nil {
+			continue
+		}
+		full, err := vault.ResolveFilePath(base, inner)
+		if err != nil {
+			continue
+		}
+		targets = append(targets, vault.FileWatchTarget{RelPath: rel, FullPath: full})
+	}
+	w.SetTargets(targets)
+	return nil
 }
 
 // NewVaultService creates a VaultService persisting its registry in dataDir.
@@ -133,6 +276,7 @@ func (s *VaultService) CreateVault(parentDir, name, templateID, protocolID strin
 		return VaultState{}, apperr.New(apperr.KindIO, err.Error())
 	}
 	cleanup = false
+	s.syncTreeRootsLocked(reg.ActivePath)
 	return s.snapshot(reg), nil
 }
 
@@ -172,6 +316,7 @@ func (s *VaultService) AddSource(dirPath, displayName string) (VaultState, error
 	if _, err := vault.AddSource(active, dirPath, displayName); err != nil {
 		return VaultState{}, mapVaultError(err)
 	}
+	s.syncTreeRootsLocked(active)
 	return s.snapshot(vault.LoadRegistry(s.dataDir)), nil
 }
 
@@ -188,6 +333,7 @@ func (s *VaultService) RemoveSource(id string) (VaultState, error) {
 	if _, err := vault.RemoveSource(active, id); err != nil {
 		return VaultState{}, mapVaultError(err)
 	}
+	s.syncTreeRootsLocked(active)
 	return s.snapshot(vault.LoadRegistry(s.dataDir)), nil
 }
 
@@ -207,6 +353,7 @@ func (s *VaultService) OpenVault(path string) (VaultState, error) {
 	if err := vault.SaveRegistry(s.dataDir, reg); err != nil {
 		return VaultState{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.syncTreeRootsLocked(reg.ActivePath)
 	return s.snapshot(reg), nil
 }
 
@@ -220,6 +367,7 @@ func (s *VaultService) RemoveVault(path string) (VaultState, error) {
 	if err := vault.SaveRegistry(s.dataDir, reg); err != nil {
 		return VaultState{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.syncTreeRootsLocked(reg.ActivePath)
 	return s.snapshot(reg), nil
 }
 
@@ -371,6 +519,9 @@ func (s *VaultService) WriteFile(relPath, content string) error {
 	}
 	if err := vault.WriteFile(base, inner, content); err != nil {
 		return mapVaultError(err)
+	}
+	if s.watcher != nil {
+		s.watcher.MarkWrittenContent(relPath, content)
 	}
 	return nil
 }

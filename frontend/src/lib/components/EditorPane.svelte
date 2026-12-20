@@ -159,6 +159,31 @@
       </div>
     </div>
 
+    {#if editorStore.externalConflict}
+      <div
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-accent/30 bg-accent/10 px-4 py-1 text-[11.5px] text-text"
+        role="status"
+      >
+        <span class="min-w-0 truncate">{editorStore.externalConflict}</span>
+        <div class="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onclick={() => void editorStore.reloadCurrent()}
+            class="underline hover:opacity-80"
+          >
+            Reload
+          </button>
+          <button
+            type="button"
+            onclick={() => editorStore.dismissExternalConflict()}
+            class="text-muted underline hover:text-text"
+          >
+            Keep
+          </button>
+        </div>
+      </div>
+    {/if}
+
     {#if editorStore.saveError}
       <div
         class="flex shrink-0 items-center justify-between gap-3 border-b border-danger/30 bg-danger/10 px-4 py-1 text-[11.5px] text-danger"

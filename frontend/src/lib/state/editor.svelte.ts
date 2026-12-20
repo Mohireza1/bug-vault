@@ -9,6 +9,7 @@ export interface EditorTab {
   file: FileContent;
   draftText: string;
   dirty: boolean;
+  externalConflict?: string | null;
 }
 
 /**
@@ -25,11 +26,25 @@ class EditorStore {
   saveError = $state<string | null>(null);
   savedAt = $state<number | null>(null);
   copied = $state(false);
+  externalVersion = $state(0);
+  externalConflict = $state<string | null>(null);
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private loadSeq = 0;
   private saveSeq = 0;
+  private reloadSeq = 0;
+
+  private syncWatchList(): void {
+    const paths = this.tabs.map((t) => t.relPath);
+    try {
+      void call(VaultService.WatchFiles(paths)).catch(() => {
+        // Ignore in browser preview / tests when backend watcher is unavailable.
+      });
+    } catch {
+      // Ignore synchronous mock/runtime errors.
+    }
+  }
 
   private syncActiveTab(): void {
     const current = this.file;
@@ -62,6 +77,7 @@ class EditorStore {
       this.file = latest.file;
       this.draftText = latest.draftText;
       this.dirty = latest.dirty;
+      this.externalConflict = latest.externalConflict ?? null;
       this.savedAt = null;
       return;
     }
@@ -95,6 +111,8 @@ class EditorStore {
       } else {
         this.tabs[idx] = tab;
       }
+      this.externalConflict = null;
+      this.syncWatchList();
     } catch (e) {
       if (seq !== this.loadSeq) return;
       this.saveError = e instanceof Error ? e.message : String(e);
@@ -117,6 +135,7 @@ class EditorStore {
 
     const nextTabs = this.tabs.filter((t) => t.relPath !== relPath);
     this.tabs = nextTabs;
+    this.syncWatchList();
 
     if (!isActive) return;
 
@@ -128,6 +147,7 @@ class EditorStore {
       this.dirty = false;
       this.loading = false;
       this.saveError = null;
+      this.externalConflict = null;
       return;
     }
 
@@ -135,6 +155,7 @@ class EditorStore {
     this.file = fallback.file;
     this.draftText = fallback.draftText;
     this.dirty = fallback.dirty;
+    this.externalConflict = fallback.externalConflict ?? null;
     this.saveError = null;
     this.savedAt = null;
   }
@@ -186,6 +207,7 @@ class EditorStore {
         this.file = { ...this.file, relPath: updated, name: newName };
       }
     }
+    this.syncWatchList();
   }
 
   closeByPrefix(prefix: string): string | null {
@@ -194,6 +216,7 @@ class EditorStore {
     const prevIdx = this.file ? this.tabs.findIndex((t) => t.relPath === this.file?.relPath) : -1;
     const nextTabs = this.tabs.filter((t) => !matches(t.relPath));
     this.tabs = nextTabs;
+    this.syncWatchList();
     if (!removedActive) return this.file?.relPath ?? null;
     if (nextTabs.length === 0) {
       this.loadSeq++;
@@ -203,12 +226,14 @@ class EditorStore {
       this.dirty = false;
       this.loading = false;
       this.saveError = null;
+      this.externalConflict = null;
       return null;
     }
     const fallback = nextTabs[Math.min(Math.max(prevIdx, 0), nextTabs.length - 1)]!;
     this.file = fallback.file;
     this.draftText = fallback.draftText;
     this.dirty = fallback.dirty;
+    this.externalConflict = fallback.externalConflict ?? null;
     this.saveError = null;
     this.savedAt = null;
     return fallback.relPath;
@@ -223,6 +248,119 @@ class EditorStore {
     this.dirty = false;
     this.loading = false;
     this.saveError = null;
+    this.externalConflict = null;
+    this.syncWatchList();
+  }
+
+  async handleExternalChange(relPath: string, deleted: boolean): Promise<void> {
+    const idx = this.tabs.findIndex((t) => t.relPath === relPath);
+    if (idx === -1) return;
+    const tab = this.tabs[idx]!;
+    const isActive = this.file?.relPath === relPath;
+
+    if (deleted) {
+      const msg = "File was removed externally.";
+      if (tab.dirty || isActive) {
+        this.tabs[idx] = { ...tab, externalConflict: msg };
+        if (isActive) {
+          this.externalConflict = msg;
+        }
+      }
+      return;
+    }
+
+    if (tab.dirty || (isActive && this.saving)) {
+      const msg = "File changed on disk while you have unsaved edits.";
+      this.tabs[idx] = { ...tab, externalConflict: msg };
+      if (isActive) {
+        this.externalConflict = msg;
+      }
+      return;
+    }
+
+    const seq = ++this.reloadSeq;
+    try {
+      const fc = await call(VaultService.ReadFile(relPath));
+      if (seq !== this.reloadSeq) return;
+      const curIdx = this.tabs.findIndex((t) => t.relPath === relPath);
+      if (curIdx === -1) return;
+      const curTab = this.tabs[curIdx]!;
+      // Re-check dirty state after the async read so we never clobber user typing.
+      if (curTab.dirty) {
+        const msg = "File changed on disk while you have unsaved edits.";
+        this.tabs[curIdx] = { ...curTab, externalConflict: msg };
+        if (this.file?.relPath === relPath) {
+          this.externalConflict = msg;
+        }
+        return;
+      }
+
+      this.tabs[curIdx] = {
+        ...curTab,
+        name: fc.name,
+        kind: fc.kind,
+        file: fc,
+        draftText: fc.text,
+        dirty: false,
+        externalConflict: null,
+      };
+
+      if (this.file?.relPath === relPath) {
+        this.clearSaveTimer();
+        this.file = fc;
+        this.draftText = fc.text;
+        this.dirty = false;
+        this.saveError = null;
+        this.externalConflict = null;
+        this.externalVersion++;
+      }
+    } catch {
+      // Ignore transient read errors while external tools are mid-write.
+    }
+  }
+
+  async reloadCurrent(): Promise<void> {
+    const current = this.file;
+    if (!current) return;
+    const relPath = current.relPath;
+    const seq = ++this.reloadSeq;
+    this.clearSaveTimer();
+    try {
+      const fc = await call(VaultService.ReadFile(relPath));
+      if (seq !== this.reloadSeq || this.file?.relPath !== relPath) return;
+      this.file = fc;
+      this.draftText = fc.text;
+      this.dirty = false;
+      this.saveError = null;
+      this.externalConflict = null;
+      const idx = this.tabs.findIndex((t) => t.relPath === relPath);
+      if (idx !== -1) {
+        this.tabs[idx] = {
+          ...this.tabs[idx]!,
+          name: fc.name,
+          kind: fc.kind,
+          file: fc,
+          draftText: fc.text,
+          dirty: false,
+          externalConflict: null,
+        };
+      }
+      this.externalVersion++;
+    } catch (e) {
+      if (this.file?.relPath === relPath) {
+        this.saveError = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+
+  dismissExternalConflict(): void {
+    this.externalConflict = null;
+    const current = this.file;
+    if (!current) return;
+    const idx = this.tabs.findIndex((t) => t.relPath === current.relPath);
+    if (idx !== -1) {
+      this.tabs[idx] = { ...this.tabs[idx]!, externalConflict: null };
+    }
   }
 
   updateText(next: string): void {

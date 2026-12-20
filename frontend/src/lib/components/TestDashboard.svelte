@@ -23,6 +23,16 @@
   let tagFilter = $state<string | null>(null);
   let loadSeq = 0;
   let sourceSeq = 0;
+  let lastExternalVersion = editorStore.externalVersion;
+
+  $effect(() => {
+    const version = editorStore.externalVersion;
+    if (version === lastExternalVersion) return;
+    lastExternalVersion = version;
+    if (mode === "rich") {
+      void load();
+    }
+  });
 
   async function loadSource(): Promise<void> {
     const seq = ++sourceSeq;

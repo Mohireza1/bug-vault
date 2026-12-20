@@ -254,18 +254,12 @@ class VaultStore {
     this.refreshInFlight = true;
     if (!silent) this.error = null;
     try {
-      const s = await call(VaultService.State());
+      const s = await call(VaultService.TreeAndSources());
       // Discard stale refresh responses if any mutation or vault switch occurred in flight.
       if (seq !== this.stateSeq || this.activePath !== startedVault) return;
       if (s.activePath !== startedVault) return;
-      const nextTree = s.tree ?? [];
-      const nextSources = s.sources ?? [];
-      if (JSON.stringify(this.tree) !== JSON.stringify(nextTree)) {
-        this.tree = nextTree;
-      }
-      if (JSON.stringify(this.sources) !== JSON.stringify(nextSources)) {
-        this.sources = nextSources;
-      }
+      this.tree = s.tree ?? [];
+      this.sources = s.sources ?? [];
     } catch (e) {
       if (!silent && seq === this.stateSeq) {
         this.error = e instanceof Error ? e.message : String(e);
