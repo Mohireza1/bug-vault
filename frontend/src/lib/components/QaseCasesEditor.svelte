@@ -633,8 +633,21 @@
     document.getElementById(`case-title-${caseId}`)?.focus();
   }
 
+  const hasActiveFilter = $derived(
+    priorityFilter !== "all" ||
+      query.trim() !== "" ||
+      (mode === "preview" && statusFilter !== "all"),
+  );
+  const filteredCaseCount = $derived(
+    hasActiveFilter ? flatCases.filter((item) => matchesCase(item.tc)).length : totalCases,
+  );
+
   function matchesFlatCase(item: QaseFlatCase): boolean {
     return matchesCase(item.tc);
+  }
+
+  function matchesScopeFlatCase(item: QaseFlatCase): boolean {
+    return matchesBaseCase(item.tc);
   }
 
   function isCaseExpanded(id: number): boolean {
@@ -645,13 +658,9 @@
     expandedCases[id] = !expandedCases[id];
   }
 
-  function matchesCase(tc: QaseCase): boolean {
+  function matchesBaseCase(tc: QaseCase): boolean {
     if (priorityFilter !== "all" && tc.priority !== priorityFilter) {
       return false;
-    }
-    if (mode === "preview" && statusFilter !== "all") {
-      const st = runMap[tc.id]?.status ?? "untested";
-      if (st !== statusFilter) return false;
     }
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -662,6 +671,15 @@
       (tc.description ?? "").toLowerCase().includes(q) ||
       (tc.tags ?? []).some((t) => t.toLowerCase().includes(q))
     );
+  }
+
+  function matchesCase(tc: QaseCase): boolean {
+    if (!matchesBaseCase(tc)) return false;
+    if (mode === "preview" && statusFilter !== "all") {
+      const st = runMap[tc.id]?.status ?? "untested";
+      if (st !== statusFilter) return false;
+    }
+    return true;
   }
 
   function addSuite(): void {
@@ -748,7 +766,7 @@
           <path d="m9 11 3 3L22 4" />
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
         </svg>
-        Qase · {totalCases}
+        Qase · {hasActiveFilter ? `${filteredCaseCount}/${totalCases}` : totalCases}
       </span>
       {#if mode !== "source"}
         <div class="relative flex items-center">
@@ -1115,6 +1133,7 @@
       {runnerCaseId}
       linkedBugFile={effectiveLinkedBugFile}
       matchesCase={matchesFlatCase}
+      matchesScopeCase={matchesScopeFlatCase}
       onOpenRunner={(id) => (runnerCaseId = id)}
       onCloseRunner={() => (runnerCaseId = null)}
       onUpdateRun={updateRun}

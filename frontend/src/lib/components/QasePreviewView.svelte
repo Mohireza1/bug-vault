@@ -27,6 +27,7 @@
     runnerCaseId: number | null;
     linkedBugFile?: string;
     matchesCase: (item: QaseFlatCase) => boolean;
+    matchesScopeCase?: (item: QaseFlatCase) => boolean;
     onOpenRunner: (caseId: number) => void;
     onCloseRunner: () => void;
     onUpdateRun: (next: QaseRunMap) => void;
@@ -51,6 +52,7 @@
     runnerCaseId,
     linkedBugFile = "",
     matchesCase,
+    matchesScopeCase,
     onOpenRunner,
     onCloseRunner,
     onUpdateRun,
@@ -89,9 +91,15 @@
   }
 
   const visibleCases = $derived(flatCases.filter(matchesCase));
-  const summary = $derived(summarizeRun(flatCases, runMap));
+  const scopeCases = $derived(
+    matchesScopeCase ? flatCases.filter(matchesScopeCase) : flatCases,
+  );
+  const summary = $derived(summarizeRun(scopeCases, runMap));
+  const totalSummary = $derived(summarizeRun(flatCases, runMap));
   const visibleSummary = $derived(summarizeRun(visibleCases, runMap));
-  const retestableCount = $derived(summary.failed + summary.blocked + summary.invalid);
+  const retestableCount = $derived(
+    totalSummary.failed + totalSummary.blocked + totalSummary.invalid,
+  );
 
   function toggleStatusPill(status: QaseRunStatus): void {
     if (!onSetStatusFilter) return;
