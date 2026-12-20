@@ -42,7 +42,7 @@
     margin: 0;
     overflow: hidden;
     font-size: 13px;
-    line-height: 1.4;
+    line-height: 1.5;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -70,6 +70,15 @@
 
   button {
     cursor: default;
+    line-height: 1.15;
+  }
+
+  /* Trim Vazirmatn's extra vertical em-box padding inside buttons/labels so text stays optically centered. */
+  button,
+  [role="tab"],
+  [role="badge"] {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
 
   :focus-visible {

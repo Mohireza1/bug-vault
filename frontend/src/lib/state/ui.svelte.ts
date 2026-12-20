@@ -1,5 +1,6 @@
 const SCALE_KEY = "bugvault:ui-scale";
 const SIDEBAR_KEY = "bugvault:sidebar-width";
+const RUNNER_KEY = "bugvault:runner-width";
 const SOURCES_KEY = "bugvault:sources-height";
 const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
@@ -60,6 +61,10 @@ export const MIN_SIDEBAR_WIDTH = 180;
 export const MAX_SIDEBAR_WIDTH = 480;
 export const DEFAULT_SIDEBAR_WIDTH = 240;
 
+export const MIN_RUNNER_WIDTH = 320;
+export const MAX_RUNNER_WIDTH = 760;
+export const DEFAULT_RUNNER_WIDTH = 460;
+
 export const MIN_SOURCES_HEIGHT = 72;
 export const MAX_SOURCES_HEIGHT = 500;
 export const DEFAULT_SOURCES_HEIGHT = 180;
@@ -107,6 +112,14 @@ class UiStore {
       Math.round(readNumber(SIDEBAR_KEY, DEFAULT_SIDEBAR_WIDTH)),
       MIN_SIDEBAR_WIDTH,
       MAX_SIDEBAR_WIDTH,
+    ),
+  );
+
+  runnerWidth = $state(
+    clamp(
+      Math.round(readNumber(RUNNER_KEY, DEFAULT_RUNNER_WIDTH)),
+      MIN_RUNNER_WIDTH,
+      MAX_RUNNER_WIDTH,
     ),
   );
 
@@ -200,6 +213,11 @@ class UiStore {
 
   resetSidebarWidth(): void {
     this.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+  }
+
+  setRunnerWidth(width: number): void {
+    this.runnerWidth = clamp(Math.round(width), MIN_RUNNER_WIDTH, MAX_RUNNER_WIDTH);
+    writeNumber(RUNNER_KEY, this.runnerWidth);
   }
 
   setSourcesHeight(height: number): void {

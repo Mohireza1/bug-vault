@@ -308,12 +308,12 @@
     ></button>
   {/if}
 
-  <main class="relative flex min-w-0 flex-1 flex-col bg-bg">
-    {#if uiStore.sidebarHidden}
+  {#if uiStore.sidebarHidden}
+    <div class="flex w-9 shrink-0 flex-col items-center border-r border-border bg-sidebar py-1.5">
       <button
         type="button"
         onclick={() => uiStore.toggleSidebar()}
-        class="fixed top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-muted shadow-md transition-colors hover:bg-hover hover:text-text"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
         title="Show sidebar (Ctrl+\)"
         aria-label="Show sidebar"
       >
@@ -331,7 +331,10 @@
           <path d="M9 4v16" />
         </svg>
       </button>
-    {/if}
+    </div>
+  {/if}
+
+  <main class="relative flex min-w-0 flex-1 flex-col bg-bg">
     {#if vaultStore.error}
       <div
         class="flex items-center justify-between gap-3 border-b border-danger/25 bg-danger/10 px-4 py-1.5 text-[12px] text-danger"

@@ -13,6 +13,7 @@
     type QaseRunResult,
     type QaseStepStatus,
   } from "../editor/qase";
+  import { uiStore } from "../state/ui.svelte";
   import QaseRunnerPanel from "./QaseRunnerPanel.svelte";
 
   interface Props {
@@ -41,6 +42,30 @@
 
   let expandedPreview = $state<Record<number, boolean>>({});
   let autoAdvance = $state(true);
+  let resizingRunner = $state(false);
+  let containerEl = $state<HTMLDivElement | null>(null);
+
+  function startRunnerResize(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizingRunner = true;
+  }
+
+  function handleRunnerMouseMove(e: MouseEvent): void {
+    if (!resizingRunner || !containerEl) return;
+    if ((e.buttons & 1) === 0) {
+      resizingRunner = false;
+      return;
+    }
+    const rect = containerEl.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    const width = (rect.right - e.clientX) / scale;
+    uiStore.setRunnerWidth(width);
+  }
+
+  function stopRunnerResize(): void {
+    resizingRunner = false;
+  }
 
   const visibleCases = $derived(flatCases.filter(matchesCase));
   const summary = $derived(summarizeRun(visibleCases, runMap));
@@ -68,6 +93,15 @@
   const activeFlatCase = $derived(
     runnerCaseId !== null ? (visibleCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
   );
+
+  // When changing the priority/search filter while the runner is open, jump to
+  // the first matching case instead of closing the runner.
+  $effect(() => {
+    if (runnerCaseId === null || visibleCases.length === 0) return;
+    if (!visibleCases.some((c) => c.tc.id === runnerCaseId)) {
+      onOpenRunner(visibleCases[0]!.tc.id);
+    }
+  });
 
   // Always navigate strictly within visibleCases (the active priority/search filter).
   const navList = $derived(visibleCases);
@@ -191,7 +225,16 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 overflow-hidden">
+<svelte:window
+  onmousemove={handleRunnerMouseMove}
+  onmouseup={stopRunnerResize}
+  onblur={stopRunnerResize}
+/>
+
+<div
+  bind:this={containerEl}
+  class="flex min-h-0 flex-1 overflow-hidden {resizingRunner ? 'cursor-col-resize' : ''}"
+>
   <!-- Left: Collapsed Cases Preview Page -->
   <div class="flex min-h-0 min-w-0 flex-1 flex-col {activeFlatCase ? 'hidden lg:flex' : 'flex'}">
     <!-- Run Progress Summary Bar -->
@@ -547,9 +590,29 @@
     </div>
   </div>
 
-  <!-- Right: Qase-style Runner Wizard Panel -->
+  <!-- Right: Qase-style Runner Wizard Panel (resizable) -->
   {#if runnerFlatCase}
-    <div class="w-full shrink-0 lg:w-[46%] lg:max-w-[560px] lg:min-w-[380px]">
+    <button
+      type="button"
+      aria-label="Resize runner panel"
+      onmousedown={startRunnerResize}
+      onkeydown={(e) => {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          uiStore.setRunnerWidth(uiStore.runnerWidth + 24);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          uiStore.setRunnerWidth(uiStore.runnerWidth - 24);
+        }
+      }}
+      class="hidden w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 lg:block {resizingRunner
+        ? 'bg-accent'
+        : ''}"
+    ></button>
+    <div
+      class="w-full shrink-0 lg:w-[var(--runner-w)] lg:max-w-[75%] lg:min-w-[320px]"
+      style="--runner-w: {uiStore.runnerWidth}px"
+    >
       <QaseRunnerPanel
         flatCase={runnerFlatCase}
         totalCount={navList.length}
