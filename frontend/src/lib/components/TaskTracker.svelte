@@ -15,6 +15,8 @@
   } from "../editor/tasks";
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
   import { editorStore } from "../state/editor.svelte";
+  import DatePicker from "./DatePicker.svelte";
+  import FilterPopover from "./FilterPopover.svelte";
 
   const initial = parseTaskFile(editorStore.draftText);
   let lastExternalVersion = editorStore.externalVersion;
@@ -36,6 +38,7 @@
   });
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
+  let dueFilter = $state("");
 
   let newTitle = $state("");
   let newPriority = $state<TaskPriority>("p2");
@@ -64,11 +67,21 @@
 
   const visibleTasks = $derived(
     tasks.filter((t) => {
-      if (statusFilter === "open") return !t.done;
-      if (statusFilter === "done") return t.done;
+      if (statusFilter === "open" && t.done) return false;
+      if (statusFilter === "done" && !t.done) return false;
+      if (dueFilter && (t.due ?? "") !== dueFilter) return false;
       return true;
     }),
   );
+
+  const activeFilterCount = $derived(
+    (statusFilter !== "open" ? 1 : 0) + (dueFilter !== "" ? 1 : 0),
+  );
+
+  function resetFilters(): void {
+    statusFilter = "open";
+    dueFilter = "";
+  }
 
   const dragTaskIndex = $derived(dragTaskId ? tasks.findIndex((t) => t.id === dragTaskId) : -1);
 
@@ -297,42 +310,56 @@
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
         </svg>
       </span>
-      <div
-        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
-        role="group"
-        aria-label="Task filter"
-      >
-        <button
-          type="button"
-          onclick={() => (statusFilter = "open")}
-          aria-pressed={statusFilter === "open"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'open'
-            ? 'bg-surface text-text'
-            : 'text-subtle hover:text-text'}"
-        >
-          Open ({openCount})
-        </button>
-        <button
-          type="button"
-          onclick={() => (statusFilter = "done")}
-          aria-pressed={statusFilter === "done"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'done'
-            ? 'bg-surface text-h2'
-            : 'text-subtle hover:text-text'}"
-        >
-          Done ({doneCount})
-        </button>
-        <button
-          type="button"
-          onclick={() => (statusFilter = "all")}
-          aria-pressed={statusFilter === "all"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'all'
-            ? 'bg-surface text-text'
-            : 'text-subtle hover:text-text'}"
-        >
-          All
-        </button>
-      </div>
+      <FilterPopover activeCount={activeFilterCount} onReset={resetFilters}>
+        <div>
+          <span class="mb-1.5 block text-[11px] font-medium text-subtle">Status</span>
+          <div
+            class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+            role="group"
+            aria-label="Task filter"
+          >
+            <button
+              type="button"
+              onclick={() => (statusFilter = "open")}
+              aria-pressed={statusFilter === "open"}
+              class="rounded-sm px-2 py-1 {statusFilter === 'open'
+                ? 'bg-surface text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              Open ({openCount})
+            </button>
+            <button
+              type="button"
+              onclick={() => (statusFilter = "done")}
+              aria-pressed={statusFilter === "done"}
+              class="rounded-sm px-2 py-1 {statusFilter === 'done'
+                ? 'bg-surface text-h2'
+                : 'text-subtle hover:text-text'}"
+            >
+              Done ({doneCount})
+            </button>
+            <button
+              type="button"
+              onclick={() => (statusFilter = "all")}
+              aria-pressed={statusFilter === "all"}
+              class="rounded-sm px-2 py-1 {statusFilter === 'all'
+                ? 'bg-surface text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              All
+            </button>
+          </div>
+        </div>
+        <div>
+          <span class="mb-1 block text-[11px] font-medium text-subtle">Due date</span>
+          <DatePicker
+            bind:value={dueFilter}
+            placeholder="Any date"
+            ariaLabel="Filter by due date"
+            class="w-full"
+          />
+        </div>
+      </FilterPopover>
       {#if tasks.length > 0}
         <div class="hidden h-1.5 w-20 overflow-hidden rounded-full bg-surface sm:block">
           <div
@@ -404,11 +431,11 @@
           aria-label="New task title"
           class="h-8 min-w-0 flex-1 rounded border border-border bg-sidebar px-2.5 text-[13px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
         />
-        <input
-          type="date"
+        <DatePicker
           bind:value={newDue}
-          aria-label="New task due date"
-          class="h-8 shrink-0 rounded border border-border bg-sidebar px-2 font-mono text-[11.5px] text-muted focus:border-accent focus:outline-none"
+          placeholder="Due date"
+          ariaLabel="New task due date"
+          class="w-[132px] shrink-0"
         />
         <button
           type="submit"

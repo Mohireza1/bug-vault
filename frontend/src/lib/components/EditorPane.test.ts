@@ -224,6 +224,7 @@ describe("EditorPane", () => {
     expect(screen.getByText("Open product")).toBeTruthy();
     expect(screen.getByText(/skipped: needs card/)).toBeTruthy();
 
+    await fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.click(screen.getByRole("button", { name: "Skipped" }));
     expect(screen.queryByText("adds item to cart")).toBeNull();
     expect(screen.getByText("pays with card")).toBeTruthy();
@@ -299,6 +300,7 @@ describe("EditorPane", () => {
     await fireEvent.click(screen.getByLabelText("Mark Save button freezes completed"));
     expect(editorStore.draftText).toMatch(/\[completed:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/);
 
+    await fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.click(screen.getByRole("button", { name: /Done \(1\)/ }));
     expect(screen.getByText("Save button freezes")).toBeTruthy();
   });
@@ -325,12 +327,19 @@ describe("EditorPane", () => {
     expect(container.querySelector("strong")?.textContent).toBe("Crash");
     expect(container.querySelector("code")?.textContent).toBe("auth.ts");
 
-    // Drag-select 0 -> 2 -> back to 1: card 2 must deselect.
+    // Stationary click on card 1 (even if a synthetic mouseenter hits card 0) must select ONLY 1.
     const cards = container.querySelectorAll("article");
-    await fireEvent.mouseDown(cards[0]!, { button: 0, buttons: 1 });
-    await fireEvent.mouseEnter(cards[2]!, { buttons: 1 });
+    await fireEvent.mouseDown(cards[1]!, { button: 0, buttons: 1, clientY: 140 });
+    await fireEvent.mouseEnter(cards[0]!, { buttons: 1, clientY: 140 });
+    await fireEvent.mouseUp(window);
+    expect(screen.getByText("1 selected")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+    // Drag-select 0 -> 2 -> back to 1: card 2 must deselect.
+    await fireEvent.mouseDown(cards[0]!, { button: 0, buttons: 1, clientY: 100 });
+    await fireEvent.mouseEnter(cards[2]!, { buttons: 1, clientY: 180 });
     expect(screen.getByText("3 selected")).toBeTruthy();
-    await fireEvent.mouseEnter(cards[1]!, { buttons: 1 });
+    await fireEvent.mouseEnter(cards[1]!, { buttons: 1, clientY: 140 });
     await fireEvent.mouseUp(window);
 
     expect(screen.getByText("2 selected")).toBeTruthy();
@@ -340,14 +349,14 @@ describe("EditorPane", () => {
     expect(writeText.mock.calls[0]?.[0]).toContain("Second bug");
     expect(writeText.mock.calls[0]?.[0]).not.toContain("Third bug");
 
-    // Date filter narrows visible rows.
-    await fireEvent.input(screen.getByLabelText("Filter by added date"), {
-      target: { value: "2026-12-20" },
-    });
+    // Open Filters popover and use custom DatePicker to filter by Added date.
+    await fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Filter by added date" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(container.querySelectorAll("article").length).toBe(1);
-    await fireEvent.input(screen.getByLabelText("Filter by added date"), {
-      target: { value: "" },
-    });
+    await fireEvent.click(screen.getByRole("button", { name: "Clear Filter by added date" }));
+    expect(container.querySelectorAll("article").length).toBe(3);
+    await fireEvent.keyDown(window, { key: "Escape" });
 
     // Bulk Delete opens guard dialog and removes selected bugs on confirm.
     await fireEvent.click(screen.getByRole("button", { name: "Delete" }));

@@ -64,6 +64,10 @@
     text-align: start;
   }
 
+  input[type="date"] {
+    color-scheme: dark;
+  }
+
   button {
     cursor: default;
   }

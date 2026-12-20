@@ -4,9 +4,11 @@ const SOURCES_KEY = "bugvault:sources-height";
 const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
 const FONT_KEY = "bugvault:ui-font";
+const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
 export type UiFont = "vazirmatn" | "system" | "mono";
+export type BugAddPosition = "top" | "bottom";
 
 export const FONT_OPTIONS: readonly { id: UiFont; label: string; css: string }[] = [
   {
@@ -37,6 +39,17 @@ function readFont(): UiFont {
     // Ignore storage errors.
   }
   return DEFAULT_UI_FONT;
+}
+
+function readBugAddPosition(): BugAddPosition {
+  if (typeof localStorage === "undefined") return "top";
+  try {
+    const raw = localStorage.getItem(BUG_ADD_POS_KEY);
+    if (raw === "top" || raw === "bottom") return raw;
+  } catch {
+    // Ignore storage errors.
+  }
+  return "top";
 }
 
 const MIN_SCALE = 0.8;
@@ -114,6 +127,7 @@ class UiStore {
   );
 
   font = $state<UiFont>(readFont());
+  bugAddPosition = $state<BugAddPosition>(readBugAddPosition());
 
   settingsOpen = $state(false);
   tutorialOpen = $state(false);
@@ -148,6 +162,17 @@ class UiStore {
       }
     }
     this.apply();
+  }
+
+  toggleBugAddPosition(): void {
+    this.bugAddPosition = this.bugAddPosition === "top" ? "bottom" : "top";
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(BUG_ADD_POS_KEY, this.bugAddPosition);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   }
 
   setScale(value: number): void {

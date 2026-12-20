@@ -20,6 +20,7 @@
   import type { QaseResultInput, QaseStepResultInput } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
+  import FilterPopover from "./FilterPopover.svelte";
   import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
@@ -366,26 +367,34 @@
             class="h-6 w-36 rounded border border-border bg-bg pr-2 pl-6 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
           />
         </div>
-        <div
-          class="flex items-center rounded border border-border bg-bg p-0.5 text-[10.5px]"
-          role="group"
-          aria-label="Filter by priority"
+        <FilterPopover
+          activeCount={priorityFilter !== "all" ? 1 : 0}
+          onReset={() => (priorityFilter = "all")}
         >
-          {#each ["all", "high", "medium", "low"] as p (p)}
-            <button
-              type="button"
-              onclick={() => (priorityFilter = p)}
-              aria-pressed={priorityFilter === p}
-              class="rounded-sm px-1.5 py-0.5 capitalize transition-colors {priorityFilter === p
-                ? p === 'all'
-                  ? 'bg-surface text-text'
-                  : priorityBadgeClass(p)
-                : 'text-subtle hover:text-text'}"
+          <div>
+            <span class="mb-1.5 block text-[11px] font-medium text-subtle">Priority</span>
+            <div
+              class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              role="group"
+              aria-label="Filter by priority"
             >
-              {p}
-            </button>
-          {/each}
-        </div>
+              {#each ["all", "high", "medium", "low"] as p (p)}
+                <button
+                  type="button"
+                  onclick={() => (priorityFilter = p)}
+                  aria-pressed={priorityFilter === p}
+                  class="rounded-sm px-1.5 py-1 capitalize transition-colors {priorityFilter === p
+                    ? p === 'all'
+                      ? 'bg-surface text-text'
+                      : priorityBadgeClass(p)
+                    : 'text-subtle hover:text-text'}"
+                >
+                  {p}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </FilterPopover>
       {/if}
     </div>
 

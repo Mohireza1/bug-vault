@@ -14,6 +14,9 @@
   } from "../editor/bugs";
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
   import { editorStore } from "../state/editor.svelte";
+  import { uiStore } from "../state/ui.svelte";
+  import DatePicker from "./DatePicker.svelte";
+  import FilterPopover from "./FilterPopover.svelte";
 
   const initial = parseBugFile(editorStore.draftText);
   let lastExternalVersion = editorStore.externalVersion;
@@ -56,6 +59,7 @@
   let dragMode: "select" | "deselect" = "select";
   let dragAnchorIndex = -1;
   let dragBaseSelected: Record<string, boolean> = {};
+  let dragStartY = 0;
 
   let dragBugId = $state<string | null>(null);
   let dropBugId = $state<string | null>(null);
@@ -127,6 +131,17 @@
   const selectedCount = $derived(selectedBugs.length);
   const selectedOpenCount = $derived(selectedBugs.filter((b) => !b.done).length);
   const hasDateFilter = $derived(createdFilter !== "" || completedFilter !== "");
+  const activeFilterCount = $derived(
+    (statusFilter !== "open" ? 1 : 0) +
+      (createdFilter !== "" ? 1 : 0) +
+      (completedFilter !== "" ? 1 : 0),
+  );
+
+  function resetFilters(): void {
+    statusFilter = "open";
+    createdFilter = "";
+    completedFilter = "";
+  }
 
   $effect(() => {
     if (editingId && editInput) {
@@ -270,6 +285,7 @@
     dragMode = selectedIds[id] ? "deselect" : "select";
     dragAnchorIndex = idx;
     dragBaseSelected = { ...selectedIds };
+    dragStartY = e.clientY;
     if (idx !== -1) {
       applyDragRange(idx);
     } else {
@@ -286,6 +302,8 @@
       dragBaseSelected = {};
       return;
     }
+    // Ignore synthetic mouseenter caused by layout shifts while the pointer is stationary.
+    if (Math.abs(e.clientY - dragStartY) < 4) return;
     const idx = visibleBugs.findIndex((b) => b.id === id);
     if (idx !== -1 && dragAnchorIndex !== -1) {
       applyDragRange(idx);
@@ -300,16 +318,20 @@
   }
 
   function handleWindowKey(e: KeyboardEvent): void {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || e.defaultPrevented) return;
     if (bulkConfirm) {
+      e.preventDefault();
       bulkConfirm = null;
       return;
     }
+    if (document.querySelector('[role="dialog"]')) return;
     if (editingMeta) {
+      e.preventDefault();
       editingMeta = null;
       return;
     }
     if (selectedCount > 0 && !editingId) {
+      e.preventDefault();
       clearSelection();
     }
   }
@@ -381,7 +403,7 @@
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
   <!-- Filter & mode bar -->
   <div
-    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar/60 px-4 py-1.5"
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-sidebar/60 px-5 py-2"
   >
     <div class="flex items-center gap-2">
       <span
@@ -406,81 +428,106 @@
           />
         </svg>
       </span>
-      <div
-        class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
-        role="group"
-        aria-label="Bug filter"
-      >
-        <button
-          type="button"
-          onclick={() => (statusFilter = "open")}
-          aria-pressed={statusFilter === "open"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'open'
-            ? 'bg-surface text-text'
-            : 'text-subtle hover:text-text'}"
-        >
-          Open ({openCount})
-        </button>
-        <button
-          type="button"
-          onclick={() => (statusFilter = "done")}
-          aria-pressed={statusFilter === "done"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'done'
-            ? 'bg-surface text-h2'
-            : 'text-subtle hover:text-text'}"
-        >
-          Done ({doneCount})
-        </button>
-        <button
-          type="button"
-          onclick={() => (statusFilter = "all")}
-          aria-pressed={statusFilter === "all"}
-          class="rounded-sm px-2 py-0.5 {statusFilter === 'all'
-            ? 'bg-surface text-text'
-            : 'text-subtle hover:text-text'}"
-        >
-          All
-        </button>
-      </div>
-
       {#if mode === "tracker"}
-        <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-subtle">
-          <label class="flex items-center gap-1" title="Filter by created date">
-            <span>Added</span>
-            <input
-              type="date"
-              bind:value={createdFilter}
-              aria-label="Filter by added date"
-              class="h-6 rounded border border-border bg-bg px-1.5 font-mono text-[10.5px] text-text focus:border-accent focus:outline-none"
-            />
-          </label>
-          <label class="flex items-center gap-1" title="Filter by completed date">
-            <span>Done</span>
-            <input
-              type="date"
-              bind:value={completedFilter}
-              aria-label="Filter by completed date"
-              class="h-6 rounded border border-border bg-bg px-1.5 font-mono text-[10.5px] text-text focus:border-accent focus:outline-none"
-            />
-          </label>
-          {#if hasDateFilter}
-            <button
-              type="button"
-              onclick={() => {
-                createdFilter = "";
-                completedFilter = "";
-              }}
-              class="h-6 rounded px-1.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
-              title="Clear date filters"
+        <FilterPopover activeCount={activeFilterCount} onReset={resetFilters}>
+          <div>
+            <span class="mb-1.5 block text-[11px] font-medium text-subtle">Status</span>
+            <div
+              class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              role="group"
+              aria-label="Bug filter"
             >
-              ×
-            </button>
-          {/if}
-        </div>
+              <button
+                type="button"
+                onclick={() => (statusFilter = "open")}
+                aria-pressed={statusFilter === "open"}
+                class="rounded-sm px-2 py-1 {statusFilter === 'open'
+                  ? 'bg-surface text-text'
+                  : 'text-subtle hover:text-text'}"
+              >
+                Open ({openCount})
+              </button>
+              <button
+                type="button"
+                onclick={() => (statusFilter = "done")}
+                aria-pressed={statusFilter === "done"}
+                class="rounded-sm px-2 py-1 {statusFilter === 'done'
+                  ? 'bg-surface text-h2'
+                  : 'text-subtle hover:text-text'}"
+              >
+                Done ({doneCount})
+              </button>
+              <button
+                type="button"
+                onclick={() => (statusFilter = "all")}
+                aria-pressed={statusFilter === "all"}
+                class="rounded-sm px-2 py-1 {statusFilter === 'all'
+                  ? 'bg-surface text-text'
+                  : 'text-subtle hover:text-text'}"
+              >
+                All
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2">
+            <div>
+              <span class="mb-1 block text-[11px] font-medium text-subtle">Added date</span>
+              <DatePicker
+                bind:value={createdFilter}
+                placeholder="Any date"
+                ariaLabel="Filter by added date"
+                class="w-full"
+              />
+            </div>
+            <div>
+              <span class="mb-1 block text-[11px] font-medium text-subtle">Completed date</span>
+              <DatePicker
+                bind:value={completedFilter}
+                placeholder="Any date"
+                ariaLabel="Filter by completed date"
+                class="w-full"
+              />
+            </div>
+          </div>
+        </FilterPopover>
       {/if}
     </div>
 
     <div class="flex items-center gap-1.5">
+      {#if mode === "tracker"}
+        <button
+          type="button"
+          onclick={() => uiStore.toggleBugAddPosition()}
+          class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted transition-colors hover:bg-hover hover:text-text"
+          title={uiStore.bugAddPosition === "top"
+            ? "Move quick add box to bottom"
+            : "Move quick add box to top"}
+          aria-label={uiStore.bugAddPosition === "top"
+            ? "Move quick add box to bottom"
+            : "Move quick add box to top"}
+        >
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            {#if uiStore.bugAddPosition === "top"}
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M3 14h18" />
+            {:else}
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M3 10h18" />
+            {/if}
+          </svg>
+        </button>
+      {/if}
+
       <button
         type="button"
         onclick={() =>
@@ -553,109 +600,145 @@
       class="min-h-0 flex-1 resize-none bg-bg px-6 py-4 font-mono text-[13px] leading-relaxed text-text outline-none selection:bg-accent/25"
     ></textarea>
   {:else}
-    <!-- Quick add form with pill selectors (supports **bold**, *italic*, ~~strike~~, `code`) -->
-    <form onsubmit={addBug} class="shrink-0 space-y-2 border-b border-border/70 bg-bg px-4 py-2.5">
-      <div class="flex items-center gap-2">
-        <input
-          bind:value={newTitle}
-          dir="auto"
-          onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
-          placeholder="Add a bug… (supports **bold**, *italic*, `code`)"
-          aria-label="New bug title"
-          class="h-8 min-w-0 flex-1 rounded border border-border bg-sidebar px-2.5 text-[13px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-        />
-        <button
-          type="submit"
-          class="h-8 shrink-0 rounded bg-accent px-3 text-[12.5px] font-medium text-bg transition-opacity hover:opacity-90"
-        >
-          Add
-        </button>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-1" role="group" aria-label="New bug severity">
-          <span class="mr-0.5 font-mono text-[10px] text-subtle">severity</span>
-          {#each SEVERITIES as s (s)}
-            <button
-              type="button"
-              onclick={() => (newSeverity = s)}
-              aria-pressed={newSeverity === s}
-              class="rounded px-1.5 py-0.5 font-mono text-[10.5px] transition-colors {newSeverity ===
-              s
-                ? severityClass(s)
-                : 'bg-sidebar text-subtle hover:bg-hover hover:text-text'}"
-            >
-              {s}
-            </button>
-          {/each}
-        </div>
-
-        <div class="flex items-center gap-1" role="group" aria-label="New bug priority">
-          <span class="mr-0.5 font-mono text-[10px] text-subtle">priority</span>
-          {#each PRIORITIES as p (p)}
-            <button
-              type="button"
-              onclick={() => (newPriority = p)}
-              aria-pressed={newPriority === p}
-              class="rounded px-1.5 py-0.5 font-mono text-[10.5px] uppercase transition-colors {newPriority ===
-              p
-                ? priorityClass(p)
-                : 'bg-sidebar text-subtle hover:bg-hover hover:text-text'}"
-            >
-              {p}
-            </button>
-          {/each}
-        </div>
-      </div>
-    </form>
-
-    <!-- Multi-selection action bar -->
-    {#if selectedCount > 0}
+    {#snippet composerCard()}
+      <!-- Quick add composer card -->
       <div
-        class="flex shrink-0 items-center justify-between gap-2 border-b border-accent/30 bg-accent/10 px-4 py-1.5 text-[12px]"
-        role="toolbar"
-        aria-label="Selected bugs"
+        class="relative shrink-0 bg-bg px-5 py-3.5 {uiStore.bugAddPosition === 'top'
+          ? 'border-b border-border/60'
+          : 'border-t border-border/60'}"
       >
-        <span class="font-medium text-accent">{selectedCount} selected</span>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            onclick={selectAllVisible}
-            class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+        <form
+          onsubmit={addBug}
+          class="space-y-3 rounded-lg border border-border bg-sidebar/50 p-3 {selectedCount > 0
+            ? 'invisible'
+            : ''}"
+          aria-hidden={selectedCount > 0}
+        >
+          <div class="flex items-center gap-2.5">
+            <input
+              bind:value={newTitle}
+              dir="auto"
+              onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
+              placeholder="Add a bug…"
+              aria-label="New bug title"
+              class="h-9 min-w-0 flex-1 rounded-md border border-border bg-bg px-3 text-[13.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="h-9 shrink-0 rounded-md bg-accent px-4 text-[13px] font-medium text-bg transition-opacity hover:opacity-90"
+            >
+              Add
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="flex items-center gap-2">
+                <span class="text-[11.5px] font-medium text-subtle">Severity</span>
+                <div
+                  class="flex items-center gap-0.5 rounded-md border border-border/80 bg-bg p-0.5"
+                  role="group"
+                  aria-label="New bug severity"
+                >
+                  {#each SEVERITIES as s (s)}
+                    <button
+                      type="button"
+                      onclick={() => (newSeverity = s)}
+                      aria-pressed={newSeverity === s}
+                      class="rounded px-2.5 py-1 text-[11.5px] capitalize transition-colors {newSeverity ===
+                      s
+                        ? severityClass(s)
+                        : 'text-subtle hover:bg-hover hover:text-text'}"
+                    >
+                      {s}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <span class="text-[11.5px] font-medium text-subtle">Priority</span>
+                <div
+                  class="flex items-center gap-0.5 rounded-md border border-border/80 bg-bg p-0.5"
+                  role="group"
+                  aria-label="New bug priority"
+                >
+                  {#each PRIORITIES as p (p)}
+                    <button
+                      type="button"
+                      onclick={() => (newPriority = p)}
+                      aria-pressed={newPriority === p}
+                      class="rounded px-2.5 py-1 font-mono text-[11.5px] uppercase transition-colors {newPriority ===
+                      p
+                        ? priorityClass(p)
+                        : 'text-subtle hover:bg-hover hover:text-text'}"
+                    >
+                      {p}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            </div>
+
+            <span class="hidden text-[11px] text-subtle/70 md:inline">
+              **bold** · *italic* · `code`
+            </span>
+          </div>
+        </form>
+
+        <!-- Multi-selection action bar overlays composer so the bug list NEVER shifts vertically -->
+        {#if selectedCount > 0}
+          <div
+            class="absolute inset-0 flex flex-wrap items-center justify-between gap-3 bg-accent/10 px-5 text-[12.5px]"
+            role="toolbar"
+            aria-label="Selected bugs"
           >
-            Select all
-          </button>
-          <button
-            type="button"
-            onclick={() => (bulkConfirm = "complete")}
-            disabled={selectedOpenCount === 0}
-            class="h-6 rounded border border-h2/40 bg-h2/15 px-2 text-[11px] font-medium text-h2 hover:bg-h2/25 disabled:opacity-40"
-          >
-            Complete
-          </button>
-          <button
-            type="button"
-            onclick={() => (bulkConfirm = "delete")}
-            class="h-6 rounded border border-danger/40 bg-danger/15 px-2 text-[11px] font-medium text-danger hover:bg-danger/25"
-          >
-            Delete
-          </button>
-          <button
-            type="button"
-            onclick={() => void copyLines(selectedBugs, "selected")}
-            class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90"
-          >
-            {copiedLabel === "selected" ? "Copied" : "Copy selected"}
-          </button>
-          <button
-            type="button"
-            onclick={clearSelection}
-            class="h-6 rounded px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
-          >
-            Clear
-          </button>
-        </div>
+            <span class="font-semibold text-accent">{selectedCount} selected</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onclick={selectAllVisible}
+                class="h-7 rounded-md border border-border bg-surface px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+              >
+                Select all
+              </button>
+              <button
+                type="button"
+                onclick={() => (bulkConfirm = "complete")}
+                disabled={selectedOpenCount === 0}
+                class="h-7 rounded-md border border-h2/40 bg-h2/15 px-2.5 text-[11.5px] font-medium text-h2 hover:bg-h2/25 disabled:opacity-40"
+              >
+                Complete
+              </button>
+              <button
+                type="button"
+                onclick={() => (bulkConfirm = "delete")}
+                class="h-7 rounded-md border border-danger/40 bg-danger/15 px-2.5 text-[11.5px] font-medium text-danger hover:bg-danger/25"
+              >
+                Delete
+              </button>
+              <button
+                type="button"
+                onclick={() => void copyLines(selectedBugs, "selected")}
+                class="h-7 rounded-md bg-accent px-3 text-[11.5px] font-medium text-bg hover:opacity-90"
+              >
+                {copiedLabel === "selected" ? "Copied" : "Copy selected"}
+              </button>
+              <button
+                type="button"
+                onclick={clearSelection}
+                class="h-7 rounded-md px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        {/if}
       </div>
+    {/snippet}
+
+    {#if uiStore.bugAddPosition === "top"}
+      {@render composerCard()}
     {/if}
 
     <!-- Bug entries -->
@@ -891,6 +974,10 @@
         </div>
       {/if}
     </div>
+
+    {#if uiStore.bugAddPosition === "bottom"}
+      {@render composerCard()}
+    {/if}
   {/if}
 </div>
 

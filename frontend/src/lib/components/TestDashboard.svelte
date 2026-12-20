@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { TestState, VaultService, call, type TestCase, type TestFileReport } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
+  import FilterPopover from "./FilterPopover.svelte";
   import TestSuiteBlock from "./TestSuiteBlock.svelte";
   import TextEditor from "./TextEditor.svelte";
 
@@ -192,32 +193,56 @@
           class="h-6 w-40 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
         />
 
-        <div
-          class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"
-          role="group"
-          aria-label="Filter test state"
+        <FilterPopover
+          activeCount={(stateFilter !== "all" ? 1 : 0) + (tagFilter !== null ? 1 : 0)}
+          align="end"
+          onReset={() => {
+            stateFilter = "all";
+            tagFilter = null;
+          }}
         >
-          <button
-            type="button"
-            onclick={() => (stateFilter = "all")}
-            aria-pressed={stateFilter === "all"}
-            class="rounded-sm px-2 py-0.5 {stateFilter === 'all'
-              ? 'bg-surface text-text'
-              : 'text-subtle hover:text-text'}"
-          >
-            All
-          </button>
-          <button
-            type="button"
-            onclick={() => (stateFilter = "skipped")}
-            aria-pressed={stateFilter === "skipped"}
-            class="rounded-sm px-2 py-0.5 {stateFilter === 'skipped'
-              ? 'bg-surface text-h3'
-              : 'text-subtle hover:text-text'}"
-          >
-            Skipped
-          </button>
-        </div>
+          <div>
+            <span class="mb-1.5 block text-[11px] font-medium text-subtle">State</span>
+            <div
+              class="grid grid-cols-2 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              role="group"
+              aria-label="Filter test state"
+            >
+              <button
+                type="button"
+                onclick={() => (stateFilter = "all")}
+                aria-pressed={stateFilter === "all"}
+                class="rounded-sm px-2 py-1 {stateFilter === 'all'
+                  ? 'bg-surface text-text'
+                  : 'text-subtle hover:text-text'}"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onclick={() => (stateFilter = "skipped")}
+                aria-pressed={stateFilter === "skipped"}
+                class="rounded-sm px-2 py-1 {stateFilter === 'skipped'
+                  ? 'bg-surface text-h3'
+                  : 'text-subtle hover:text-text'}"
+              >
+                Skipped
+              </button>
+            </div>
+          </div>
+          {#if tagFilter}
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-subtle">Tag: <span class="text-text">{tagFilter}</span></span>
+              <button
+                type="button"
+                onclick={() => (tagFilter = null)}
+                class="text-accent hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          {/if}
+        </FilterPopover>
 
         <button
           type="button"
