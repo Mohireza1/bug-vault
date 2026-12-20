@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import {
     countSuiteCases,
     createCase,
@@ -25,6 +25,7 @@
     type BugSeverity,
   } from "../editor/bugs";
   import {
+    QaseService,
     VaultService,
     call,
     type QaseResultInput,
@@ -53,6 +54,91 @@
     }
   }
 
+  const fileRelPath = editorStore.file?.relPath ?? "";
+  let sidecarDirty = false;
+  let sidecarTimer: ReturnType<typeof setTimeout> | null = null;
+  let userEditedSidecar = false;
+
+  function flushSidecar(): void {
+    if (sidecarTimer) {
+      clearTimeout(sidecarTimer);
+      sidecarTimer = null;
+    }
+    if (!sidecarDirty || !fileRelPath) return;
+    sidecarDirty = false;
+    try {
+      void call(
+        QaseService.SaveRunState(fileRelPath, {
+          runMapJson: Object.keys(runMap).length > 0 ? JSON.stringify(runMap) : "",
+          linkedBugFile: linkedBugFile.trim(),
+        }),
+      ).catch(() => {
+        // Ignore in browser preview / tests when backend is unavailable.
+      });
+    } catch {
+      // Ignore synchronous mock/runtime errors.
+    }
+  }
+
+  function scheduleSidecarSave(): void {
+    if (!fileRelPath) return;
+    userEditedSidecar = true;
+    sidecarDirty = true;
+    if (sidecarTimer) clearTimeout(sidecarTimer);
+    sidecarTimer = setTimeout(() => {
+      flushSidecar();
+    }, 250);
+  }
+
+  onMount(() => {
+    if (!fileRelPath) return;
+    try {
+      void call(QaseService.GetRunState(fileRelPath))
+        .then((entry) => {
+          if (userEditedSidecar) return;
+          const hasSidecarRun = !!entry.runMapJson && entry.runMapJson !== "{}";
+          const hasSidecarLink = !!entry.linkedBugFile;
+          if (hasSidecarRun || hasSidecarLink) {
+            if (hasSidecarRun && entry.runMapJson) {
+              try {
+                const parsed: unknown = JSON.parse(entry.runMapJson);
+                if (typeof parsed === "object" && parsed !== null) {
+                  runMap = parsed as QaseRunMap;
+                  try {
+                    localStorage.setItem(runStorageKey, entry.runMapJson);
+                  } catch {
+                    // Ignore storage quota errors.
+                  }
+                }
+              } catch {
+                // Keep localStorage copy if sidecar JSON is invalid.
+              }
+            }
+            if (hasSidecarLink && entry.linkedBugFile) {
+              linkedBugFile = entry.linkedBugFile;
+              try {
+                localStorage.setItem(bugLinkStorageKey, entry.linkedBugFile);
+              } catch {
+                // Ignore storage quota errors.
+              }
+            }
+          } else if (Object.keys(runMap).length > 0 || linkedBugFile.trim() !== "") {
+            // One-time automatic migration from localStorage into .bugvault/qase-runs.json.
+            sidecarDirty = true;
+            flushSidecar();
+          }
+        })
+        .catch(() => {
+          // Ignore in browser preview / tests when backend is unavailable.
+        });
+    } catch {
+      // Ignore synchronous mock/runtime errors.
+    }
+    return () => {
+      flushSidecar();
+    };
+  });
+
   function saveBugLink(path: string): void {
     linkedBugFile = path;
     try {
@@ -61,6 +147,7 @@
     } catch {
       // Storage may be unavailable.
     }
+    scheduleSidecarSave();
   }
 
   function collectBugFiles(nodes: TreeNode[], out: string[] = []): string[] {
@@ -234,6 +321,7 @@
     } catch {
       // Storage may be unavailable or full.
     }
+    scheduleSidecarSave();
   }
 
   let mode = $state<"rich" | "preview" | "source">("rich");

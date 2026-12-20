@@ -40,6 +40,14 @@ export function GetConfig(): $CancellablePromise<qase$0.ConfigView> {
 }
 
 /**
+ * GetRunState returns the portable runner progress and linked bug file for
+ * relPath from <activeVault>/.bugvault/qase-runs.json.
+ */
+export function GetRunState(relPath: string): $CancellablePromise<qase$0.RunSidecarEntry> {
+    return $Call.ByID(1103490770, relPath);
+}
+
+/**
  * ListProjects verifies the API token and returns accessible Qase projects.
  */
 export function ListProjects(): $CancellablePromise<qase$0.Project[] | null> {
@@ -82,6 +90,14 @@ export function PushRun(projectCode: string, runTitle: string, runID: number, re
  */
 export function SaveConfig(token: string, defaultProject: string, baseURL: string): $CancellablePromise<qase$0.ConfigView> {
     return $Call.ByID(381139223, token, defaultProject, baseURL);
+}
+
+/**
+ * SaveRunState persists the runner progress and linked bug file for relPath
+ * atomically in <activeVault>/.bugvault/qase-runs.json.
+ */
+export function SaveRunState(relPath: string, entry: qase$0.RunSidecarEntry): $CancellablePromise<void> {
+    return $Call.ByID(1121756559, relPath, entry);
 }
 
 /**

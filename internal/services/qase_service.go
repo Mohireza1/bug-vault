@@ -236,6 +236,34 @@ func (s *QaseService) resolvePushAttachments(ctx context.Context, client *qase.C
 	return nil
 }
 
+// GetRunState returns the portable runner progress and linked bug file for
+// relPath from <activeVault>/.bugvault/qase-runs.json.
+func (s *QaseService) GetRunState(relPath string) (qase.RunSidecarEntry, error) {
+	s.mu.Lock()
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if active == "" {
+		return qase.RunSidecarEntry{}, nil
+	}
+	entry, _ := qase.LoadRunState(active, relPath)
+	return entry, nil
+}
+
+// SaveRunState persists the runner progress and linked bug file for relPath
+// atomically in <activeVault>/.bugvault/qase-runs.json.
+func (s *QaseService) SaveRunState(relPath string, entry qase.RunSidecarEntry) error {
+	s.mu.Lock()
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if active == "" {
+		return apperr.New(apperr.KindNotFound, "no active vault")
+	}
+	if err := qase.SaveRunState(active, relPath, entry); err != nil {
+		return mapVaultError(err)
+	}
+	return nil
+}
+
 // ListRuns returns existing test runs for a Qase project code.
 func (s *QaseService) ListRuns(projectCode string) ([]qase.RunSummary, error) {
 	client, err := s.newClient()

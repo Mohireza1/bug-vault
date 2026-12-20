@@ -40,6 +40,16 @@ export interface ResultInput {
 }
 
 /**
+ * RunSidecarEntry holds portable per-file runner progress and optional linked
+ * .bugs.md path stored in <vaultPath>/.bugvault/qase-runs.json so *.cases.json
+ * stays pure Qase JSON.
+ */
+export interface RunSidecarEntry {
+    "runMapJson"?: string;
+    "linkedBugFile"?: string;
+}
+
+/**
  * RunSummary summarizes a Qase test run returned by GET /run/{code}.
  */
 export interface RunSummary {
