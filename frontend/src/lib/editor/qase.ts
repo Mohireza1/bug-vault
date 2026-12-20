@@ -246,6 +246,7 @@ export type QaseStepStatus = "untested" | (typeof QASE_STEP_STATUSES)[number];
 export interface QaseCaseRunState {
   status: QaseRunStatus;
   steps: Record<number, QaseStepStatus>;
+  stepNotes?: Record<number, string>;
   note?: string;
   updatedAt?: string;
 }

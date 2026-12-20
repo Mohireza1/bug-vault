@@ -20,24 +20,32 @@
     flatCases: QaseFlatCase[];
     runMap: QaseRunMap;
     runnerCaseId: number | null;
+    linkedBugFile?: string;
     matchesCase: (item: QaseFlatCase) => boolean;
     onOpenRunner: (caseId: number) => void;
     onCloseRunner: () => void;
     onUpdateRun: (next: QaseRunMap) => void;
     onResetRun: () => void;
     onEditCase: (caseId: number) => void;
+    onLogBug?: (
+      title: string,
+      qaseSeverity: string,
+      qasePriority: string,
+    ) => Promise<{ ok: boolean; error?: string }>;
   }
 
   let {
     flatCases,
     runMap,
     runnerCaseId,
+    linkedBugFile = "",
     matchesCase,
     onOpenRunner,
     onCloseRunner,
     onUpdateRun,
     onResetRun,
     onEditCase,
+    onLogBug,
   }: Props = $props();
 
   let expandedPreview = $state<Record<number, boolean>>({});
@@ -146,8 +154,14 @@
   function ensureCaseState(caseId: number): QaseCaseRunState {
     const cur = runMap[caseId];
     return cur
-      ? { status: cur.status, steps: { ...cur.steps }, note: cur.note, updatedAt: cur.updatedAt }
-      : { status: "untested", steps: {} };
+      ? {
+          status: cur.status,
+          steps: { ...cur.steps },
+          stepNotes: cur.stepNotes ? { ...cur.stepNotes } : {},
+          note: cur.note,
+          updatedAt: cur.updatedAt,
+        }
+      : { status: "untested", steps: {}, stepNotes: {} };
   }
 
   function setCaseStatus(status: QaseRunResult, advance = false): void {
@@ -193,6 +207,14 @@
     const id = activeFlatCase.tc.id;
     const nextState = ensureCaseState(id);
     nextState.note = note;
+    onUpdateRun({ ...runMap, [id]: nextState });
+  }
+
+  function setStepNote(stepIndex: number, note: string): void {
+    if (!activeFlatCase) return;
+    const id = activeFlatCase.tc.id;
+    const nextState = ensureCaseState(id);
+    nextState.stepNotes = { ...(nextState.stepNotes ?? {}), [stepIndex]: note };
     onUpdateRun({ ...runMap, [id]: nextState });
   }
 
@@ -619,9 +641,12 @@
         runState={activeRunState}
         {autoAdvance}
         hasNextUntested={nextUntestedCase !== null}
+        {linkedBugFile}
         onSetCaseStatus={setCaseStatus}
         onSetStepStatus={setStepStatus}
+        onSetStepNote={setStepNote}
         onSetNote={setNote}
+        {onLogBug}
         onResetCase={resetActiveCase}
         onToggleAutoAdvance={() => (autoAdvance = !autoAdvance)}
         onPrev={goPrev}

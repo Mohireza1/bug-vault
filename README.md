@@ -3,7 +3,7 @@
 Write, organize and share the bugs you find as a QA engineer. A fast, light, native desktop app
 (Windows and Linux) built with [Wails v3](https://v3.wails.io) (Go) + Svelte 5 + TypeScript + Tailwind CSS v4.
 
-> **Current version:** `v0.4.5`
+> **Current version:** `v0.4.6`
 
 ## Features
 

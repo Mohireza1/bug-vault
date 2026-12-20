@@ -17,9 +17,23 @@
     type QaseStep,
     type QaseSuite,
   } from "../editor/qase";
-  import type { QaseResultInput, QaseStepResultInput } from "../ipc";
+  import {
+    createBug,
+    parseBugFile,
+    serializeBugFile,
+    type BugPriority,
+    type BugSeverity,
+  } from "../editor/bugs";
+  import {
+    VaultService,
+    call,
+    type QaseResultInput,
+    type QaseStepResultInput,
+    type TreeNode,
+  } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
+  import { vaultStore } from "../state/vault.svelte";
   import FilterPopover from "./FilterPopover.svelte";
   import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
@@ -29,6 +43,92 @@
 
   const initial = parseQase(editorStore.draftText);
   const runStorageKey = `bugvault:qase-run:${editorStore.file?.relPath ?? "default"}`;
+  const bugLinkStorageKey = `bugvault:qase-bug-link:${editorStore.file?.relPath ?? "default"}`;
+
+  function loadBugLink(): string {
+    try {
+      return localStorage.getItem(bugLinkStorageKey) ?? "";
+    } catch {
+      return "";
+    }
+  }
+
+  function saveBugLink(path: string): void {
+    linkedBugFile = path;
+    try {
+      if (path) localStorage.setItem(bugLinkStorageKey, path);
+      else localStorage.removeItem(bugLinkStorageKey);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+
+  function collectBugFiles(nodes: TreeNode[], out: string[] = []): string[] {
+    for (const n of nodes) {
+      if (n.isDir && n.children) {
+        collectBugFiles(n.children, out);
+      } else if (!n.isDir && n.name.toLowerCase().endsWith(".bugs.md")) {
+        out.push(n.relPath);
+      }
+    }
+    return out;
+  }
+
+  function mapQaseSeverity(s: string): BugSeverity {
+    switch (s.toLowerCase()) {
+      case "blocker":
+      case "critical":
+        return "critical";
+      case "major":
+      case "high":
+        return "high";
+      case "minor":
+      case "normal":
+      case "medium":
+        return "medium";
+      default:
+        return "low";
+    }
+  }
+
+  function mapQasePriority(p: string): BugPriority {
+    switch (p.toLowerCase()) {
+      case "high":
+        return "p1";
+      case "medium":
+        return "p2";
+      default:
+        return "p3";
+    }
+  }
+
+  async function logBugEntry(
+    title: string,
+    qaseSeverity: string,
+    qasePriority: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const target = linkedBugFile.trim();
+    if (!target) return { ok: false, error: "No bug file linked." };
+    const cleanTitle = title.replace(/\s*\n+\s*/g, " ").trim();
+    if (!cleanTitle) return { ok: false, error: "Actual behavior note is empty." };
+    try {
+      const fc = await call(VaultService.ReadFile(target));
+      const parsed = parseBugFile(fc.text);
+      const nextBugs = [
+        createBug(cleanTitle, mapQaseSeverity(qaseSeverity), mapQasePriority(qasePriority)),
+        ...parsed.bugs,
+      ];
+      const nextText = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
+      await call(VaultService.WriteFile(target, nextText));
+      const openTab = editorStore.tabs.find((t) => t.relPath === target);
+      if (openTab && !openTab.dirty) {
+        editorStore.setLoadedText(target, nextText);
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
   let lastExternalVersion = editorStore.externalVersion;
 
   $effect(() => {
@@ -88,7 +188,10 @@
   let priorityFilter = $state<string>("all");
   let expandedCases = $state<Record<number, boolean>>({});
   let runMap = $state<QaseRunMap>(loadRunMap());
+  let linkedBugFile = $state(loadBugLink());
   let runnerCaseId = $state<number | null>(null);
+
+  const availableBugFiles = $derived(collectBugFiles(vaultStore.tree));
   let syncModal = $state<"pull" | "push" | null>(null);
   let diffSyncOpen = $state(false);
   let copied = $state(false);
@@ -102,8 +205,16 @@
       const steps: QaseStepResultInput[] = [];
       (item.tc.steps ?? []).forEach((st, idx) => {
         const status = state.steps[idx];
+        const comment = state.stepNotes?.[idx]?.trim() ?? "";
         if (status && status !== "untested") {
-          steps.push({ position: st.position > 0 ? st.position : idx + 1, status });
+          const entry: QaseStepResultInput = {
+            position: st.position > 0 ? st.position : idx + 1,
+            status,
+          };
+          if (comment) {
+            entry.comment = comment;
+          }
+          steps.push(entry);
         }
       });
       out.push({
@@ -395,6 +506,41 @@
             </div>
           </div>
         </FilterPopover>
+
+        {#if availableBugFiles.length > 0}
+          <label
+            class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-bg px-2 text-[11px] text-subtle"
+            title="Optional: link a .bugs.md file to log failures from the runner"
+          >
+            <svg
+              class="h-3 w-3 shrink-0 text-danger/80"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m8 2 1.88 1.88M14.12 3.88 16 2" />
+              <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+              <path
+                d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
+              />
+            </svg>
+            <select
+              value={linkedBugFile}
+              onchange={(e) => saveBugLink((e.currentTarget as HTMLSelectElement).value)}
+              aria-label="Linked bug file"
+              class="max-w-[140px] bg-transparent text-[11px] text-text focus:outline-none"
+            >
+              <option value="" class="bg-sidebar text-subtle">No bug file</option>
+              {#each availableBugFiles as bf (bf)}
+                <option value={bf} class="bg-sidebar text-text">{bf}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
       {/if}
     </div>
 
@@ -637,12 +783,14 @@
       {flatCases}
       {runMap}
       {runnerCaseId}
+      {linkedBugFile}
       matchesCase={matchesFlatCase}
       onOpenRunner={(id) => (runnerCaseId = id)}
       onCloseRunner={() => (runnerCaseId = null)}
       onUpdateRun={updateRun}
       onResetRun={resetRun}
       onEditCase={editCaseFromPreview}
+      onLogBug={logBugEntry}
     />
   {:else}
     <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">

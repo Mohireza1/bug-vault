@@ -18,9 +18,16 @@
     runState: QaseCaseRunState;
     autoAdvance: boolean;
     hasNextUntested: boolean;
+    linkedBugFile?: string;
     onSetCaseStatus: (status: QaseRunResult, advance?: boolean) => void;
     onSetStepStatus: (stepIndex: number, status: Exclude<QaseStepStatus, "untested">) => void;
+    onSetStepNote: (stepIndex: number, note: string) => void;
     onSetNote: (note: string) => void;
+    onLogBug?: (
+      title: string,
+      qaseSeverity: string,
+      qasePriority: string,
+    ) => Promise<{ ok: boolean; error?: string }>;
     onResetCase: () => void;
     onToggleAutoAdvance: () => void;
     onPrev: () => void;
@@ -36,9 +43,12 @@
     runState,
     autoAdvance,
     hasNextUntested,
+    linkedBugFile = "",
     onSetCaseStatus,
     onSetStepStatus,
+    onSetStepNote,
     onSetNote,
+    onLogBug,
     onResetCase,
     onToggleAutoAdvance,
     onPrev,
@@ -51,9 +61,33 @@
   let copiedRef = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let scrollEl = $state<HTMLDivElement | null>(null);
+  let logStatus = $state<Record<string, "saving" | "logged" | string>>({});
+  let logTimers: ReturnType<typeof setTimeout>[] = [];
+
+  async function submitBug(key: string, title: string): Promise<void> {
+    if (!onLogBug || !linkedBugFile) return;
+    const text = title.trim();
+    if (!text) return;
+    logStatus[key] = "saving";
+    const res = await onLogBug(text, tc.severity, tc.priority);
+    if (!res.ok) {
+      logStatus[key] = res.error ?? "Failed to log bug";
+      return;
+    }
+    logStatus[key] = "logged";
+    const t = setTimeout(() => {
+      if (logStatus[key] === "logged") {
+        delete logStatus[key];
+      }
+    }, 2200);
+    logTimers.push(t);
+  }
 
   const tc = $derived(flatCase.tc);
   const steps = $derived(tc.steps ?? []);
+  const caseKey = $derived(`case-${tc.id}`);
+  const caseLogState = $derived(logStatus[caseKey]);
+  const caseNote = $derived(runState.note ?? "");
   const canPrev = $derived(flatCase.index > 0);
   const canNext = $derived(flatCase.index < totalCount - 1);
   const hasCaseProgress = $derived(
@@ -70,6 +104,7 @@
 
   onDestroy(() => {
     if (copyTimer) clearTimeout(copyTimer);
+    for (const t of logTimers) clearTimeout(t);
   });
 
   async function copyCaseRef(): Promise<void> {
@@ -456,6 +491,75 @@
                     </button>
                   {/each}
                 </div>
+
+                {#if stepStatus === "failed" || stepStatus === "blocked" || (runState.stepNotes?.[sIdx] ?? "") !== ""}
+                  {@const stepNote = runState.stepNotes?.[sIdx] ?? ""}
+                  {@const stepKey = `step-${tc.id}-${sIdx}`}
+                  {@const stepLogState = logStatus[stepKey]}
+                  <div
+                    class="space-y-1.5 rounded-md border p-2 {stepStatus === 'failed'
+                      ? 'border-danger/40 bg-danger/5'
+                      : stepStatus === 'blocked'
+                        ? 'border-h3/40 bg-h3/5'
+                        : 'border-border bg-bg/50'}"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <label
+                        for="runner-step-note-{tc.id}-{sIdx}"
+                        class="text-[10.5px] font-medium {stepStatus === 'failed'
+                          ? 'text-danger'
+                          : stepStatus === 'blocked'
+                            ? 'text-h3'
+                            : 'text-subtle'}"
+                      >
+                        Actual behavior (step {step.position ?? sIdx + 1})
+                      </label>
+                      {#if linkedBugFile && onLogBug}
+                        <button
+                          type="button"
+                          disabled={!stepNote.trim() || stepLogState === "saving"}
+                          onclick={() =>
+                            void submitBug(
+                              stepKey,
+                              `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                            )}
+                          class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {stepLogState ===
+                          'logged'
+                            ? 'border-h2/40 bg-h2/15 text-h2'
+                            : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+                        >
+                          {stepLogState === "saving"
+                            ? "Logging…"
+                            : stepLogState === "logged"
+                              ? "Logged"
+                              : "Log bug"}
+                        </button>
+                      {/if}
+                    </div>
+                    <textarea
+                      id="runner-step-note-{tc.id}-{sIdx}"
+                      dir="auto"
+                      rows="2"
+                      value={stepNote}
+                      oninput={(e) =>
+                        onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
+                      onkeydown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && linkedBugFile) {
+                          e.preventDefault();
+                          void submitBug(
+                            stepKey,
+                            `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                          );
+                        }
+                      }}
+                      placeholder="Describe actual behavior observed on this step…"
+                      class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                    ></textarea>
+                    {#if stepLogState && stepLogState !== "saving" && stepLogState !== "logged"}
+                      <p class="text-[10.5px] text-danger">{stepLogState}</p>
+                    {/if}
+                  </div>
+                {/if}
               </div>
             </div>
           {/each}
@@ -475,20 +579,63 @@
       </div>
     {/if}
 
-    <!-- Optional actual result / comment -->
+    <!-- Actual behavior / comment -->
     <div>
-      <label for="runner-note-{tc.id}" class="mb-1 block text-[11px] font-medium text-muted">
-        Actual result / note
-      </label>
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <label
+          for="runner-note-{tc.id}"
+          class="text-[11px] font-medium {runState.status === 'failed'
+            ? 'text-danger'
+            : runState.status === 'blocked'
+              ? 'text-h3'
+              : 'text-muted'}"
+        >
+          {runState.status === "failed" || runState.status === "blocked"
+            ? "Actual behavior / failure note"
+            : "Actual result / note"}
+        </label>
+        {#if linkedBugFile && onLogBug}
+          <button
+            type="button"
+            disabled={!caseNote.trim() || caseLogState === "saving"}
+            onclick={() => void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`)}
+            class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {caseLogState ===
+            'logged'
+              ? 'border-h2/40 bg-h2/15 text-h2'
+              : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
+          >
+            {caseLogState === "saving"
+              ? "Logging…"
+              : caseLogState === "logged"
+                ? "Logged"
+                : "Log bug"}
+          </button>
+        {/if}
+      </div>
       <textarea
         id="runner-note-{tc.id}"
         dir="auto"
         rows="2"
-        value={runState.note ?? ""}
+        value={caseNote}
         oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
-        placeholder="Optional comment or observed behavior…"
-        class="w-full resize-y rounded-md border border-border bg-bg px-2.5 py-1.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-      ></textarea>
+        onkeydown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && linkedBugFile) {
+            e.preventDefault();
+            void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`);
+          }
+        }}
+        placeholder={runState.status === "failed"
+          ? "Describe actual behavior observed…"
+          : "Optional comment or observed behavior…"}
+        class="w-full resize-y rounded-md border px-2.5 py-1.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none {runState.status ===
+        'failed'
+          ? 'border-danger/50 bg-danger/5'
+          : runState.status === 'blocked'
+            ? 'border-h3/50 bg-h3/5'
+            : 'border-border bg-bg'}"></textarea>
+      {#if caseLogState && caseLogState !== "saving" && caseLogState !== "logged"}
+        <p class="mt-1 text-[10.5px] text-danger">{caseLogState}</p>
+      {/if}
     </div>
   </div>
 
