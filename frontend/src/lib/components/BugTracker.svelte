@@ -925,13 +925,15 @@
             "open",
           )}
         disabled={openCount === 0 || mode === "source"}
-        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {copiedLabel ===
+        title={copiedLabel === "open" ? "Copied open bugs" : "Copy open bugs"}
+        aria-label={copiedLabel === "open" ? "Copied open bugs" : "Copy open bugs"}
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface transition-colors hover:bg-hover disabled:opacity-40 {copiedLabel ===
         'open'
           ? 'text-h2'
           : 'text-muted hover:text-text'}"
       >
         <svg
-          class="h-3 w-3"
+          class="h-3.5 w-3.5"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -947,7 +949,6 @@
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
           {/if}
         </svg>
-        {copiedLabel === "open" ? "Copied" : "Copy open"}
       </button>
 
       <button
@@ -958,8 +959,15 @@
             "open",
           )}
         disabled={openCount === 0 || mode === "source" || exportedState === "saving"}
-        title="Save open bugs to a self-contained Markdown (.md) file with embedded images"
-        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+        title={exportedState === "saving"
+          ? "Exporting…"
+          : exportedState === "saved"
+            ? "Exported open bugs"
+            : exportedState === "error"
+              ? "Export failed"
+              : "Export open bugs to self-contained Markdown (.md) with embedded images"}
+        aria-label="Export open bugs"
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
         'saved'
           ? 'text-h2'
           : exportedState === 'error'
@@ -967,7 +975,7 @@
             : 'text-muted hover:text-text'}"
       >
         <svg
-          class="h-3 w-3"
+          class="h-3.5 w-3.5"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -983,13 +991,6 @@
             <path d="m7 10 5 5 5-5M12 15V3" />
           {/if}
         </svg>
-        {exportedState === "saving"
-          ? "Saving…"
-          : exportedState === "saved"
-            ? "Saved"
-            : exportedState === "error"
-              ? "Failed"
-              : "Export open"}
       </button>
 
       <div

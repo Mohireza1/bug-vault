@@ -375,11 +375,29 @@
         type="button"
         onclick={() => void copyOpen()}
         disabled={openCount === 0 || mode === "source"}
-        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] hover:bg-hover disabled:opacity-40 {copied
+        title={copied ? "Copied open tasks" : "Copy open tasks"}
+        aria-label={copied ? "Copied open tasks" : "Copy open tasks"}
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface hover:bg-hover disabled:opacity-40 {copied
           ? 'text-h2'
           : 'text-muted hover:text-text'}"
       >
-        {copied ? "Copied" : "Copy open"}
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          {#if copied}
+            <path d="M20 6 9 17l-5-5" />
+          {:else}
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          {/if}
+        </svg>
       </button>
       <div
         class="flex items-center rounded border border-border bg-bg p-0.5 text-[11px]"

@@ -274,16 +274,43 @@
                     <button
                       type="button"
                       onclick={selectAllMatching}
-                      class="rounded px-1.5 py-0.5 text-[10.5px] text-accent hover:bg-hover"
+                      title="Select all visible"
+                      aria-label="Select visible"
+                      class="flex h-6 w-6 items-center justify-center rounded text-accent hover:bg-hover"
                     >
-                      Select visible
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="3" y="3" width="14" height="14" rx="2" />
+                        <path d="m7 10 2 2 4-4" />
+                        <path d="M7 21h12a2 2 0 0 0 2-2V7" />
+                      </svg>
                     </button>
                     <button
                       type="button"
                       onclick={clearMatching}
-                      class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                      title="Clear visible selection"
+                      aria-label="Clear"
+                      class="flex h-6 w-6 items-center justify-center rounded text-subtle hover:bg-hover hover:text-text"
                     >
-                      Clear
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
                     </button>
                   </div>
                 </div>

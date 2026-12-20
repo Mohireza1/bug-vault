@@ -497,9 +497,21 @@
             <button
               type="button"
               onclick={() => onSetStatusFilter("all")}
-              class="rounded px-1.5 py-0.5 text-subtle hover:bg-hover hover:text-text"
+              title="Clear status filter"
+              aria-label="Clear filter"
+              class="inline-flex h-5 w-5 items-center justify-center rounded text-subtle hover:bg-hover hover:text-text"
             >
-              Clear filter
+              <svg
+                class="h-3 w-3"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
             </button>
           {/if}
         </div>
@@ -586,10 +598,21 @@
               confirmingDeleteRun = false;
               onOpenNewRun();
             }}
-            title="Create a new isolated test run (empty, retest selected statuses, or clone)"
-            class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+            title="Create a new isolated test run (fresh, retest selected statuses, or clone)"
+            aria-label="New run"
+            class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-hover hover:text-text"
           >
-            + New run
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
         {:else}
           {#if retestableCount > 0 && onRerunFailed}
@@ -607,9 +630,20 @@
               type="button"
               onclick={onResetRun}
               title="Archive the current run to history and start a fresh run"
-              class="h-6 rounded border border-border px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
+              aria-label="New run"
+              class="flex h-6 w-6 items-center justify-center rounded border border-border text-subtle hover:bg-hover hover:text-text"
             >
-              New run
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
             </button>
           {/if}
         {/if}
