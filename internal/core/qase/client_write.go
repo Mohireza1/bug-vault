@@ -1,0 +1,233 @@
+package qase
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+func suitePayload(s ExportSuite, parentID int64) map[string]any {
+	p := map[string]any{
+		"title":         strings.TrimSpace(s.Title),
+		"description":   s.Description,
+		"preconditions": s.Preconditions,
+	}
+	if parentID > 0 {
+		p["parent_id"] = parentID
+	} else {
+		p["parent_id"] = nil
+	}
+	return p
+}
+
+func casePayload(c ExportCase, suiteID int64) map[string]any {
+	strVal := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	stepsType := c.StepsType
+	if stepsType == "" {
+		stepsType = "classic"
+	}
+	steps := make([]map[string]any, 0, len(c.Steps))
+	for _, st := range c.Steps {
+		steps = append(steps, map[string]any{
+			"action":          st.Action,
+			"expected_result": st.ExpectedResult,
+			"data":            st.Data,
+		})
+	}
+	p := map[string]any{
+		"title":          strings.TrimSpace(c.Title),
+		"description":    strVal(c.Description),
+		"preconditions":  strVal(c.Preconditions),
+		"postconditions": strVal(c.Postconditions),
+		"priority":       unmapPriority(c.Priority),
+		"severity":       unmapSeverity(c.Severity),
+		"type":           unmapType(c.Type),
+		"behavior":       unmapBehavior(c.Behavior),
+		"automation":     unmapAutomation(c.Automation),
+		"status":         unmapStatus(c.Status),
+		"is_flaky":       unmapYesNo(c.IsFlaky),
+		"layer":          unmapLayer(c.Layer),
+		"steps_type":     stepsType,
+		"steps":          steps,
+		"tags":           c.Tags,
+		"is_muted":       unmapYesNo(c.IsMuted),
+	}
+	if suiteID > 0 {
+		p["suite_id"] = suiteID
+	}
+	return p
+}
+
+// CreateSuite creates a new suite in Qase and returns its assigned numeric ID.
+func (c *Client) CreateSuite(ctx context.Context, projectCode string, s ExportSuite, parentID int64) (int64, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	var env apiEnvelope[struct {
+		ID int64 `json:"id"`
+	}]
+	if err := c.doJSON(ctx, http.MethodPost, "/suite/"+code, suitePayload(s, parentID), &env); err != nil {
+		return 0, err
+	}
+	return env.Result.ID, nil
+}
+
+// UpdateSuite updates an existing suite in Qase.
+func (c *Client) UpdateSuite(ctx context.Context, projectCode string, suiteID int64, s ExportSuite, parentID int64) error {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	path := fmt.Sprintf("/suite/%s/%s", code, strconv.FormatInt(suiteID, 10))
+	return c.doJSON(ctx, http.MethodPatch, path, suitePayload(s, parentID), nil)
+}
+
+// DeleteSuite deletes a suite in Qase.
+func (c *Client) DeleteSuite(ctx context.Context, projectCode string, suiteID int64) error {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	path := fmt.Sprintf("/suite/%s/%s", code, strconv.FormatInt(suiteID, 10))
+	return c.doJSON(ctx, http.MethodDelete, path, nil, nil)
+}
+
+// CreateCase creates a new test case in Qase and returns its assigned numeric ID.
+func (c *Client) CreateCase(ctx context.Context, projectCode string, tc ExportCase, suiteID int64) (int64, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	var env apiEnvelope[struct {
+		ID int64 `json:"id"`
+	}]
+	if err := c.doJSON(ctx, http.MethodPost, "/case/"+code, casePayload(tc, suiteID), &env); err != nil {
+		return 0, err
+	}
+	return env.Result.ID, nil
+}
+
+// UpdateCase updates an existing test case in Qase.
+func (c *Client) UpdateCase(ctx context.Context, projectCode string, caseID int64, tc ExportCase, suiteID int64) error {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	path := fmt.Sprintf("/case/%s/%s", code, strconv.FormatInt(caseID, 10))
+	return c.doJSON(ctx, http.MethodPatch, path, casePayload(tc, suiteID), nil)
+}
+
+// DeleteCase deletes a test case in Qase.
+func (c *Client) DeleteCase(ctx context.Context, projectCode string, caseID int64) error {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	path := fmt.Sprintf("/case/%s/%s", code, strconv.FormatInt(caseID, 10))
+	return c.doJSON(ctx, http.MethodDelete, path, nil, nil)
+}
+
+func unmapPriority(s string) int {
+	switch strings.ToLower(s) {
+	case "high":
+		return 1
+	case "medium":
+		return 2
+	case "low":
+		return 3
+	default:
+		return 0
+	}
+}
+
+func unmapSeverity(s string) int {
+	switch strings.ToLower(s) {
+	case "blocker":
+		return 1
+	case "critical":
+		return 2
+	case "major":
+		return 3
+	case "normal":
+		return 4
+	case "minor":
+		return 5
+	case "trivial":
+		return 6
+	default:
+		return 0
+	}
+}
+
+func unmapType(s string) int {
+	switch strings.ToLower(s) {
+	case "functional":
+		return 2
+	case "smoke":
+		return 3
+	case "regression":
+		return 4
+	case "security":
+		return 5
+	case "usability":
+		return 6
+	case "performance":
+		return 7
+	case "acceptance":
+		return 8
+	case "compatibility":
+		return 9
+	case "integration":
+		return 10
+	case "exploratory":
+		return 11
+	default:
+		return 1
+	}
+}
+
+func unmapBehavior(s string) int {
+	switch strings.ToLower(s) {
+	case "positive":
+		return 2
+	case "negative":
+		return 3
+	case "destructive":
+		return 4
+	default:
+		return 1
+	}
+}
+
+func unmapAutomation(s string) int {
+	switch strings.ToLower(s) {
+	case "to-be-automated":
+		return 1
+	case "automated":
+		return 2
+	default:
+		return 0
+	}
+}
+
+func unmapStatus(s string) int {
+	switch strings.ToLower(s) {
+	case "draft":
+		return 1
+	case "deprecated":
+		return 2
+	default:
+		return 0
+	}
+}
+
+func unmapLayer(s string) int {
+	switch strings.ToLower(s) {
+	case "e2e":
+		return 1
+	case "api":
+		return 2
+	case "unit":
+		return 3
+	default:
+		return 0
+	}
+}
+
+func unmapYesNo(s string) int {
+	if strings.EqualFold(s, "yes") || strings.EqualFold(s, "true") || s == "1" {
+		return 1
+	}
+	return 0
+}

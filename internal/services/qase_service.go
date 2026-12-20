@@ -130,6 +130,10 @@ func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRel
 	if err := vault.WriteFile(active, targetRelPath, text); err != nil {
 		return "", mapVaultError(err)
 	}
+	// Save content-hash baseline in .bugvault/qase-sync.json so future edits diff cleanly.
+	if err := qase.SaveSyncBaseline(active, targetRelPath, qase.BuildBaseline(projectCode, rootSuiteID, doc)); err != nil {
+		slog.Warn("save qase sync baseline failed", "path", targetRelPath, "err", err)
+	}
 	return text, nil
 }
 

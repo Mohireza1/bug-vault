@@ -8,5 +8,8 @@ export type {
     ResultInput,
     RunSummary,
     StepResultInput,
-    SuiteSummary
+    SuiteSummary,
+    SyncApplyResult,
+    SyncDiffItem,
+    SyncPlan
 } from "./models.js";

@@ -20,6 +20,7 @@
   import type { QaseResultInput, QaseStepResultInput } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
+  import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
   import QaseSyncModal from "./QaseSyncModal.svelte";
@@ -56,6 +57,7 @@
   let runMap = $state<QaseRunMap>(loadRunMap());
   let runnerCaseId = $state<number | null>(null);
   let syncModal = $state<"pull" | "push" | null>(null);
+  let diffSyncOpen = $state(false);
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -96,8 +98,9 @@
   }
 
   $effect(() => {
-    if (syncModal && !pluginsStore.isEnabled("qase")) {
+    if ((syncModal || diffSyncOpen) && !pluginsStore.isEnabled("qase")) {
       syncModal = null;
+      diffSyncOpen = false;
     }
   });
 
@@ -364,6 +367,28 @@
           </svg>
           Pull
         </button>
+        <button
+          type="button"
+          onclick={() => (diffSyncOpen = true)}
+          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-accent hover:bg-hover"
+          title="Diff & sync added/modified/removed cases to Qase"
+        >
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          Sync
+        </button>
         {#if pushResults.length > 0}
           <button
             type="button"
@@ -592,5 +617,15 @@
     results={pushResults}
     onPulled={handlePulled}
     onClose={() => (syncModal = null)}
+  />
+{/if}
+
+{#if diffSyncOpen}
+  <QaseCaseSyncModal
+    relPath={editorStore.file?.relPath ?? ""}
+    localJSON={doc ? serializeQase(doc) : editorStore.draftText}
+    onSynced={handlePulled}
+    onOpenPull={() => (syncModal = "pull")}
+    onClose={() => (diffSyncOpen = false)}
   />
 {/if}

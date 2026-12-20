@@ -65,3 +65,43 @@ export interface SuiteSummary {
     "parentId": number | null;
     "casesCount": number;
 }
+
+/**
+ * SyncApplyResult summarizes what ApplySync actually pushed to Qase.
+ */
+export interface SyncApplyResult {
+    "suitesCreated": number;
+    "suitesUpdated": number;
+    "suitesDeleted": number;
+    "casesCreated": number;
+    "casesUpdated": number;
+    "casesDeleted": number;
+    "updatedText": string;
+}
+
+/**
+ * SyncDiffItem describes a single suite or case change in a SyncPlan.
+ */
+export interface SyncDiffItem {
+    "id": number;
+    "title": string;
+    "parentId": number;
+}
+
+/**
+ * SyncPlan is the offline diff between local *.cases.json and the last synced baseline.
+ */
+export interface SyncPlan {
+    "hasBaseline": boolean;
+    "projectCode": string;
+    "rootSuiteId": number;
+    "lastPulledAt": string;
+    "suitesToCreate": SyncDiffItem[] | null;
+    "suitesToUpdate": SyncDiffItem[] | null;
+    "suitesToDelete": SyncDiffItem[] | null;
+    "casesToCreate": SyncDiffItem[] | null;
+    "casesToUpdate": SyncDiffItem[] | null;
+    "casesToDelete": SyncDiffItem[] | null;
+    "unchangedSuites": number;
+    "unchangedCases": number;
+}

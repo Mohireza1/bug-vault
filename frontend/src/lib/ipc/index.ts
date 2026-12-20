@@ -23,6 +23,9 @@ export type {
   RunSummary as QaseRunSummary,
   StepResultInput as QaseStepResultInput,
   SuiteSummary as QaseSuiteSummary,
+  SyncApplyResult as QaseSyncApplyResult,
+  SyncDiffItem as QaseSyncDiffItem,
+  SyncPlan as QaseSyncPlan,
 } from "../../../bindings/bug-vault/internal/core/qase";
 export { FileKind } from "../../../bindings/bug-vault/internal/core/vault";
 export type {

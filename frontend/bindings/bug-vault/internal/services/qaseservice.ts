@@ -17,6 +17,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as qase$0 from "../core/qase/models.js";
 
 /**
+ * ApplySync pushes only changed/added (and optionally deleted) suites and cases
+ * to Qase, assigns real Qase IDs back into targetRelPath, and updates the sync baseline.
+ */
+export function ApplySync(targetRelPath: string, localJSON: string, includeDeletes: boolean): $CancellablePromise<qase$0.SyncApplyResult> {
+    return $Call.ByID(585116383, targetRelPath, localJSON, includeDeletes);
+}
+
+/**
  * ClearConfig removes the saved Qase API configuration.
  */
 export function ClearConfig(): $CancellablePromise<qase$0.ConfigView> {
@@ -73,4 +81,12 @@ export function PushRun(projectCode: string, runTitle: string, runID: number, re
  */
 export function SaveConfig(token: string, defaultProject: string, baseURL: string): $CancellablePromise<qase$0.ConfigView> {
     return $Call.ByID(381139223, token, defaultProject, baseURL);
+}
+
+/**
+ * SyncPreview computes an instant offline diff between localJSON and the last
+ * pulled Qase baseline stored in .bugvault/qase-sync.json (0 API calls).
+ */
+export function SyncPreview(targetRelPath: string, localJSON: string): $CancellablePromise<qase$0.SyncPlan> {
+    return $Call.ByID(1339216773, targetRelPath, localJSON);
 }
