@@ -96,9 +96,14 @@ func TestVaultFileSource(t *testing.T) {
 	if len(trees) != 1 || trees[0].Missing || trees[0].IsDir {
 		t.Fatalf("expected single file SourceNode, got %+v", trees)
 	}
+	wantTarget := singleFile
+	if resolved, evalErr := filepath.EvalSymlinks(singleFile); evalErr == nil {
+		wantTarget = resolved
+	}
+	wantBase := filepath.Dir(wantTarget)
 	base, inner, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID)
-	if err != nil || base != filepath.Dir(singleFile) || inner != "smoke.spec.ts" {
-		t.Fatalf("ResolveTarget file got (%q, %q, %v)", base, inner, err)
+	if err != nil || base != wantBase || inner != "smoke.spec.ts" {
+		t.Fatalf("ResolveTarget file got (%q, %q, %v), want (%q, %q, <nil>)", base, inner, err, wantBase, "smoke.spec.ts")
 	}
 	// Subpath on a single-file source is rejected.
 	if _, _, err := ResolveTarget(entry.Path, SourcePrefix+sources[0].ID+"/extra"); !errors.Is(err, ErrInvalidName) {
