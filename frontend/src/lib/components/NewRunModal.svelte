@@ -36,7 +36,7 @@
   });
 
   // Optional custom scope picker for fresh runs (priority filter, search, individual checkboxes).
-  let limitScope = $state(false);
+  let scopeMode = $state<"all" | "selected">("all");
   let scopeQuery = $state("");
   let scopePriorities = $state<Record<string, boolean>>({
     high: false,
@@ -93,15 +93,6 @@
 
   function togglePriority(p: string): void {
     scopePriorities = { ...scopePriorities, [p]: !scopePriorities[p] };
-    // Auto-select matching cases when clicking a priority pill for fast 1-click scoping.
-    const next: Record<number, boolean> = {};
-    const anyActive = Object.values(scopePriorities).some(Boolean);
-    if (anyActive) {
-      for (const item of flatCases) {
-        if (scopePriorities[item.tc.priority]) next[item.tc.id] = true;
-      }
-      selectedCaseIds = next;
-    }
   }
 
   const defaultName = $derived(
@@ -122,7 +113,7 @@
   const canSubmit = $derived(
     mode === "retest"
       ? matchedRetestCount > 0
-      : mode === "empty" && limitScope
+      : mode === "empty" && scopeMode === "selected"
         ? chosenScopeIds.length > 0
         : true,
   );
@@ -131,7 +122,7 @@
     e.preventDefault();
     if (!canSubmit) return;
     const scopeCaseIds =
-      mode === "empty" && limitScope && chosenScopeIds.length < flatCases.length
+      mode === "empty" && scopeMode === "selected" && chosenScopeIds.length < flatCases.length
         ? chosenScopeIds
         : undefined;
     onCreate({
@@ -227,103 +218,120 @@
           <span class="min-w-0">
             <span class="block text-[12.5px] font-medium text-text">Fresh run</span>
             <span class="block text-[11px] text-subtle">
-              Start at 0/{limitScope ? chosenScopeIds.length : flatCases.length} with all cases or a filtered selection.
+              Start at 0/{scopeMode === "selected" ? chosenScopeIds.length : flatCases.length} with all cases or a custom selection.
             </span>
           </span>
         </button>
 
         {#if mode === "empty"}
-          <div class="space-y-2.5 rounded-md border border-border/80 bg-bg/60 p-3">
-            <label class="flex cursor-pointer items-center justify-between gap-2 text-[12px]">
-              <span class="flex items-center gap-2 font-medium text-text">
-                <input type="checkbox" bind:checked={limitScope} class="accent-accent" />
-                Limit to specific priorities or cases
-              </span>
-              {#if limitScope}
-                <span class="font-mono text-[10.5px] text-subtle tabular-nums">
-                  {chosenScopeIds.length}/{flatCases.length} selected
-                </span>
-              {/if}
-            </label>
-
-            {#if limitScope}
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] text-subtle">Priority:</span>
-                {#each ["high", "medium", "low"] as p (p)}
-                  <button
-                    type="button"
-                    aria-pressed={!!scopePriorities[p]}
-                    onclick={() => togglePriority(p)}
-                    class="rounded border px-2 py-0.5 text-[11px] capitalize transition-colors {scopePriorities[
-                      p
-                    ]
-                      ? priorityBadgeClass(p)
-                      : 'border-border bg-sidebar text-muted hover:text-text'}"
-                  >
-                    {p}
-                  </button>
-                {/each}
-                <div class="ml-auto flex items-center gap-1">
-                  <button
-                    type="button"
-                    onclick={selectAllMatching}
-                    class="rounded px-1.5 py-0.5 text-[10.5px] text-accent hover:bg-hover"
-                  >
-                    Select visible
-                  </button>
-                  <button
-                    type="button"
-                    onclick={clearMatching}
-                    class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-
-              <input
-                bind:value={scopeQuery}
-                dir="auto"
-                placeholder="Search by title, #ID, or suite…"
-                aria-label="Filter cases for new run"
-                class="h-7 w-full rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-              />
-
-              <div
-                class="max-h-44 divide-y divide-border/50 overflow-y-auto rounded border border-border bg-bg/40"
+          <div class="space-y-2.5 pl-6">
+            <div
+              class="inline-flex items-center rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              role="group"
+              aria-label="Fresh run scope"
+            >
+              <button
+                type="button"
+                onclick={() => (scopeMode = "all")}
+                aria-pressed={scopeMode === "all"}
+                class="rounded px-2.5 py-1 transition-colors {scopeMode === 'all'
+                  ? 'bg-surface font-medium text-text'
+                  : 'text-subtle hover:text-text'}"
               >
-                {#if matchingScopeCases.length === 0}
-                  <p class="py-4 text-center text-[11.5px] text-subtle">No matching cases.</p>
-                {:else}
-                  {#each matchingScopeCases as item (item.tc.id)}
-                    <label
-                      class="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[11.5px] hover:bg-hover/60"
+                All cases ({flatCases.length})
+              </button>
+              <button
+                type="button"
+                onclick={() => (scopeMode = "selected")}
+                aria-pressed={scopeMode === "selected"}
+                class="rounded px-2.5 py-1 transition-colors {scopeMode === 'selected'
+                  ? 'bg-surface font-medium text-text'
+                  : 'text-subtle hover:text-text'}"
+              >
+                Selected cases ({chosenScopeIds.length})
+              </button>
+            </div>
+
+            {#if scopeMode === "selected"}
+              <div class="space-y-2 rounded-md border border-border/80 bg-bg/60 p-2.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] text-subtle">Filter:</span>
+                  {#each ["high", "medium", "low"] as p (p)}
+                    <button
+                      type="button"
+                      aria-pressed={!!scopePriorities[p]}
+                      onclick={() => togglePriority(p)}
+                      class="rounded border px-2 py-0.5 text-[11px] capitalize transition-colors {scopePriorities[
+                        p
+                      ]
+                        ? priorityBadgeClass(p)
+                        : 'border-border bg-sidebar text-muted hover:text-text'}"
                     >
-                      <input
-                        type="checkbox"
-                        checked={!!selectedCaseIds[item.tc.id]}
-                        onchange={() => {
-                          selectedCaseIds = {
-                            ...selectedCaseIds,
-                            [item.tc.id]: !selectedCaseIds[item.tc.id],
-                          };
-                        }}
-                        class="shrink-0 accent-accent"
-                      />
-                      <span class="shrink-0 font-mono text-[10px] text-subtle">#{item.tc.id}</span>
-                      <span dir="auto" class="min-w-0 flex-1 truncate text-text">
-                        {item.tc.title}
-                      </span>
-                      <span
-                        class="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] capitalize {priorityBadgeClass(
-                          item.tc.priority,
-                        )}"
-                      >
-                        {item.tc.priority}
-                      </span>
-                    </label>
+                      {p}
+                    </button>
                   {/each}
-                {/if}
+                  <div class="ml-auto flex items-center gap-1">
+                    <button
+                      type="button"
+                      onclick={selectAllMatching}
+                      class="rounded px-1.5 py-0.5 text-[10.5px] text-accent hover:bg-hover"
+                    >
+                      Select visible
+                    </button>
+                    <button
+                      type="button"
+                      onclick={clearMatching}
+                      class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  bind:value={scopeQuery}
+                  dir="auto"
+                  placeholder="Search by title, #ID, or suite…"
+                  aria-label="Filter cases for new run"
+                  class="h-7 w-full rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                />
+
+                <div
+                  class="max-h-44 divide-y divide-border/50 overflow-y-auto rounded border border-border bg-bg/40"
+                >
+                  {#if matchingScopeCases.length === 0}
+                    <p class="py-4 text-center text-[11.5px] text-subtle">No matching cases.</p>
+                  {:else}
+                    {#each matchingScopeCases as item (item.tc.id)}
+                      <label
+                        class="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[11.5px] hover:bg-hover/60"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!!selectedCaseIds[item.tc.id]}
+                          onchange={() => {
+                            selectedCaseIds = {
+                              ...selectedCaseIds,
+                              [item.tc.id]: !selectedCaseIds[item.tc.id],
+                            };
+                          }}
+                          class="shrink-0 accent-accent"
+                        />
+                        <span class="shrink-0 font-mono text-[10px] text-subtle">#{item.tc.id}</span>
+                        <span dir="auto" class="min-w-0 flex-1 truncate text-text">
+                          {item.tc.title}
+                        </span>
+                        <span
+                          class="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] capitalize {priorityBadgeClass(
+                            item.tc.priority,
+                          )}"
+                        >
+                          {item.tc.priority}
+                        </span>
+                      </label>
+                    {/each}
+                  {/if}
+                </div>
               </div>
             {/if}
           </div>

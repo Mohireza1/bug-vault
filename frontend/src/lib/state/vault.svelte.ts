@@ -70,18 +70,8 @@ class VaultStore {
     this.sources = s.sources ?? [];
     if (switched) {
       this.selectedPath = null;
-      this.expanded = this.defaultExpanded(this.tree);
+      this.expanded = {};
     }
-  }
-
-  private defaultExpanded(nodes: TreeNode[]): Record<string, boolean> {
-    const next: Record<string, boolean> = {};
-    for (const n of nodes) {
-      if (n.isDir) {
-        next[n.relPath] = true;
-      }
-    }
-    return next;
   }
 
   async load(): Promise<void> {

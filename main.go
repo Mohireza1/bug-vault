@@ -133,6 +133,17 @@ func main() {
 	}
 	win = app.Window.NewWithOptions(opts)
 
+	// Wails v3 on Windows can ignore StartState=WindowStateMaximised when paired
+	// with explicit InitialPosition/Bounds; re-apply once on first show.
+	if state.Maximised {
+		var once sync.Once
+		win.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+			once.Do(func() {
+				win.Maximise()
+			})
+		})
+	}
+
 	trackWindowState(win, dataDir, state, logger)
 
 	stopWatcher, err := services.AttachFileWatcher(vaultSvc, func(name string, data any) {
@@ -237,5 +248,8 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 
 	w.OnWindowEvent(events.Common.WindowDidMove, schedule)
 	w.OnWindowEvent(events.Common.WindowDidResize, schedule)
+	w.OnWindowEvent(events.Common.WindowMaximise, schedule)
+	w.OnWindowEvent(events.Common.WindowUnMaximise, schedule)
+	w.OnWindowEvent(events.Common.WindowRestore, schedule)
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save(true) })
 }
