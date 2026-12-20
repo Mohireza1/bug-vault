@@ -64,3 +64,32 @@ func TestBuildBaselineAndComputeSyncPlan(t *testing.T) {
 		t.Fatalf("expected suite 888 created under parent 100, got %+v", plan.SuitesToCreate)
 	}
 }
+
+func TestSuitesDeleteSortedLeafFirst(t *testing.T) {
+	doc := ExportDocument{
+		Suites: []ExportSuite{
+			{
+				ID:    10,
+				Title: "Root",
+				Suites: []ExportSuite{
+					{
+						ID:    20,
+						Title: "Child",
+						Suites: []ExportSuite{
+							{ID: 30, Title: "Grandchild"},
+						},
+					},
+				},
+			},
+		},
+	}
+	baseline := BuildBaseline("S52", 0, doc)
+	plan := ComputeSyncPlan(baseline, ExportDocument{Suites: []ExportSuite{}})
+	if len(plan.SuitesToDelete) != 3 {
+		t.Fatalf("expected 3 suites to delete, got %+v", plan.SuitesToDelete)
+	}
+	got := []int64{plan.SuitesToDelete[0].ID, plan.SuitesToDelete[1].ID, plan.SuitesToDelete[2].ID}
+	if got[0] != 30 || got[1] != 20 || got[2] != 10 {
+		t.Fatalf("expected leaf-first order [30 20 10], got %v", got)
+	}
+}

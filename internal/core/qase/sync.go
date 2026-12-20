@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -216,6 +217,8 @@ func ComputeSyncPlan(baseline SyncBaseline, doc ExportDocument) SyncPlan {
 			})
 		}
 	}
+	// Guarantee leaf-first deterministic deletion order (children before parents).
+	sortSuitesLeafFirst(plan.SuitesToDelete, baseline.Suites)
 	for id, cb := range baseline.Cases {
 		if !seenCases[id] {
 			plan.CasesToDelete = append(plan.CasesToDelete, SyncDiffItem{
@@ -225,7 +228,41 @@ func ComputeSyncPlan(baseline SyncBaseline, doc ExportDocument) SyncPlan {
 			})
 		}
 	}
+	sort.Slice(plan.CasesToDelete, func(i, j int) bool {
+		return plan.CasesToDelete[i].ID < plan.CasesToDelete[j].ID
+	})
 	return plan
+}
+
+func sortSuitesLeafFirst(items []SyncDiffItem, suites map[int64]SuiteBaseline) {
+	depthOf := func(id int64) int {
+		depth := 0
+		cur := id
+		seen := map[int64]bool{}
+		for {
+			if seen[cur] {
+				break
+			}
+			seen[cur] = true
+			sb, ok := suites[cur]
+			if !ok || sb.ParentID <= 0 {
+				break
+			}
+			if _, parentExists := suites[sb.ParentID]; !parentExists {
+				break
+			}
+			depth++
+			cur = sb.ParentID
+		}
+		return depth
+	}
+	sort.Slice(items, func(i, j int) bool {
+		di, dj := depthOf(items[i].ID), depthOf(items[j].ID)
+		if di != dj {
+			return di > dj
+		}
+		return items[i].ID > items[j].ID
+	})
 }
 
 func hashSuite(s ExportSuite, parentID int64) string {
