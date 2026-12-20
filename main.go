@@ -96,7 +96,7 @@ func main() {
 			application.NewService(services.NewQaseService(dataDir)),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: services.PreviewHandler(vaultSvc, application.AssetFileServerFS(assets)),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			// Required by Wails; set once and never change it.

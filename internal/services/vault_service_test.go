@@ -1,6 +1,8 @@
 package services
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,5 +147,59 @@ func TestEmbedBugAttachments(t *testing.T) {
 	}
 	if !strings.Contains(got, "[attachments:: ../secret.png, attachments/missing.png]") {
 		t.Fatalf("expected unresolved paths to stay as fallback tag, got:\n%s", got)
+	}
+}
+
+func TestPreviewHandler(t *testing.T) {
+	dataDir := t.TempDir()
+	parentDir := t.TempDir()
+
+	svc := NewVaultService(dataDir, func(_, _ string) (string, error) {
+		return parentDir, nil
+	})
+	v, err := svc.CreateVault(parentDir, "HtmlVault", "blank", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(v.ActivePath, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(v.ActivePath, "demo", "style.css"), []byte("body { color: red; }"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	})
+	handler := PreviewHandler(svc, next)
+
+	// Non-preview routes fall through to next.
+	req := httptest.NewRequest(http.MethodGet, "/index.html", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTeapot {
+		t.Fatalf("expected fallthrough 418, got %d", rec.Code)
+	}
+
+	// Valid relative asset inside active vault is served with CORS header.
+	req = httptest.NewRequest(http.MethodGet, "/__preview__/demo/style.css", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("expected CORS header for preview asset")
+	}
+	if !strings.Contains(rec.Body.String(), "color: red") {
+		t.Fatalf("unexpected body: %q", rec.Body.String())
+	}
+
+	// Path traversal is rejected.
+	req = httptest.NewRequest(http.MethodGet, "/__preview__/../secret.txt", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 403/404 for traversal, got %d", rec.Code)
 	}
 }

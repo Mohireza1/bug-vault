@@ -12,6 +12,32 @@
   let mode = $state<"preview" | "code">("preview");
   let openError = $state<string | null>(null);
 
+  function buildPreviewBaseHref(relPath: string): string {
+    const normalized = relPath.replaceAll("\\", "/");
+    const lastSlash = normalized.lastIndexOf("/");
+    const dir = lastSlash >= 0 ? normalized.slice(0, lastSlash) : "";
+    const encoded = dir
+      .split("/")
+      .filter((p) => p.length > 0)
+      .map((p) => encodeURIComponent(p))
+      .join("/");
+    return `${window.location.origin}/__preview__/${encoded ? encoded + "/" : ""}`;
+  }
+
+  const previewSrcDoc = $derived.by(() => {
+    const html = editorStore.draftText;
+    // Respect an explicit <base> tag if the document already defines one.
+    if (/<base\b/i.test(html)) return html;
+    const baseTag = `<base href="${buildPreviewBaseHref(file.relPath)}">`;
+    if (/<head\b[^>]*>/i.test(html)) {
+      return html.replace(/<head\b[^>]*>/i, (match) => `${match}${baseTag}`);
+    }
+    if (/<html\b[^>]*>/i.test(html)) {
+      return html.replace(/<html\b[^>]*>/i, (match) => `${match}<head>${baseTag}</head>`);
+    }
+    return `<!doctype html><html><head>${baseTag}</head><body>${html}</body></html>`;
+  });
+
   async function openExternal(): Promise<void> {
     openError = null;
     try {
@@ -140,8 +166,8 @@
   {#if mode === "preview"}
     <iframe
       title={file.name}
-      srcdoc={editorStore.draftText}
-      sandbox="allow-scripts allow-forms"
+      srcdoc={previewSrcDoc}
+      sandbox="allow-scripts allow-forms allow-modals allow-popups"
       referrerpolicy="no-referrer"
       class="min-h-0 flex-1 border-0 bg-white"
     ></iframe>

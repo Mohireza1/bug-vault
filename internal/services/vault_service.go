@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -831,6 +832,61 @@ func (s *VaultService) OpenInExplorer(relPath string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// PreviewRoutePrefix is the local HTTP prefix used by HtmlViewer iframes to
+// load relative CSS, JS, image, and font assets from the active vault or a
+// linked source.
+const PreviewRoutePrefix = "/__preview__/"
+
+// PreviewHandler wraps next to serve files from the active vault or linked
+// sources under PreviewRoutePrefix. It is a package-level function so Wails
+// does not expose it in TypeScript IPC bindings.
+func PreviewHandler(s *VaultService, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, PreviewRoutePrefix) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		rawRel := strings.TrimPrefix(r.URL.Path, PreviewRoutePrefix)
+		relPath, err := url.PathUnescape(rawRel)
+		if err != nil || relPath == "" || strings.ContainsRune(relPath, 0) {
+			http.Error(w, "invalid path", http.StatusBadRequest)
+			return
+		}
+
+		s.mu.Lock()
+		active, err := s.requireActive()
+		s.mu.Unlock()
+		if err != nil {
+			http.Error(w, "no active vault", http.StatusNotFound)
+			return
+		}
+		base, inner, err := vault.ResolveTarget(active, relPath)
+		if err != nil || inner == "" || inner == "." {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		full, err := vault.ResolveFilePath(base, inner)
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		info, err := os.Stat(full)
+		if err != nil || info.IsDir() {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		// Allow sandboxed opaque-origin previews to load ES modules, fonts, and fetch local assets.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeFile(w, r, full)
+	})
 }
 
 // ParseTestFile parses a Playwright TypeScript/JavaScript, Python, or JMeter test file
