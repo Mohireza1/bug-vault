@@ -85,9 +85,9 @@
   aria-labelledby="qase-diff-title"
 >
   <div
-    class="flex max-h-[85vh] w-full max-w-lg flex-col rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+    class="flex max-h-[min(640px,82vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
   >
-    <div class="mb-3 flex items-center justify-between">
+    <div class="mb-3 flex shrink-0 items-center justify-between">
       <div>
         <h2 id="qase-diff-title" class="text-[15px] font-semibold text-text">
           Sync changes to Qase
@@ -169,7 +169,7 @@
         </div>
       </div>
     {:else}
-      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
+      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
         <!-- Summary pills -->
         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium tabular-nums">
           <span class="rounded bg-h2/15 px-2 py-0.5 text-h2">+{createCount} new</span>
@@ -188,7 +188,7 @@
           {#if createCount > 0}
             <div class="space-y-1">
               <div class="text-[11px] font-semibold text-h2 uppercase">New</div>
-              <div class="divide-y divide-border/60 rounded border border-border bg-bg/40">
+              <div class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40">
                 {#each suitesToCreate as item, idx (item.id + ":" + item.title + ":" + idx)}
                   <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
                     <span dir="auto" class="min-w-0 truncate text-text">
@@ -222,7 +222,7 @@
           {#if updateCount > 0}
             <div class="space-y-1">
               <div class="text-[11px] font-semibold text-h3 uppercase">Modified</div>
-              <div class="divide-y divide-border/60 rounded border border-border bg-bg/40">
+              <div class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40">
                 {#each suitesToUpdate as item (item.id)}
                   <div class="flex items-center gap-2 px-2.5 py-1.5 text-[12px]">
                     <span class="shrink-0 font-mono text-[10px] text-h3">SUITE #{item.id}</span>
@@ -248,7 +248,7 @@
                 Include deletions ({deleteCount})
               </label>
               <div
-                class="divide-y divide-border/60 rounded border border-border bg-bg/40 {includeDeletes
+                class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40 {includeDeletes
                   ? ''
                   : 'opacity-50'}"
               >
@@ -282,7 +282,7 @@
         {/if}
       </div>
 
-      <div class="mt-4 flex items-center justify-end gap-1.5">
+      <div class="mt-4 flex shrink-0 items-center justify-end gap-1.5">
         <button
           type="button"
           disabled={busy}
