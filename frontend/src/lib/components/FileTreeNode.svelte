@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TreeNode } from "../ipc";
   import { vaultStore } from "../state/vault.svelte";
+  import { editorStore } from "../state/editor.svelte";
   import { standardsStore } from "../state/standards.svelte";
   import FileIcon from "./FileIcon.svelte";
   import FileTreeNode from "./FileTreeNode.svelte";
@@ -77,12 +78,13 @@
 
   function handlePrimaryClick(): void {
     if (renaming) return;
+    vaultStore.selectNode(node.relPath);
     if (node.isDir) {
       vaultStore.toggleDir(node.relPath);
     } else {
       standardsStore.viewOpen = false;
+      void editorStore.open(node.relPath);
     }
-    vaultStore.selectNode(node.relPath);
   }
 
   function startRename(e: MouseEvent): void {

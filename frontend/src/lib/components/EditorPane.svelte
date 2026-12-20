@@ -21,6 +21,11 @@
     vaultStore.selectNode(relPath);
     void editorStore.open(relPath);
   }
+
+  async function closeTab(relPath: string): Promise<void> {
+    await editorStore.closeTab(relPath);
+    vaultStore.selectedPath = editorStore.file?.relPath ?? null;
+  }
 </script>
 
 {#if editorStore.loading && !editorStore.file}
@@ -51,7 +56,7 @@
             onauxclick={(e) => {
               if (e.button === 1) {
                 e.preventDefault();
-                void editorStore.closeTab(tab.relPath);
+                void closeTab(tab.relPath);
               }
             }}
           >
@@ -75,7 +80,7 @@
             </button>
             <button
               type="button"
-              onclick={() => void editorStore.closeTab(tab.relPath)}
+              onclick={() => void closeTab(tab.relPath)}
               class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text {active
                 ? 'opacity-70 hover:opacity-100'
                 : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"

@@ -3,6 +3,8 @@
   import { onTreeChanged } from "../ipc";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
+  import { editorStore } from "../state/editor.svelte";
+  import { standardsStore } from "../state/standards.svelte";
   import { QASE_STARTER_JSON } from "../editor/qase";
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -422,7 +424,11 @@ def test_example(page: Page) -> None:
           kind: "action",
           label: "Open",
           icon: "open",
-          onSelect: () => vaultStore.selectNode(targetPath),
+          onSelect: () => {
+            vaultStore.selectNode(targetPath);
+            standardsStore.viewOpen = false;
+            void editorStore.open(targetPath);
+          },
         },
         { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
       ];
@@ -472,7 +478,11 @@ def test_example(page: Page) -> None:
         kind: "action",
         label: "Open",
         icon: "open",
-        onSelect: () => vaultStore.selectNode(targetPath),
+        onSelect: () => {
+          vaultStore.selectNode(targetPath);
+          standardsStore.viewOpen = false;
+          void editorStore.open(targetPath);
+        },
       },
       { kind: "action", label: "Copy path", icon: "copy", onSelect: () => copyPath(targetPath) },
       { kind: "separator" },
@@ -734,8 +744,15 @@ def test_example(page: Page) -> None:
                   tabindex={-1}
                   data-tree-path={key}
                   data-tree-dir={src.isDir ? "true" : "false"}
-                  onclick={() =>
-                    src.isDir ? vaultStore.toggleDir(key) : vaultStore.selectNode(key)}
+                  onclick={() => {
+                    if (src.isDir) {
+                      vaultStore.toggleDir(key);
+                    } else {
+                      vaultStore.selectNode(key);
+                      standardsStore.viewOpen = false;
+                      void editorStore.open(key);
+                    }
+                  }}
                   class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
                   {#if src.isDir}

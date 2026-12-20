@@ -118,16 +118,16 @@
     bugKey: string,
     title: string,
     attachments?: string[],
-  ): Promise<void> {
-    if (!onLogBug || !linkedBugFile) return;
-    if (logStatus[key] === "saving") return;
+  ): Promise<boolean> {
+    if (!onLogBug || !linkedBugFile) return true;
+    if (logStatus[key] === "saving") return true;
     const text = title.trim();
-    if (!text) return;
+    if (!text) return true;
     logStatus[key] = "saving";
     const res = await onLogBug(bugKey, text, tc.severity, tc.priority, attachments);
     if (!res.ok) {
       logStatus[key] = res.error ?? "Failed to log bug";
-      return;
+      return false;
     }
     logStatus[key] = "logged";
     const t = setTimeout(() => {
@@ -137,6 +137,22 @@
       }
     }, 2200);
     logTimers.add(t);
+    return true;
+  }
+
+  async function syncAndAdvance(
+    key: string,
+    bugKey: string,
+    note: string,
+    attachments?: string[],
+  ): Promise<void> {
+    if (linkedBugFile && onLogBug && note.trim()) {
+      const ok = await submitBug(key, bugKey, `${bugKey} ${tc.title} — ${note}`, attachments);
+      if (!ok) return;
+    }
+    if (canNext) {
+      onNext();
+    }
   }
 
   const tc = $derived(flatCase.tc);
@@ -624,30 +640,29 @@
                             />
                           </svg>
                         </label>
-                        {#if linkedBugFile && onLogBug}
-                          {@const stepPos = step.position ?? sIdx + 1}
-                          {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
-                          <button
-                            type="button"
-                            disabled={!stepNote.trim() || stepLogState === "saving"}
-                            onclick={() =>
-                              void submitBug(
-                                stepKey,
-                                stepBugKey,
-                                `${stepBugKey} ${tc.title} — ${stepNote}`,
-                                stepAtts,
-                              )}
-                            class="inline-flex h-6 items-center justify-center rounded border px-2 text-[10.5px] leading-none font-medium transition-colors disabled:opacity-40 {stepLogState ===
-                            'logged'
-                              ? 'border-h2/40 bg-h2/15 text-h2'
-                              : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
-                          >
-                            {stepLogState === "saving"
-                              ? "Syncing…"
-                              : stepLogState === "logged"
-                                ? "Synced"
-                                : "Sync bug"}
-                          </button>
+                        {#if linkedBugFile && onLogBug && stepLogState}
+                          {#if stepLogState === "saving"}
+                            <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
+                          {:else if stepLogState === "logged"}
+                            <span class="text-[10.5px] font-medium text-h2">Synced</span>
+                          {:else}
+                            {@const stepPos = step.position ?? sIdx + 1}
+                            {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
+                            <button
+                              type="button"
+                              disabled={!stepNote.trim()}
+                              onclick={() =>
+                                void submitBug(
+                                  stepKey,
+                                  stepBugKey,
+                                  `${stepBugKey} ${tc.title} — ${stepNote}`,
+                                  stepAtts,
+                                )}
+                              class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+                            >
+                              Retry
+                            </button>
+                          {/if}
                         {/if}
                       </div>
                     </div>
@@ -695,23 +710,11 @@
                           }
                         })}
                       onkeydown={(e) => {
-                        if (
-                          (e.ctrlKey || e.metaKey) &&
-                          e.key === "Enter" &&
-                          linkedBugFile &&
-                          onLogBug &&
-                          stepNote.trim() &&
-                          logStatus[stepKey] !== "saving"
-                        ) {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                           e.preventDefault();
                           const stepPos = step.position ?? sIdx + 1;
                           const stepBugKey = `[#${tc.id}:S${stepPos}]`;
-                          void submitBug(
-                            stepKey,
-                            stepBugKey,
-                            `${stepBugKey} ${tc.title} — ${stepNote}`,
-                            stepAtts,
-                          );
+                          void syncAndAdvance(stepKey, stepBugKey, stepNote, stepAtts);
                         }
                       }}
                       placeholder="Describe actual behavior (paste screenshot or attach)…"
@@ -794,29 +797,28 @@
               />
             </svg>
           </label>
-          {#if linkedBugFile && onLogBug}
-            {@const caseBugKey = `[#${tc.id}]`}
-            <button
-              type="button"
-              disabled={!caseNote.trim() || caseLogState === "saving"}
-              onclick={() =>
-                void submitBug(
-                  caseKey,
-                  caseBugKey,
-                  `${caseBugKey} ${tc.title} — ${caseNote}`,
-                  caseAttachments,
-                )}
-              class="inline-flex h-6 items-center justify-center rounded border px-2 text-[10.5px] leading-none font-medium transition-colors disabled:opacity-40 {caseLogState ===
-              'logged'
-                ? 'border-h2/40 bg-h2/15 text-h2'
-                : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
-            >
-              {caseLogState === "saving"
-                ? "Syncing…"
-                : caseLogState === "logged"
-                  ? "Synced"
-                  : "Sync bug"}
-            </button>
+          {#if linkedBugFile && onLogBug && caseLogState}
+            {#if caseLogState === "saving"}
+              <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
+            {:else if caseLogState === "logged"}
+              <span class="text-[10.5px] font-medium text-h2">Synced</span>
+            {:else}
+              {@const caseBugKey = `[#${tc.id}]`}
+              <button
+                type="button"
+                disabled={!caseNote.trim()}
+                onclick={() =>
+                  void submitBug(
+                    caseKey,
+                    caseBugKey,
+                    `${caseBugKey} ${tc.title} — ${caseNote}`,
+                    caseAttachments,
+                  )}
+                class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+              >
+                Retry
+              </button>
+            {/if}
           {/if}
         </div>
       </div>
@@ -859,22 +861,10 @@
             }
           })}
         onkeydown={(e) => {
-          if (
-            (e.ctrlKey || e.metaKey) &&
-            e.key === "Enter" &&
-            linkedBugFile &&
-            onLogBug &&
-            caseNote.trim() &&
-            logStatus[caseKey] !== "saving"
-          ) {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             const caseBugKey = `[#${tc.id}]`;
-            void submitBug(
-              caseKey,
-              caseBugKey,
-              `${caseBugKey} ${tc.title} — ${caseNote}`,
-              caseAttachments,
-            );
+            void syncAndAdvance(caseKey, caseBugKey, caseNote, caseAttachments);
           }
         }}
         placeholder={runState.status === "failed"
