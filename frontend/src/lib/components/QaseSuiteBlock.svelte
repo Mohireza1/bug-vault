@@ -46,6 +46,21 @@
   }: Props = $props();
 
   let metaEditorOpen = $state<Record<number, boolean>>({});
+  let shownDetails = $state<Record<string, boolean>>({});
+
+  function hasOrShowDetail(
+    tc: QaseCase,
+    field: "preconditions" | "description" | "postconditions",
+  ): boolean {
+    return !!tc[field] || !!shownDetails[`${tc.id}:${field}`];
+  }
+
+  function showDetail(
+    tcId: number,
+    field: "preconditions" | "description" | "postconditions",
+  ): void {
+    shownDetails[`${tcId}:${field}`] = true;
+  }
 
   const visibleCases = $derived((suite.cases ?? []).filter(matchesCase));
   const subSuites = $derived(suite.suites ?? []);
@@ -126,7 +141,9 @@
 </script>
 
 <section
-  class="rounded-md border border-border {depth > 0 ? 'ml-3 bg-bg/40' : 'bg-sidebar/50'}"
+  class={depth > 0
+    ? "ml-3 border-l-2 border-border/70 pl-3"
+    : "rounded-md border border-border/80 bg-sidebar/30"}
   aria-label={suite.title || `Suite ${suite.id}`}
 >
   <!-- Suite header -->
@@ -333,6 +350,9 @@
 
           <!-- Expanded sleek case view -->
           {#if isOpen}
+            {@const showPre = hasOrShowDetail(tc, "preconditions")}
+            {@const showDesc = hasOrShowDetail(tc, "description")}
+            {@const showPost = hasOrShowDetail(tc, "postconditions")}
             <div class="space-y-3 border-t border-border/50 bg-bg/70 px-4 py-3">
               <!-- Title + compact metadata toggle -->
               <div class="flex items-center gap-2">
@@ -375,29 +395,8 @@
                 </button>
               </div>
 
-              <!-- Quick-glance single-line metadata summary pills -->
-              {#if !showMeta}
-                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
-                    {tc.behavior}
-                  </span>
-                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
-                    {tc.type}
-                  </span>
-                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted capitalize">
-                    {tc.status}
-                  </span>
-                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted uppercase">
-                    {tc.layer}
-                  </span>
-                  <span class="rounded bg-surface px-1.5 py-0.5 text-muted">
-                    {shortAuto(tc.automation)}
-                  </span>
-                  {#if tc.is_flaky === "yes"}
-                    <span class="rounded bg-h3/15 px-1.5 py-0.5 text-h3">flaky</span>
-                  {/if}
-                </div>
-              {:else}
+              <!-- Metadata editor (only shown when Meta is toggled open) -->
+              {#if showMeta}
                 <!-- Full one-click pill metadata editor -->
                 <div class="space-y-2 rounded-md border border-border/60 bg-sidebar/40 p-2.5">
                   <div class="flex flex-wrap items-center gap-1.5">
@@ -545,88 +544,136 @@
                 </div>
               {/if}
 
-              <!-- Preconditions / Description / Postconditions -->
-              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <label
-                  class="block rounded-md border-l-2 border-accent/50 bg-sidebar/30 px-2.5 py-1.5"
-                >
-                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
-                    Preconditions
-                  </span>
-                  <textarea
-                    value={tc.preconditions ?? ""}
-                    oninput={(e) =>
-                      updateNullableField(
-                        tc,
-                        "preconditions",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                      )}
-                    onblur={(e) =>
-                      updateNullableField(
-                        tc,
-                        "preconditions",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                        true,
-                      )}
-                    rows="2"
-                    dir="auto"
-                    placeholder="—"
-                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
-                  ></textarea>
-                </label>
-                <label
-                  class="block rounded-md border-l-2 border-border bg-sidebar/30 px-2.5 py-1.5"
-                >
-                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
-                    Description
-                  </span>
-                  <textarea
-                    value={tc.description ?? ""}
-                    oninput={(e) =>
-                      updateNullableField(
-                        tc,
-                        "description",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                      )}
-                    onblur={(e) =>
-                      updateNullableField(
-                        tc,
-                        "description",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                        true,
-                      )}
-                    rows="2"
-                    dir="auto"
-                    placeholder="—"
-                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
-                  ></textarea>
-                </label>
-                <label class="block rounded-md border-l-2 border-h2/50 bg-sidebar/30 px-2.5 py-1.5">
-                  <span class="block text-[10px] font-medium tracking-wider text-subtle uppercase">
-                    Postconditions
-                  </span>
-                  <textarea
-                    value={tc.postconditions ?? ""}
-                    oninput={(e) =>
-                      updateNullableField(
-                        tc,
-                        "postconditions",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                      )}
-                    onblur={(e) =>
-                      updateNullableField(
-                        tc,
-                        "postconditions",
-                        (e.currentTarget as HTMLTextAreaElement).value,
-                        true,
-                      )}
-                    rows="2"
-                    dir="auto"
-                    placeholder="—"
-                    class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
-                  ></textarea>
-                </label>
-              </div>
+              <!-- Preconditions / Description / Postconditions (show only filled fields, compact add chips for empty ones) -->
+              {#if showPre || showDesc || showPost}
+                <div class="space-y-2">
+                  {#if showPre}
+                    <label
+                      class="block rounded-md border-l-2 border-accent/50 bg-sidebar/30 px-2.5 py-1.5"
+                    >
+                      <span
+                        class="block text-[10px] font-medium tracking-wider text-subtle uppercase"
+                      >
+                        Preconditions
+                      </span>
+                      <textarea
+                        value={tc.preconditions ?? ""}
+                        oninput={(e) =>
+                          updateNullableField(
+                            tc,
+                            "preconditions",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                          )}
+                        onblur={(e) =>
+                          updateNullableField(
+                            tc,
+                            "preconditions",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                            true,
+                          )}
+                        rows="2"
+                        dir="auto"
+                        placeholder="—"
+                        class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
+                      ></textarea>
+                    </label>
+                  {/if}
+                  {#if showDesc}
+                    <label
+                      class="block rounded-md border-l-2 border-border bg-sidebar/30 px-2.5 py-1.5"
+                    >
+                      <span
+                        class="block text-[10px] font-medium tracking-wider text-subtle uppercase"
+                      >
+                        Description
+                      </span>
+                      <textarea
+                        value={tc.description ?? ""}
+                        oninput={(e) =>
+                          updateNullableField(
+                            tc,
+                            "description",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                          )}
+                        onblur={(e) =>
+                          updateNullableField(
+                            tc,
+                            "description",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                            true,
+                          )}
+                        rows="2"
+                        dir="auto"
+                        placeholder="—"
+                        class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
+                      ></textarea>
+                    </label>
+                  {/if}
+                  {#if showPost}
+                    <label
+                      class="block rounded-md border-l-2 border-h2/50 bg-sidebar/30 px-2.5 py-1.5"
+                    >
+                      <span
+                        class="block text-[10px] font-medium tracking-wider text-subtle uppercase"
+                      >
+                        Postconditions
+                      </span>
+                      <textarea
+                        value={tc.postconditions ?? ""}
+                        oninput={(e) =>
+                          updateNullableField(
+                            tc,
+                            "postconditions",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                          )}
+                        onblur={(e) =>
+                          updateNullableField(
+                            tc,
+                            "postconditions",
+                            (e.currentTarget as HTMLTextAreaElement).value,
+                            true,
+                          )}
+                        rows="2"
+                        dir="auto"
+                        placeholder="—"
+                        class="mt-0.5 w-full resize-y bg-transparent text-[12px] text-text placeholder:text-subtle/50 focus:outline-none"
+                      ></textarea>
+                    </label>
+                  {/if}
+                </div>
+              {/if}
+
+              {#if !showPre || !showDesc || !showPost}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {#if !showPre}
+                    <button
+                      type="button"
+                      onclick={() => showDetail(tc.id, "preconditions")}
+                      class="rounded border border-dashed border-border px-2 py-0.5 text-[10.5px] text-subtle hover:border-subtle hover:text-text"
+                    >
+                      + Preconditions
+                    </button>
+                  {/if}
+                  {#if !showDesc}
+                    <button
+                      type="button"
+                      onclick={() => showDetail(tc.id, "description")}
+                      class="rounded border border-dashed border-border px-2 py-0.5 text-[10.5px] text-subtle hover:border-subtle hover:text-text"
+                    >
+                      + Description
+                    </button>
+                  {/if}
+                  {#if !showPost}
+                    <button
+                      type="button"
+                      onclick={() => showDetail(tc.id, "postconditions")}
+                      class="rounded border border-dashed border-border px-2 py-0.5 text-[10.5px] text-subtle hover:border-subtle hover:text-text"
+                    >
+                      + Postconditions
+                    </button>
+                  {/if}
+                </div>
+              {/if}
 
               <!-- Sleek tabular Steps view (WeakMap-keyed) -->
               <div class="overflow-hidden rounded-md border border-border">

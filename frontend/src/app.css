@@ -23,7 +23,7 @@
   --color-quote: #a78bfa;
   --color-heading: #f0f0f5;
   --font-sans:
-    "Segoe UI Variable Text", "Segoe UI", "Vazirmatn Variable", "Vazirmatn", system-ui,
+    "Vazirmatn Variable", "Vazirmatn", "Segoe UI Variable Text", "Segoe UI", system-ui,
     -apple-system, Ubuntu, sans-serif;
   --font-mono:
     "JetBrains Mono", "JetBrainsMono NF", "JetBrainsMonoNL NFM", "Ubuntu Sans Mono", "Fira Code",

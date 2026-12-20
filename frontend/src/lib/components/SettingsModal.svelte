@@ -13,6 +13,7 @@
   } from "../ipc";
   import {
     AUTOSAVE_OPTIONS,
+    FONT_OPTIONS,
     MAX_SIDEBAR_WIDTH,
     MIN_SIDEBAR_WIDTH,
     uiStore,
@@ -706,6 +707,26 @@
                 uiStore.setSidebarWidth(Number((e.currentTarget as HTMLInputElement).value))}
               class="w-full accent-accent"
             />
+          </div>
+
+          <!-- Font -->
+          <div>
+            <span class="mb-1.5 block text-[12px] font-medium text-muted">Font</span>
+            <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="UI font">
+              {#each FONT_OPTIONS as opt (opt.id)}
+                <button
+                  type="button"
+                  onclick={() => uiStore.setFont(opt.id)}
+                  aria-pressed={uiStore.font === opt.id}
+                  style="font-family: {opt.css}"
+                  class="h-7 rounded border text-[11.5px] transition-colors {uiStore.font === opt.id
+                    ? 'border-accent bg-surface text-text'
+                    : 'border-border bg-bg/60 text-muted hover:border-subtle hover:text-text'}"
+                >
+                  {opt.label}
+                </button>
+              {/each}
+            </div>
           </div>
 
           <!-- Auto-save delay -->

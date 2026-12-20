@@ -206,12 +206,10 @@
       parseError = parsed.error;
     }
     mode = "preview";
-    const cases = doc ? flattenQaseCases(doc.suites) : [];
+    const cases = doc ? flattenQaseCases(doc.suites).filter((c) => matchesCase(c.tc)) : [];
     const firstUntested = cases.find((c) => (runMap[c.tc.id]?.status ?? "untested") === "untested");
     const target = firstUntested ?? cases[0];
-    if (target) {
-      runnerCaseId = target.tc.id;
-    }
+    runnerCaseId = target ? target.tc.id : null;
   }
 
   function updateRun(next: QaseRunMap): void {

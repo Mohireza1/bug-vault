@@ -43,7 +43,7 @@
   let autoAdvance = $state(true);
 
   const visibleCases = $derived(flatCases.filter(matchesCase));
-  const summary = $derived(summarizeRun(flatCases, runMap));
+  const summary = $derived(summarizeRun(visibleCases, runMap));
 
   // Group visible cases by unique suite ID path while preserving order.
   const groupedSuites = $derived.by(() => {
@@ -66,17 +66,11 @@
   });
 
   const activeFlatCase = $derived(
-    runnerCaseId !== null ? (flatCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
+    runnerCaseId !== null ? (visibleCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
   );
 
-  // Navigate within visibleCases when the active case matches the active filter.
-  const navList = $derived.by(() => {
-    if (visibleCases.length === 0) return flatCases;
-    if (runnerCaseId !== null && visibleCases.some((c) => c.tc.id === runnerCaseId)) {
-      return visibleCases;
-    }
-    return flatCases;
-  });
+  // Always navigate strictly within visibleCases (the active priority/search filter).
+  const navList = $derived(visibleCases);
 
   const activeNavIndex = $derived(
     runnerCaseId !== null ? navList.findIndex((c) => c.tc.id === runnerCaseId) : -1,
@@ -111,7 +105,7 @@
   }
 
   function startRun(): void {
-    const first = nextUntestedCase ?? visibleCases[0] ?? flatCases[0];
+    const first = nextUntestedCase ?? visibleCases[0];
     if (first) onOpenRunner(first.tc.id);
   }
 
@@ -276,7 +270,7 @@
         <button
           type="button"
           onclick={startRun}
-          disabled={flatCases.length === 0}
+          disabled={visibleCases.length === 0}
           class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90 disabled:opacity-40"
         >
           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -558,7 +552,7 @@
     <div class="w-full shrink-0 lg:w-[46%] lg:max-w-[560px] lg:min-w-[380px]">
       <QaseRunnerPanel
         flatCase={runnerFlatCase}
-        totalCount={activeNavIndex !== -1 ? navList.length : flatCases.length}
+        totalCount={navList.length}
         runState={activeRunState}
         {autoAdvance}
         hasNextUntested={nextUntestedCase !== null}

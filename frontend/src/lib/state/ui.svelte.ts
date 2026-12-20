@@ -3,7 +3,41 @@ const SIDEBAR_KEY = "bugvault:sidebar-width";
 const SOURCES_KEY = "bugvault:sources-height";
 const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
+const FONT_KEY = "bugvault:ui-font";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
+
+export type UiFont = "vazirmatn" | "system" | "mono";
+
+export const FONT_OPTIONS: readonly { id: UiFont; label: string; css: string }[] = [
+  {
+    id: "vazirmatn",
+    label: "Vazirmatn",
+    css: '"Vazirmatn Variable", "Vazirmatn", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Ubuntu, sans-serif',
+  },
+  {
+    id: "system",
+    label: "System",
+    css: '"Segoe UI Variable Text", "Segoe UI", "Vazirmatn Variable", "Vazirmatn", system-ui, -apple-system, Ubuntu, sans-serif',
+  },
+  {
+    id: "mono",
+    label: "Mono",
+    css: '"JetBrains Mono", "JetBrainsMono NF", "Ubuntu Sans Mono", "Fira Code", Consolas, "Vazirmatn Variable", "Vazirmatn", ui-monospace, monospace',
+  },
+] as const;
+
+export const DEFAULT_UI_FONT: UiFont = "vazirmatn";
+
+function readFont(): UiFont {
+  if (typeof localStorage === "undefined") return DEFAULT_UI_FONT;
+  try {
+    const raw = localStorage.getItem(FONT_KEY);
+    if (raw === "vazirmatn" || raw === "system" || raw === "mono") return raw;
+  } catch {
+    // Ignore storage errors.
+  }
+  return DEFAULT_UI_FONT;
+}
 
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
@@ -79,6 +113,8 @@ class UiStore {
       : DEFAULT_AUTOSAVE_MS,
   );
 
+  font = $state<UiFont>(readFont());
+
   settingsOpen = $state(false);
   tutorialOpen = $state(false);
   tutorialDone = $state(readNumber(TUTORIAL_DONE_KEY, 0) === 1);
@@ -97,7 +133,21 @@ class UiStore {
   apply(): void {
     if (typeof document !== "undefined") {
       document.documentElement.style.zoom = String(this.scale);
+      const opt = FONT_OPTIONS.find((f) => f.id === this.font) ?? FONT_OPTIONS[0]!;
+      document.documentElement.style.setProperty("--font-sans", opt.css);
     }
+  }
+
+  setFont(next: UiFont): void {
+    this.font = next;
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(FONT_KEY, next);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    this.apply();
   }
 
   setScale(value: number): void {

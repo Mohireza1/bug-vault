@@ -1,8 +1,75 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { standardsStore } from "../state/standards.svelte";
+  import { vaultStore } from "../state/vault.svelte";
 
   let newItemTitle = $state("");
   let subtaskDrafts = $state<Record<string, string>>({});
+
+  // Save current standards checklist as a reusable protocol template
+  let savingTplOpen = $state(false);
+  let tplName = $state("");
+  let tplDesc = $state("");
+  let tplAskSources = $state(false);
+  let tplZeroBugs = $state(true);
+  let tplBusy = $state(false);
+  let tplError = $state<string | null>(null);
+  let tplSaved = $state(false);
+  let tplSavedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (tplSavedTimer) clearTimeout(tplSavedTimer);
+  });
+
+  function openSaveTemplate(): void {
+    tplName = vaultStore.activeVault ? `${vaultStore.activeVault.name} Template` : "My Template";
+    tplDesc = "";
+    tplAskSources = false;
+    tplZeroBugs = true;
+    tplError = null;
+    tplSaved = false;
+    savingTplOpen = true;
+  }
+
+  async function saveAsTemplate(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const name = tplName.trim();
+    if (!name) {
+      tplError = "Template name is required.";
+      return;
+    }
+    tplBusy = true;
+    tplError = null;
+    const ok = await vaultStore.saveProtocol({
+      id: "",
+      name,
+      description: tplDesc.trim(),
+      builtIn: false,
+      askSources: tplAskSources,
+      requireZeroOpenBugs: tplZeroBugs,
+      standards: standardsStore.items.map((item) => ({
+        id: "",
+        title: item.title,
+        done: false,
+        subtasks: (item.subtasks ?? []).map((st) => ({
+          id: "",
+          title: st.title,
+          done: false,
+        })),
+      })),
+    });
+    tplBusy = false;
+    if (!ok) {
+      tplError = vaultStore.error ?? "Could not save template.";
+      return;
+    }
+    savingTplOpen = false;
+    tplSaved = true;
+    if (tplSavedTimer) clearTimeout(tplSavedTimer);
+    tplSavedTimer = setTimeout(() => {
+      tplSaved = false;
+    }, 2000);
+  }
 
   let dragItemIdx = $state<number | null>(null);
   let dropItemIdx = $state<number | null>(null);
@@ -127,19 +194,87 @@
       </div>
     </div>
 
-    <button
-      type="button"
-      onclick={() => void standardsStore.openFinishModal()}
-      class="h-6 rounded border px-2.5 text-[11.5px] font-medium transition-colors {standardsStore
-        .readiness?.finishedAt
-        ? 'border-h2/40 bg-h2/15 text-h2'
-        : standardsStore.readiness?.ready
-          ? 'border-accent/50 bg-accent text-bg hover:opacity-90'
-          : 'border-border bg-surface text-muted hover:bg-hover hover:text-text'}"
-    >
-      {standardsStore.readiness?.finishedAt ? "Finished" : "Finish project"}
-    </button>
+    <div class="flex shrink-0 items-center gap-1.5">
+      <button
+        type="button"
+        onclick={openSaveTemplate}
+        disabled={standardsStore.items.length === 0}
+        class="h-6 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {tplSaved
+          ? 'text-h2'
+          : 'text-muted hover:text-text'}"
+        title="Save current standards as a reusable protocol template"
+      >
+        {tplSaved ? "Saved template" : "Save as template"}
+      </button>
+      <button
+        type="button"
+        onclick={() => void standardsStore.openFinishModal()}
+        class="h-6 rounded border px-2.5 text-[11.5px] font-medium transition-colors {standardsStore
+          .readiness?.finishedAt
+          ? 'border-h2/40 bg-h2/15 text-h2'
+          : standardsStore.readiness?.ready
+            ? 'border-accent/50 bg-accent text-bg hover:opacity-90'
+            : 'border-border bg-surface text-muted hover:bg-hover hover:text-text'}"
+      >
+        {standardsStore.readiness?.finishedAt ? "Finished" : "Finish project"}
+      </button>
+    </div>
   </div>
+
+  {#if savingTplOpen}
+    <form
+      onsubmit={(e) => void saveAsTemplate(e)}
+      class="shrink-0 border-b border-border bg-sidebar/70 px-5 py-3"
+    >
+      <div class="mx-auto max-w-2xl space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            bind:value={tplName}
+            placeholder="Template name"
+            aria-label="Template name"
+            class="h-7 min-w-[180px] flex-1 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+          />
+          <input
+            bind:value={tplDesc}
+            placeholder="Description (optional)"
+            aria-label="Template description"
+            class="h-7 min-w-[180px] flex-1 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+          />
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <div class="flex flex-wrap items-center gap-3 text-muted">
+            <label class="flex items-center gap-1.5">
+              <input type="checkbox" bind:checked={tplAskSources} class="accent-accent" />
+              <span>Ask for sources</span>
+            </label>
+            <label class="flex items-center gap-1.5">
+              <input type="checkbox" bind:checked={tplZeroBugs} class="accent-accent" />
+              <span>Require 0 open bugs</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-1.5">
+            {#if tplError}
+              <span class="text-danger">{tplError}</span>
+            {/if}
+            <button
+              type="button"
+              onclick={() => (savingTplOpen = false)}
+              class="h-6 rounded border border-border px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={tplBusy}
+              class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+            >
+              {tplBusy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  {/if}
 
   <!-- Checklist -->
   <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
