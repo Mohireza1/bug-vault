@@ -30,6 +30,7 @@
     onSetAttachments: (attachments: string[]) => void;
     onAppendAttachments: (added: string[]) => void;
     onLogBug?: (
+      bugKey: string,
       title: string,
       qaseSeverity: string,
       qasePriority: string,
@@ -112,13 +113,18 @@
     if (added.length > 0) append(added);
   }
 
-  async function submitBug(key: string, title: string, attachments?: string[]): Promise<void> {
+  async function submitBug(
+    key: string,
+    bugKey: string,
+    title: string,
+    attachments?: string[],
+  ): Promise<void> {
     if (!onLogBug || !linkedBugFile) return;
     if (logStatus[key] === "saving") return;
     const text = title.trim();
     if (!text) return;
     logStatus[key] = "saving";
-    const res = await onLogBug(text, tc.severity, tc.priority, attachments);
+    const res = await onLogBug(bugKey, text, tc.severity, tc.priority, attachments);
     if (!res.ok) {
       logStatus[key] = res.error ?? "Failed to log bug";
       return;
@@ -619,25 +625,28 @@
                           </svg>
                         </label>
                         {#if linkedBugFile && onLogBug}
+                          {@const stepPos = step.position ?? sIdx + 1}
+                          {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
                           <button
                             type="button"
                             disabled={!stepNote.trim() || stepLogState === "saving"}
                             onclick={() =>
                               void submitBug(
                                 stepKey,
-                                `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                                stepBugKey,
+                                `${stepBugKey} ${tc.title} — ${stepNote}`,
                                 stepAtts,
                               )}
-                            class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {stepLogState ===
+                            class="inline-flex h-6 items-center justify-center rounded border px-2 text-[10.5px] leading-none font-medium transition-colors disabled:opacity-40 {stepLogState ===
                             'logged'
                               ? 'border-h2/40 bg-h2/15 text-h2'
                               : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
                           >
                             {stepLogState === "saving"
-                              ? "Logging…"
+                              ? "Syncing…"
                               : stepLogState === "logged"
-                                ? "Logged"
-                                : "Log bug"}
+                                ? "Synced"
+                                : "Sync bug"}
                           </button>
                         {/if}
                       </div>
@@ -649,10 +658,42 @@
                       value={stepNote}
                       oninput={(e) =>
                         onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
+                      onblur={() => {
+                        if (
+                          linkedBugFile &&
+                          onLogBug &&
+                          (stepStatus === "failed" || stepStatus === "blocked") &&
+                          stepNote.trim()
+                        ) {
+                          const stepPos = step.position ?? sIdx + 1;
+                          const stepBugKey = `[#${tc.id}:S${stepPos}]`;
+                          void submitBug(
+                            stepKey,
+                            stepBugKey,
+                            `${stepBugKey} ${tc.title} — ${stepNote}`,
+                            stepAtts,
+                          );
+                        }
+                      }}
                       onpaste={(e) =>
-                        void handlePasteAttachments(e, (added) =>
-                          onAppendStepAttachments(sIdx, added),
-                        )}
+                        void handlePasteAttachments(e, (added) => {
+                          onAppendStepAttachments(sIdx, added);
+                          if (
+                            linkedBugFile &&
+                            onLogBug &&
+                            (stepStatus === "failed" || stepStatus === "blocked") &&
+                            stepNote.trim()
+                          ) {
+                            const stepPos = step.position ?? sIdx + 1;
+                            const stepBugKey = `[#${tc.id}:S${stepPos}]`;
+                            void submitBug(
+                              stepKey,
+                              stepBugKey,
+                              `${stepBugKey} ${tc.title} — ${stepNote}`,
+                              [...stepAtts, ...added],
+                            );
+                          }
+                        })}
                       onkeydown={(e) => {
                         if (
                           (e.ctrlKey || e.metaKey) &&
@@ -663,9 +704,12 @@
                           logStatus[stepKey] !== "saving"
                         ) {
                           e.preventDefault();
+                          const stepPos = step.position ?? sIdx + 1;
+                          const stepBugKey = `[#${tc.id}:S${stepPos}]`;
                           void submitBug(
                             stepKey,
-                            `[#${tc.id}] ${tc.title} — Step ${step.position ?? sIdx + 1}: ${stepNote}`,
+                            stepBugKey,
+                            `${stepBugKey} ${tc.title} — ${stepNote}`,
                             stepAtts,
                           );
                         }
@@ -751,21 +795,27 @@
             </svg>
           </label>
           {#if linkedBugFile && onLogBug}
+            {@const caseBugKey = `[#${tc.id}]`}
             <button
               type="button"
               disabled={!caseNote.trim() || caseLogState === "saving"}
               onclick={() =>
-                void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`, caseAttachments)}
-              class="h-5 rounded border px-2 text-[10px] font-medium transition-colors disabled:opacity-40 {caseLogState ===
+                void submitBug(
+                  caseKey,
+                  caseBugKey,
+                  `${caseBugKey} ${tc.title} — ${caseNote}`,
+                  caseAttachments,
+                )}
+              class="inline-flex h-6 items-center justify-center rounded border px-2 text-[10.5px] leading-none font-medium transition-colors disabled:opacity-40 {caseLogState ===
               'logged'
                 ? 'border-h2/40 bg-h2/15 text-h2'
                 : 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'}"
             >
               {caseLogState === "saving"
-                ? "Logging…"
+                ? "Syncing…"
                 : caseLogState === "logged"
-                  ? "Logged"
-                  : "Log bug"}
+                  ? "Synced"
+                  : "Sync bug"}
             </button>
           {/if}
         </div>
@@ -776,7 +826,38 @@
         rows="2"
         value={caseNote}
         oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
-        onpaste={(e) => void handlePasteAttachments(e, onAppendAttachments)}
+        onblur={() => {
+          if (
+            linkedBugFile &&
+            onLogBug &&
+            (runState.status === "failed" || runState.status === "blocked") &&
+            caseNote.trim()
+          ) {
+            const caseBugKey = `[#${tc.id}]`;
+            void submitBug(
+              caseKey,
+              caseBugKey,
+              `${caseBugKey} ${tc.title} — ${caseNote}`,
+              caseAttachments,
+            );
+          }
+        }}
+        onpaste={(e) =>
+          void handlePasteAttachments(e, (added) => {
+            onAppendAttachments(added);
+            if (
+              linkedBugFile &&
+              onLogBug &&
+              (runState.status === "failed" || runState.status === "blocked") &&
+              caseNote.trim()
+            ) {
+              const caseBugKey = `[#${tc.id}]`;
+              void submitBug(caseKey, caseBugKey, `${caseBugKey} ${tc.title} — ${caseNote}`, [
+                ...caseAttachments,
+                ...added,
+              ]);
+            }
+          })}
         onkeydown={(e) => {
           if (
             (e.ctrlKey || e.metaKey) &&
@@ -787,7 +868,13 @@
             logStatus[caseKey] !== "saving"
           ) {
             e.preventDefault();
-            void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`, caseAttachments);
+            const caseBugKey = `[#${tc.id}]`;
+            void submitBug(
+              caseKey,
+              caseBugKey,
+              `${caseBugKey} ${tc.title} — ${caseNote}`,
+              caseAttachments,
+            );
           }
         }}
         placeholder={runState.status === "failed"

@@ -28,6 +28,7 @@
     onResetRun: () => void;
     onEditCase: (caseId: number) => void;
     onLogBug?: (
+      bugKey: string,
       title: string,
       qaseSeverity: string,
       qasePriority: string,

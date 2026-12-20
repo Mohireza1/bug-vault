@@ -105,6 +105,7 @@
   let bugWriteQueue: Promise<void> = Promise.resolve();
 
   async function logBugEntry(
+    bugKey: string,
     title: string,
     qaseSeverity: string,
     qasePriority: string,
@@ -121,28 +122,56 @@
       if (openTab?.dirty) {
         result = {
           ok: false,
-          error: "Save the linked bug file before logging a new bug.",
+          error: "Save the linked bug file before syncing this bug.",
         };
         return;
       }
       try {
         const fc = await call(VaultService.ReadFile(target));
         const parsed = parseBugFile(fc.text);
-        const nextBugs = [
-          createBug(
-            cleanTitle,
-            mapQaseSeverity(qaseSeverity),
-            mapQasePriority(qasePriority),
-            new Date(),
-            attachments,
-          ),
-          ...parsed.bugs,
-        ];
+        const matchPrefix = `${bugKey} `;
+        const existingIdx = parsed.bugs.findIndex(
+          (b) => b.title === bugKey || b.title.startsWith(matchPrefix),
+        );
+
+        let nextBugs = parsed.bugs;
+        if (existingIdx !== -1) {
+          // Update the existing entry in place while preserving manual triage edits
+          // (created timestamp, severity, priority, done state, completed, extras).
+          const existing = parsed.bugs[existingIdx]!;
+          const mergedAtts = [...(existing.attachments ?? [])];
+          for (const a of attachments ?? []) {
+            if (!mergedAtts.includes(a)) mergedAtts.push(a);
+          }
+          nextBugs = parsed.bugs.map((b, i) =>
+            i === existingIdx
+              ? {
+                  ...existing,
+                  title: cleanTitle,
+                  ...(mergedAtts.length > 0 ? { attachments: mergedAtts } : {}),
+                }
+              : b,
+          );
+        } else {
+          nextBugs = [
+            createBug(
+              cleanTitle,
+              mapQaseSeverity(qaseSeverity),
+              mapQasePriority(qasePriority),
+              new Date(),
+              attachments,
+            ),
+            ...parsed.bugs,
+          ];
+        }
+
         const nextText = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
-        await call(VaultService.WriteFile(target, nextText));
-        const latestTab = editorStore.tabs.find((t) => t.relPath === target);
-        if (latestTab && !latestTab.dirty) {
-          editorStore.setLoadedText(target, nextText);
+        if (nextText !== fc.text) {
+          await call(VaultService.WriteFile(target, nextText));
+          const latestTab = editorStore.tabs.find((t) => t.relPath === target);
+          if (latestTab && !latestTab.dirty) {
+            editorStore.setLoadedText(target, nextText);
+          }
         }
         result = { ok: true };
       } catch (e) {
