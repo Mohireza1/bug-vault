@@ -3,6 +3,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"bug-vault/internal/core/vault"
@@ -113,5 +114,36 @@ func TestCreateVaultProtocolModesAndRollback(t *testing.T) {
 	}
 	if ready.RequireZeroOpenBugs {
 		t.Fatal("expected requireZeroOpenBugs=false from custom protocol")
+	}
+}
+
+func TestEmbedBugAttachments(t *testing.T) {
+	vaultDir := t.TempDir()
+	attDir := filepath.Join(vaultDir, "attachments")
+	if err := os.MkdirAll(attDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Minimal 1x1 PNG signature bytes.
+	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+	if err := os.WriteFile(filepath.Join(attDir, "shot,1].png"), pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// File outside the vault must never be embedded.
+	outside := filepath.Join(filepath.Dir(vaultDir), "secret.png")
+	if err := os.WriteFile(outside, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	input := "# Open bugs\n\n- [ ] Login broken [severity:: high] [attachments:: attachments/shot%2C1%5D.png, ../secret.png, attachments/missing.png]\n"
+	got := embedBugAttachments(vaultDir, input)
+
+	if !strings.Contains(got, "  ![shot,1).png](data:image/png;base64,") {
+		t.Fatalf("expected embedded base64 image, got:\n%s", got)
+	}
+	if strings.Contains(got, "secret.png](data:") {
+		t.Fatalf("must not embed out-of-vault file:\n%s", got)
+	}
+	if !strings.Contains(got, "[attachments:: ../secret.png, attachments/missing.png]") {
+		t.Fatalf("expected unresolved paths to stay as fallback tag, got:\n%s", got)
 	}
 }

@@ -713,7 +713,7 @@
         type="button"
         onclick={() => void exportOpenBugs()}
         disabled={openCount === 0 || mode === "source" || exportedState === "saving"}
-        title="Save open bugs to a Markdown (.md) file"
+        title="Save open bugs to a self-contained Markdown (.md) file with embedded images"
         class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
         'saved'
           ? 'text-h2'

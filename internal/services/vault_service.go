@@ -1,10 +1,14 @@
 package services
 
 import (
+	"encoding/base64"
 	"errors"
+	"mime"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -288,6 +292,9 @@ func (s *VaultService) ExportMarkdownFile(suggestedName, content string) (string
 	if filepath.Ext(target) == "" {
 		target += ".md"
 	}
+	if activePath := startDir; activePath != "" {
+		content = embedBugAttachments(activePath, content)
+	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", apperr.Wrap(err)
 	}
@@ -300,6 +307,95 @@ func (s *VaultService) ExportMarkdownFile(suggestedName, content string) (string
 		return "", apperr.Wrap(err)
 	}
 	return target, nil
+}
+
+const maxEmbeddedAttachmentBytes = 20 << 20 // 20 MB per attachment
+
+var bugAttachmentsTagRe = regexp.MustCompile(`\s*\[attachments::\s*([^\]]*)\]`)
+
+func decodeAttachmentPath(p string) string {
+	p = strings.ReplaceAll(p, "%5D", "]")
+	p = strings.ReplaceAll(p, "%2C", ",")
+	p = strings.ReplaceAll(p, "%25", "%")
+	return p
+}
+
+// embedBugAttachments rewrites `[attachments:: ...]` tags inside Markdown bug lines
+// into indented self-contained Base64 image embeds (`![name](data:image/...;base64,...)`).
+// Non-image, oversized, missing, or out-of-vault paths are kept as fallback tags.
+func embedBugAttachments(vaultPath, content string) string {
+	if !strings.Contains(content, "[attachments::") {
+		return content
+	}
+	cleanVault := filepath.Clean(vaultPath)
+	lines := strings.Split(content, "\n")
+	out := make([]string, 0, len(lines))
+
+	for _, line := range lines {
+		match := bugAttachmentsTagRe.FindStringSubmatchIndex(line)
+		if match == nil {
+			out = append(out, line)
+			continue
+		}
+		rawList := line[match[2]:match[3]]
+		parts := strings.Split(rawList, ",")
+		var embeds []string
+		var fallback []string
+
+		for _, raw := range parts {
+			encoded := strings.TrimSpace(raw)
+			if encoded == "" {
+				continue
+			}
+			rel := decodeAttachmentPath(encoded)
+			dataURI, ok := encodeVaultImageAsDataURI(cleanVault, rel)
+			if !ok {
+				fallback = append(fallback, encoded)
+				continue
+			}
+			alt := strings.NewReplacer("[", "(", "]", ")").Replace(filepath.Base(rel))
+			embeds = append(embeds, "  !["+alt+"]("+dataURI+")")
+		}
+
+		cleaned := line[:match[0]] + line[match[1]:]
+		if len(fallback) > 0 {
+			cleaned += " [attachments:: " + strings.Join(fallback, ", ") + "]"
+		}
+		out = append(out, cleaned)
+		out = append(out, embeds...)
+	}
+
+	return strings.Join(out, "\n")
+}
+
+func encodeVaultImageAsDataURI(cleanVault, rel string) (string, bool) {
+	if rel == "" || filepath.IsAbs(rel) {
+		return "", false
+	}
+	abs := filepath.Clean(filepath.Join(cleanVault, filepath.FromSlash(rel)))
+	relCheck, err := filepath.Rel(cleanVault, abs)
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxEmbeddedAttachmentBytes {
+		return "", false
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return "", false
+	}
+	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(abs)))
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+	if semi := strings.IndexByte(mimeType, ';'); semi >= 0 {
+		mimeType = strings.TrimSpace(mimeType[:semi])
+	}
+	if !strings.HasPrefix(mimeType, "image/") {
+		return "", false
+	}
+	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data), true
 }
 
 // PickFile opens a native file picker for linking a single source file.
