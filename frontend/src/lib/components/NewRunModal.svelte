@@ -6,7 +6,7 @@
     type RetestStatus,
     type TestRun,
   } from "../editor/runs";
-  import type { QaseFlatCase } from "../editor/qase";
+  import { priorityBadgeClass, type QaseFlatCase } from "../editor/qase";
 
   export type NewRunMode = "empty" | "retest" | "clone";
 
@@ -14,7 +14,12 @@
     flatCases: QaseFlatCase[];
     sourceRun: TestRun;
     suggestedNumber: number;
-    onCreate: (opts: { mode: NewRunMode; name: string; statuses: RetestStatus[] }) => void;
+    onCreate: (opts: {
+      mode: NewRunMode;
+      name: string;
+      statuses: RetestStatus[];
+      scopeCaseIds?: number[];
+    }) => void;
     onClose: () => void;
   }
 
@@ -22,15 +27,24 @@
 
   const statusCounts = $derived(countStatusesInRun(flatCases, sourceRun));
 
-  let mode = $state<NewRunMode>(
-    "empty",
-  );
+  let mode = $state<NewRunMode>("empty");
   let selected = $state<Record<RetestStatus, boolean>>({
     failed: true,
     blocked: true,
     skipped: false,
     invalid: true,
   });
+
+  // Optional custom scope picker for fresh runs (priority filter, search, individual checkboxes).
+  let limitScope = $state(false);
+  let scopeQuery = $state("");
+  let scopePriorities = $state<Record<string, boolean>>({
+    high: false,
+    medium: false,
+    low: false,
+  });
+  let selectedCaseIds = $state<Record<number, boolean>>({});
+
   let nameEdited = $state(false);
   let nameValue = $state("");
   let nameInput = $state<HTMLInputElement | null>(null);
@@ -39,6 +53,56 @@
     nameInput?.focus();
     nameInput?.select();
   });
+
+  const activePriorityFilter = $derived(
+    Object.values(scopePriorities).some(Boolean),
+  );
+
+  const matchingScopeCases = $derived.by(() => {
+    const q = scopeQuery.trim().toLowerCase();
+    return flatCases.filter((item) => {
+      if (activePriorityFilter && !scopePriorities[item.tc.priority]) return false;
+      if (!q) return true;
+      return (
+        item.tc.title.toLowerCase().includes(q) ||
+        String(item.tc.id).includes(q) ||
+        item.suitePath.join(" / ").toLowerCase().includes(q)
+      );
+    });
+  });
+
+  const chosenScopeIds = $derived(
+    flatCases.filter((item) => selectedCaseIds[item.tc.id]).map((item) => item.tc.id),
+  );
+
+  function selectAllMatching(): void {
+    const next = { ...selectedCaseIds };
+    for (const item of matchingScopeCases) {
+      next[item.tc.id] = true;
+    }
+    selectedCaseIds = next;
+  }
+
+  function clearMatching(): void {
+    const next = { ...selectedCaseIds };
+    for (const item of matchingScopeCases) {
+      delete next[item.tc.id];
+    }
+    selectedCaseIds = next;
+  }
+
+  function togglePriority(p: string): void {
+    scopePriorities = { ...scopePriorities, [p]: !scopePriorities[p] };
+    // Auto-select matching cases when clicking a priority pill for fast 1-click scoping.
+    const next: Record<number, boolean> = {};
+    const anyActive = Object.values(scopePriorities).some(Boolean);
+    if (anyActive) {
+      for (const item of flatCases) {
+        if (scopePriorities[item.tc.priority]) next[item.tc.id] = true;
+      }
+      selectedCaseIds = next;
+    }
+  }
 
   const defaultName = $derived(
     mode === "retest"
@@ -55,15 +119,26 @@
   const matchedRetestCount = $derived(
     selectedStatuses.reduce((sum, st) => sum + statusCounts[st], 0),
   );
-  const canSubmit = $derived(mode !== "retest" || matchedRetestCount > 0);
+  const canSubmit = $derived(
+    mode === "retest"
+      ? matchedRetestCount > 0
+      : mode === "empty" && limitScope
+        ? chosenScopeIds.length > 0
+        : true,
+  );
 
   function submit(e: Event): void {
     e.preventDefault();
     if (!canSubmit) return;
+    const scopeCaseIds =
+      mode === "empty" && limitScope && chosenScopeIds.length < flatCases.length
+        ? chosenScopeIds
+        : undefined;
     onCreate({
       mode,
       name: effectiveName.trim() || defaultName,
       statuses: selectedStatuses,
+      scopeCaseIds,
     });
   }
 
@@ -85,9 +160,9 @@
 >
   <form
     onsubmit={submit}
-    class="w-full max-w-md rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
+    class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
   >
-    <div class="mb-4 flex items-start justify-between">
+    <div class="mb-4 flex shrink-0 items-start justify-between">
       <div>
         <h2 id="new-run-title" class="text-[15px] font-semibold text-text">New test run</h2>
         <p class="mt-0.5 text-[11.5px] text-subtle">
@@ -114,7 +189,7 @@
       </button>
     </div>
 
-    <div class="space-y-4">
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
       <div>
         <label for="new-run-name" class="mb-1 block text-[12px] font-medium text-muted">
           Run name
@@ -150,12 +225,109 @@
               : 'border-subtle'}"
           ></span>
           <span class="min-w-0">
-            <span class="block text-[12.5px] font-medium text-text">Empty run</span>
+            <span class="block text-[12.5px] font-medium text-text">Fresh run</span>
             <span class="block text-[11px] text-subtle">
-              Start fresh at 0/{flatCases.length} across all test cases.
+              Start at 0/{limitScope ? chosenScopeIds.length : flatCases.length} with all cases or a filtered selection.
             </span>
           </span>
         </button>
+
+        {#if mode === "empty"}
+          <div class="space-y-2.5 rounded-md border border-border/80 bg-bg/60 p-3">
+            <label class="flex cursor-pointer items-center justify-between gap-2 text-[12px]">
+              <span class="flex items-center gap-2 font-medium text-text">
+                <input type="checkbox" bind:checked={limitScope} class="accent-accent" />
+                Limit to specific priorities or cases
+              </span>
+              {#if limitScope}
+                <span class="font-mono text-[10.5px] text-subtle tabular-nums">
+                  {chosenScopeIds.length}/{flatCases.length} selected
+                </span>
+              {/if}
+            </label>
+
+            {#if limitScope}
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-subtle">Priority:</span>
+                {#each ["high", "medium", "low"] as p (p)}
+                  <button
+                    type="button"
+                    aria-pressed={!!scopePriorities[p]}
+                    onclick={() => togglePriority(p)}
+                    class="rounded border px-2 py-0.5 text-[11px] capitalize transition-colors {scopePriorities[
+                      p
+                    ]
+                      ? priorityBadgeClass(p)
+                      : 'border-border bg-sidebar text-muted hover:text-text'}"
+                  >
+                    {p}
+                  </button>
+                {/each}
+                <div class="ml-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick={selectAllMatching}
+                    class="rounded px-1.5 py-0.5 text-[10.5px] text-accent hover:bg-hover"
+                  >
+                    Select visible
+                  </button>
+                  <button
+                    type="button"
+                    onclick={clearMatching}
+                    class="rounded px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <input
+                bind:value={scopeQuery}
+                dir="auto"
+                placeholder="Search by title, #ID, or suite…"
+                aria-label="Filter cases for new run"
+                class="h-7 w-full rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+              />
+
+              <div
+                class="max-h-44 divide-y divide-border/50 overflow-y-auto rounded border border-border bg-bg/40"
+              >
+                {#if matchingScopeCases.length === 0}
+                  <p class="py-4 text-center text-[11.5px] text-subtle">No matching cases.</p>
+                {:else}
+                  {#each matchingScopeCases as item (item.tc.id)}
+                    <label
+                      class="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[11.5px] hover:bg-hover/60"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={!!selectedCaseIds[item.tc.id]}
+                        onchange={() => {
+                          selectedCaseIds = {
+                            ...selectedCaseIds,
+                            [item.tc.id]: !selectedCaseIds[item.tc.id],
+                          };
+                        }}
+                        class="shrink-0 accent-accent"
+                      />
+                      <span class="shrink-0 font-mono text-[10px] text-subtle">#{item.tc.id}</span>
+                      <span dir="auto" class="min-w-0 flex-1 truncate text-text">
+                        {item.tc.title}
+                      </span>
+                      <span
+                        class="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] capitalize {priorityBadgeClass(
+                          item.tc.priority,
+                        )}"
+                      >
+                        {item.tc.priority}
+                      </span>
+                    </label>
+                  {/each}
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
 
         <button
           type="button"
@@ -203,7 +375,9 @@
                 </span>
               </label>
             {/each}
-            <div class="col-span-2 mt-0.5 border-t border-border/60 pt-1.5 text-[11px] text-subtle tabular-nums">
+            <div
+              class="col-span-2 mt-0.5 border-t border-border/60 pt-1.5 text-[11px] text-subtle tabular-nums"
+            >
               {matchedRetestCount} case{matchedRetestCount === 1 ? "" : "s"} will be included in this retest run.
             </div>
           </div>
@@ -236,7 +410,7 @@
       </div>
     </div>
 
-    <div class="mt-5 flex items-center justify-end gap-1.5">
+    <div class="mt-4 flex shrink-0 items-center justify-end gap-1.5 border-t border-border/70 pt-3">
       <button
         type="button"
         onclick={onClose}

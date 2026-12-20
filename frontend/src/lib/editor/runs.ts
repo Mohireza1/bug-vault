@@ -51,11 +51,16 @@ export function nextRunNumber(runs: readonly TestRun[]): number {
   return Math.max(maxNum, runs.length) + 1;
 }
 
-export function createEmptyRun(name: string, id = generateRunId()): TestRun {
+export function createEmptyRun(
+  name: string,
+  id = generateRunId(),
+  scopeCaseIds?: number[],
+): TestRun {
   return {
     id,
     name: name.trim() || "Run #1",
     createdAt: new Date().toISOString(),
+    ...(scopeCaseIds && scopeCaseIds.length > 0 ? { scopeCaseIds: [...scopeCaseIds] } : {}),
     results: {},
   };
 }

@@ -814,6 +814,7 @@
     mode: NewRunMode;
     name: string;
     statuses: RetestStatus[];
+    scopeCaseIds?: number[];
   }): void {
     const source = activeRun ?? runs[0];
     let created: TestRun;
@@ -822,7 +823,7 @@
     } else if (opts.mode === "clone" && source) {
       created = cloneTestRun(opts.name, source);
     } else {
-      created = createEmptyRun(opts.name);
+      created = createEmptyRun(opts.name, undefined, opts.scopeCaseIds);
     }
     runs = [created, ...runs];
     activeRunId = created.id;
