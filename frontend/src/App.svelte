@@ -110,18 +110,18 @@
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
-    if (!mod) return;
+    if (!mod || e.altKey) return;
 
-    if (e.shiftKey && e.key.toLowerCase() === "n") {
+    if (e.shiftKey && (e.key.toLowerCase() === "n" || e.code === "KeyN")) {
       e.preventDefault();
       vaultStore.newModalOpen = true;
-    } else if (e.key === "\\") {
+    } else if (!e.shiftKey && (e.key === "\\" || e.code === "Backslash")) {
       e.preventDefault();
       uiStore.toggleSidebar();
-    } else if (e.key === ",") {
+    } else if (!e.shiftKey && (e.key === "," || e.code === "Comma")) {
       e.preventDefault();
       uiStore.settingsOpen = !uiStore.settingsOpen;
-    } else if (e.key.toLowerCase() === "s") {
+    } else if (!e.shiftKey && (e.key.toLowerCase() === "s" || e.code === "KeyS")) {
       e.preventDefault();
       void editorStore.saveNow();
     } else if (e.key === "=" || e.key === "+") {

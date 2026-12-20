@@ -13,6 +13,7 @@
     type BugSeverity,
   } from "../editor/bugs";
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
+  import { VaultService, call } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
@@ -183,9 +184,12 @@
 
   let copiedLabel = $state<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  let exportedState = $state<"idle" | "saving" | "saved" | "error">("idle");
+  let exportedTimer: ReturnType<typeof setTimeout> | null = null;
 
   onDestroy(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
+    if (exportedTimer) clearTimeout(exportedTimer);
   });
 
   const openCount = $derived(bugs.filter((b) => !b.done).length);
@@ -483,6 +487,31 @@
     }
   }
 
+  async function exportOpenBugs(): Promise<void> {
+    const open = bugs.filter((b) => !b.done);
+    if (open.length === 0 || exportedState === "saving") return;
+    const rawName = editorStore.file?.name ?? "bugs.bugs.md";
+    const baseName = rawName.replace(/\.bugs\.md$/i, "").replace(/\.md$/i, "") || "bugs";
+    const suggestedName = `${baseName}-open.md`;
+    const body = open.map(formatBugLine).join("\n");
+    const markdown = `# Open bugs — ${baseName}\n\n${body}\n`;
+    exportedState = "saving";
+    try {
+      const savedPath = await call(VaultService.ExportMarkdownFile(suggestedName, markdown));
+      if (!savedPath) {
+        exportedState = "idle";
+        return;
+      }
+      exportedState = "saved";
+      if (exportedTimer) clearTimeout(exportedTimer);
+      exportedTimer = setTimeout(() => (exportedState = "idle"), 2000);
+    } catch {
+      exportedState = "error";
+      if (exportedTimer) clearTimeout(exportedTimer);
+      exportedTimer = setTimeout(() => (exportedState = "idle"), 2500);
+    }
+  }
+
   function severityClass(s: BugSeverity): string {
     switch (s) {
       case "critical":
@@ -678,6 +707,44 @@
           {/if}
         </svg>
         {copiedLabel === "open" ? "Copied" : "Copy open"}
+      </button>
+
+      <button
+        type="button"
+        onclick={() => void exportOpenBugs()}
+        disabled={openCount === 0 || mode === "source" || exportedState === "saving"}
+        title="Save open bugs to a Markdown (.md) file"
+        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+        'saved'
+          ? 'text-h2'
+          : exportedState === 'error'
+            ? 'text-danger'
+            : 'text-muted hover:text-text'}"
+      >
+        <svg
+          class="h-3 w-3"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          {#if exportedState === "saved"}
+            <path d="M20 6 9 17l-5-5" />
+          {:else}
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <path d="m7 10 5 5 5-5M12 15V3" />
+          {/if}
+        </svg>
+        {exportedState === "saving"
+          ? "Saving…"
+          : exportedState === "saved"
+            ? "Saved"
+            : exportedState === "error"
+              ? "Failed"
+              : "Export open"}
       </button>
 
       <div

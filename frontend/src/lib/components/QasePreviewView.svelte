@@ -1,16 +1,19 @@
 <script lang="ts">
   import {
     deriveCaseStatusFromSteps,
+    getCaseHistory,
     priorityBadgeClass,
     runStatusDotClass,
     runStatusLabel,
     runStatusPillClass,
     severityBadgeClass,
     summarizeRun,
+    type QaseArchivedRun,
     type QaseCaseRunState,
     type QaseFlatCase,
     type QaseRunMap,
     type QaseRunResult,
+    type QaseRunStatus,
     type QaseStepStatus,
   } from "../editor/qase";
   import { uiStore } from "../state/ui.svelte";
@@ -19,6 +22,8 @@
   interface Props {
     flatCases: QaseFlatCase[];
     runMap: QaseRunMap;
+    runHistory?: QaseArchivedRun[];
+    statusFilter?: QaseRunStatus | "all";
     runnerCaseId: number | null;
     linkedBugFile?: string;
     matchesCase: (item: QaseFlatCase) => boolean;
@@ -26,6 +31,8 @@
     onCloseRunner: () => void;
     onUpdateRun: (next: QaseRunMap) => void;
     onResetRun: () => void;
+    onRerunFailed?: () => void;
+    onSetStatusFilter?: (status: QaseRunStatus | "all") => void;
     onEditCase: (caseId: number) => void;
     onLogBug?: (
       bugKey: string,
@@ -39,6 +46,8 @@
   let {
     flatCases,
     runMap,
+    runHistory = [],
+    statusFilter = "all",
     runnerCaseId,
     linkedBugFile = "",
     matchesCase,
@@ -46,6 +55,8 @@
     onCloseRunner,
     onUpdateRun,
     onResetRun,
+    onRerunFailed,
+    onSetStatusFilter,
     onEditCase,
     onLogBug,
   }: Props = $props();
@@ -78,7 +89,14 @@
   }
 
   const visibleCases = $derived(flatCases.filter(matchesCase));
-  const summary = $derived(summarizeRun(visibleCases, runMap));
+  const summary = $derived(summarizeRun(flatCases, runMap));
+  const visibleSummary = $derived(summarizeRun(visibleCases, runMap));
+  const retestableCount = $derived(summary.failed + summary.blocked + summary.invalid);
+
+  function toggleStatusPill(status: QaseRunStatus): void {
+    if (!onSetStatusFilter) return;
+    onSetStatusFilter(statusFilter === status ? "all" : status);
+  }
 
   // Group visible cases by unique suite ID path while preserving order.
   const groupedSuites = $derived.by(() => {
@@ -136,6 +154,10 @@
     if (!activeFlatCase) return { status: "untested", steps: {} };
     return runMap[activeFlatCase.tc.id] ?? { status: "untested", steps: {} };
   });
+
+  const activeCaseHistory = $derived(
+    activeFlatCase ? getCaseHistory(runHistory, activeFlatCase.tc.id) : [],
+  );
 
   const nextUntestedCase = $derived.by(() => {
     if (navList.length === 0) return null;
@@ -368,33 +390,98 @@
         <span class="font-mono text-[11px] text-muted tabular-nums">
           {summary.executed}/{summary.total} run
         </span>
-        <div class="flex flex-wrap items-center gap-2 text-[10.5px] tabular-nums">
+        <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
           {#if summary.passed > 0}
-            <span class="text-h2">{summary.passed} passed</span>
+            <button
+              type="button"
+              onclick={() => toggleStatusPill("passed")}
+              class="rounded px-1.5 py-0.5 text-h2 transition-colors hover:bg-h2/10 {statusFilter ===
+              'passed'
+                ? 'bg-h2/15 ring-1 ring-h2/40'
+                : ''}"
+            >
+              {summary.passed} passed
+            </button>
           {/if}
           {#if summary.failed > 0}
-            <span class="text-danger">{summary.failed} failed</span>
+            <button
+              type="button"
+              onclick={() => toggleStatusPill("failed")}
+              class="rounded px-1.5 py-0.5 text-danger transition-colors hover:bg-danger/10 {statusFilter ===
+              'failed'
+                ? 'bg-danger/15 ring-1 ring-danger/40'
+                : ''}"
+            >
+              {summary.failed} failed
+            </button>
           {/if}
           {#if summary.blocked > 0}
-            <span class="text-h3">{summary.blocked} blocked</span>
+            <button
+              type="button"
+              onclick={() => toggleStatusPill("blocked")}
+              class="rounded px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/10 {statusFilter ===
+              'blocked'
+                ? 'bg-h3/15 ring-1 ring-h3/40'
+                : ''}"
+            >
+              {summary.blocked} blocked
+            </button>
           {/if}
           {#if summary.skipped > 0}
-            <span class="text-subtle">{summary.skipped} skipped</span>
+            <button
+              type="button"
+              onclick={() => toggleStatusPill("skipped")}
+              class="rounded px-1.5 py-0.5 text-subtle transition-colors hover:bg-hover {statusFilter ===
+              'skipped'
+                ? 'bg-surface ring-1 ring-border'
+                : ''}"
+            >
+              {summary.skipped} skipped
+            </button>
           {/if}
           {#if summary.invalid > 0}
-            <span class="text-italic">{summary.invalid} invalid</span>
+            <button
+              type="button"
+              onclick={() => toggleStatusPill("invalid")}
+              class="rounded px-1.5 py-0.5 text-italic transition-colors hover:bg-italic/10 {statusFilter ===
+              'invalid'
+                ? 'bg-italic/15 ring-1 ring-italic/40'
+                : ''}"
+            >
+              {summary.invalid} invalid
+            </button>
+          {/if}
+          {#if statusFilter !== "all" && onSetStatusFilter}
+            <button
+              type="button"
+              onclick={() => onSetStatusFilter("all")}
+              class="rounded px-1.5 py-0.5 text-subtle hover:bg-hover hover:text-text"
+            >
+              Clear filter
+            </button>
           {/if}
         </div>
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">
+        {#if retestableCount > 0 && onRerunFailed}
+          <button
+            type="button"
+            onclick={onRerunFailed}
+            title="Archive this pass and retest failed, blocked, and invalid cases"
+            class="h-6 rounded border border-danger/40 bg-danger/10 px-2 text-[11px] font-medium text-danger hover:bg-danger/20"
+          >
+            Rerun failed ({retestableCount})
+          </button>
+        {/if}
         {#if summary.executed > 0}
           <button
             type="button"
             onclick={onResetRun}
+            title="Archive the current run to history and start a fresh run"
             class="h-6 rounded border border-border px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
           >
-            Reset run
+            New run
           </button>
         {/if}
         <button
@@ -406,7 +493,9 @@
           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z" />
           </svg>
-          {summary.executed > 0 && summary.untested > 0 ? "Continue run" : "Start run"}
+          {visibleSummary.executed > 0 && visibleSummary.untested > 0
+            ? "Continue run"
+            : "Start run"}
         </button>
       </div>
     </div>
@@ -706,6 +795,7 @@
         flatCase={runnerFlatCase}
         totalCount={navList.length}
         runState={activeRunState}
+        history={activeCaseHistory}
         {autoAdvance}
         hasNextUntested={nextUntestedCase !== null}
         {linkedBugFile}

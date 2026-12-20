@@ -383,6 +383,71 @@ export interface QaseRunSummary {
   executed: number;
 }
 
+export interface QaseArchivedRun {
+  id: string;
+  label: string;
+  createdAt: string;
+  kind: "full" | "retest";
+  summary: QaseRunSummary;
+  results: QaseRunMap;
+}
+
+export interface QaseCaseHistoryEntry {
+  runId: string;
+  runLabel: string;
+  runKind: "full" | "retest";
+  createdAt: string;
+  state: QaseCaseRunState;
+}
+
+export function cloneRunMap(map: QaseRunMap): QaseRunMap {
+  const out: QaseRunMap = {};
+  for (const [key, state] of Object.entries(map)) {
+    const id = Number(key);
+    const stepAttachments: Record<number, string[]> = {};
+    for (const [sk, paths] of Object.entries(state.stepAttachments ?? {})) {
+      stepAttachments[Number(sk)] = [...paths];
+    }
+    out[id] = {
+      status: state.status,
+      steps: { ...state.steps },
+      ...(state.stepNotes ? { stepNotes: { ...state.stepNotes } } : {}),
+      ...(Object.keys(stepAttachments).length > 0 ? { stepAttachments } : {}),
+      ...(state.note ? { note: state.note } : {}),
+      ...(state.attachments && state.attachments.length > 0
+        ? { attachments: [...state.attachments] }
+        : {}),
+      ...(state.updatedAt ? { updatedAt: state.updatedAt } : {}),
+    };
+  }
+  return out;
+}
+
+export function getCaseHistory(
+  history: readonly QaseArchivedRun[],
+  caseId: number,
+): QaseCaseHistoryEntry[] {
+  const out: QaseCaseHistoryEntry[] = [];
+  for (const run of history) {
+    const state = run.results[caseId];
+    if (!state) continue;
+    const hasContent =
+      state.status !== "untested" ||
+      !!state.note?.trim() ||
+      (state.attachments?.length ?? 0) > 0 ||
+      Object.values(state.steps ?? {}).some((s) => s !== "untested");
+    if (!hasContent) continue;
+    out.push({
+      runId: run.id,
+      runLabel: run.label,
+      runKind: run.kind,
+      createdAt: state.updatedAt ?? run.createdAt,
+      state,
+    });
+  }
+  return out;
+}
+
 export function summarizeRun(
   flatCases: readonly QaseFlatCase[],
   runMap: QaseRunMap,

@@ -2,6 +2,8 @@ package qase
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,13 +19,17 @@ var runsStoreMu sync.Mutex
 type RunSidecarEntry struct {
 	RunMapJSON    string `json:"runMapJson,omitempty"`
 	LinkedBugFile string `json:"linkedBugFile,omitempty"`
+	HistoryJSON   string `json:"historyJson,omitempty"`
 }
 
 // LoadRunState returns the saved runner state and bug link for relPath inside vaultPath.
 func LoadRunState(vaultPath, relPath string) (RunSidecarEntry, bool) {
 	runsStoreMu.Lock()
 	defer runsStoreMu.Unlock()
-	store := loadRunsStore(vaultPath)
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return RunSidecarEntry{}, false
+	}
 	entry, ok := store[normalizeRelKey(relPath)]
 	return entry, ok
 }
@@ -33,9 +39,14 @@ func LoadRunState(vaultPath, relPath string) (RunSidecarEntry, bool) {
 func SaveRunState(vaultPath, relPath string, entry RunSidecarEntry) error {
 	runsStoreMu.Lock()
 	defer runsStoreMu.Unlock()
-	store := loadRunsStore(vaultPath)
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", runsFileName, err)
+	}
 	key := normalizeRelKey(relPath)
-	if (entry.RunMapJSON == "" || entry.RunMapJSON == "{}") && entry.LinkedBugFile == "" {
+	if (entry.RunMapJSON == "" || entry.RunMapJSON == "{}") &&
+		entry.LinkedBugFile == "" &&
+		(entry.HistoryJSON == "" || entry.HistoryJSON == "[]") {
 		delete(store, key)
 	} else {
 		store[key] = entry
@@ -47,17 +58,23 @@ func runsStorePath(vaultPath string) string {
 	return filepath.Join(filepath.Clean(vaultPath), ".bugvault", runsFileName)
 }
 
-func loadRunsStore(vaultPath string) map[string]RunSidecarEntry {
+func loadRunsStore(vaultPath string) (map[string]RunSidecarEntry, error) {
 	out := map[string]RunSidecarEntry{}
 	b, err := os.ReadFile(runsStorePath(vaultPath))
 	if err != nil {
-		return out
+		if errors.Is(err, os.ErrNotExist) {
+			return out, nil
+		}
+		return nil, err
 	}
 	var parsed map[string]RunSidecarEntry
-	if err := json.Unmarshal(b, &parsed); err != nil || parsed == nil {
-		return out
+	if err := json.Unmarshal(b, &parsed); err != nil {
+		return nil, err
 	}
-	return parsed
+	if parsed == nil {
+		return out, nil
+	}
+	return parsed, nil
 }
 
 func saveRunsStore(vaultPath string, store map[string]RunSidecarEntry) error {

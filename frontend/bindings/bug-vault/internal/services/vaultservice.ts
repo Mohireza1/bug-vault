@@ -66,6 +66,14 @@ export function DeleteProtocol(id: string): $CancellablePromise<vault$0.Protocol
 }
 
 /**
+ * ExportMarkdownFile prompts the user to pick a destination and writes content as a .md file.
+ * Returns "" with nil error if the user cancels the dialog.
+ */
+export function ExportMarkdownFile(suggestedName: string, content: string): $CancellablePromise<string> {
+    return $Call.ByID(3294184657, suggestedName, content);
+}
+
+/**
  * FinishProject enforces all readiness gates and marks the active vault finished.
  */
 export function FinishProject(): $CancellablePromise<vault$0.ProjectReadiness> {

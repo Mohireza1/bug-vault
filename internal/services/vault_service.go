@@ -17,6 +17,9 @@ import (
 // DirPicker prompts the user to choose a directory and returns "" if cancelled.
 type DirPicker func(title, startDir string) (string, error)
 
+// SaveFilePicker prompts the user to choose a destination file path and returns "" if cancelled.
+type SaveFilePicker func(title, startDir, defaultName string) (string, error)
+
 // VaultState is the snapshot returned to the UI whenever vaults change.
 type VaultState struct {
 	ActivePath    string             `json:"activePath"`
@@ -44,6 +47,7 @@ type VaultService struct {
 	dataDir     string
 	pickDir     DirPicker
 	pickFile    DirPicker
+	saveFile    SaveFilePicker
 	watcher     *vault.FileWatcher
 }
 
@@ -247,6 +251,55 @@ func (s *VaultService) PickFolder(title, startDir string) (string, error) {
 		return "", apperr.Wrap(err)
 	}
 	return dir, nil
+}
+
+// SetSaveFilePicker configures the native save-file dialog used by ExportMarkdownFile.
+// Package-level function so Wails does not try to bind the Go callback type.
+func SetSaveFilePicker(s *VaultService, fn SaveFilePicker) {
+	s.mu.Lock()
+	s.saveFile = fn
+	s.mu.Unlock()
+}
+
+// ExportMarkdownFile prompts the user to pick a destination and writes content as a .md file.
+// Returns "" with nil error if the user cancels the dialog.
+func (s *VaultService) ExportMarkdownFile(suggestedName, content string) (string, error) {
+	s.mu.Lock()
+	picker := s.saveFile
+	s.mu.Unlock()
+	if picker == nil {
+		return "", apperr.New(apperr.KindInternal, "save file dialog is not configured")
+	}
+	base := filepath.Base(strings.TrimSpace(suggestedName))
+	if base == "" || base == "." || base == string(filepath.Separator) {
+		base = "open-bugs.md"
+	}
+	if !strings.HasSuffix(strings.ToLower(base), ".md") {
+		base += ".md"
+	}
+	startDir := vault.LoadRegistry(s.dataDir).ActivePath
+	target, err := picker("Export open bugs to Markdown", startDir, base)
+	if err != nil {
+		return "", apperr.New(apperr.KindInternal, "open save dialog: "+err.Error())
+	}
+	if strings.TrimSpace(target) == "" {
+		return "", nil
+	}
+	if filepath.Ext(target) == "" {
+		target += ".md"
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return "", apperr.Wrap(err)
+	}
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+		return "", apperr.Wrap(err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return "", apperr.Wrap(err)
+	}
+	return target, nil
 }
 
 // PickFile opens a native file picker for linking a single source file.

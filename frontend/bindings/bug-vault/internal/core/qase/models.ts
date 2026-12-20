@@ -47,6 +47,7 @@ export interface ResultInput {
 export interface RunSidecarEntry {
     "runMapJson"?: string;
     "linkedBugFile"?: string;
+    "historyJson"?: string;
 }
 
 /**

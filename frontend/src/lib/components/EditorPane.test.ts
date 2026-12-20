@@ -459,6 +459,7 @@ describe("EditorPane", () => {
     render(EditorPane);
     expect(screen.getByText("Qase · 2")).toBeTruthy();
     expect(screen.getByText("Google SSO")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Rich" }));
     await fireEvent.click(screen.getByRole("button", { name: /#101\s+Login works/ }));
     await fireEvent.click(screen.getByRole("button", { name: "+ Step" }));
     expect(editorStore.draftText).toContain('"position": 2');

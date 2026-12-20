@@ -2,7 +2,6 @@ const SCALE_KEY = "bugvault:ui-scale";
 const SIDEBAR_KEY = "bugvault:sidebar-width";
 const RUNNER_KEY = "bugvault:runner-width";
 const SOURCES_KEY = "bugvault:sources-height";
-const SIDEBAR_HIDDEN_KEY = "bugvault:sidebar-hidden";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
 const FONT_KEY = "bugvault:ui-font";
 const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
@@ -131,7 +130,7 @@ class UiStore {
     ),
   );
 
-  sidebarHidden = $state(readNumber(SIDEBAR_HIDDEN_KEY, 0) === 1);
+  sidebarHidden = $state(false);
 
   autosaveMs = $state(
     AUTOSAVE_OPTIONS.includes(readNumber(AUTOSAVE_KEY, DEFAULT_AUTOSAVE_MS) as 500)
@@ -227,7 +226,6 @@ class UiStore {
 
   toggleSidebar(): void {
     this.sidebarHidden = !this.sidebarHidden;
-    writeNumber(SIDEBAR_HIDDEN_KEY, this.sidebarHidden ? 1 : 0);
   }
 
   setAutosaveMs(ms: number): void {

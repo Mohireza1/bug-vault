@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import {
+    cloneRunMap,
     countSuiteCases,
     createCase,
     createSuite,
@@ -9,11 +10,15 @@
     nextSuiteId,
     parseQase,
     priorityBadgeClass,
+    runStatusPillClass,
     serializeQase,
+    summarizeRun,
+    type QaseArchivedRun,
     type QaseCase,
     type QaseDocument,
     type QaseFlatCase,
     type QaseRunMap,
+    type QaseRunStatus,
     type QaseStep,
     type QaseSuite,
   } from "../editor/qase";
@@ -44,7 +49,9 @@
 
   const initial = parseQase(editorStore.draftText);
   const runStorageKey = `bugvault:qase-run:${editorStore.file?.relPath ?? "default"}`;
+  const historyStorageKey = `bugvault:qase-run-history:${editorStore.file?.relPath ?? "default"}`;
   const bugLinkStorageKey = `bugvault:qase-bug-link:${editorStore.file?.relPath ?? "default"}`;
+  const MAX_ARCHIVED_RUNS = 50;
 
   function loadBugLink(): string {
     try {
@@ -56,8 +63,13 @@
 
   const fileRelPath = editorStore.file?.relPath ?? "";
   let sidecarDirty = false;
+  let sidecarLoaded = false;
+  let runMapDirty = false;
+  let linkDirty = false;
+  let historyDirty = false;
+  let cachedHistoryJson = "";
   let sidecarTimer: ReturnType<typeof setTimeout> | null = null;
-  let userEditedSidecar = false;
+  let sidecarSaveSeq = 0;
 
   function flushSidecar(): void {
     if (sidecarTimer) {
@@ -65,24 +77,35 @@
       sidecarTimer = null;
     }
     if (!sidecarDirty || !fileRelPath) return;
+    // Wait until initial GetRunState resolves so we never overwrite untouched sidecar fields.
+    if (!sidecarLoaded) return;
     sidecarDirty = false;
+    const seq = ++sidecarSaveSeq;
     try {
       void call(
         QaseService.SaveRunState(fileRelPath, {
           runMapJson: Object.keys(runMap).length > 0 ? JSON.stringify(runMap) : "",
           linkedBugFile: linkedBugFile.trim(),
+          historyJson: cachedHistoryJson,
         }),
       ).catch(() => {
-        // Ignore in browser preview / tests when backend is unavailable.
+        // Restore dirty flag so unmount or the next edit retries the save.
+        if (seq === sidecarSaveSeq) {
+          sidecarDirty = true;
+        }
       });
     } catch {
-      // Ignore synchronous mock/runtime errors.
+      if (seq === sidecarSaveSeq) {
+        sidecarDirty = true;
+      }
     }
   }
 
-  function scheduleSidecarSave(): void {
+  function scheduleSidecarSave(field: "run" | "link" | "history"): void {
     if (!fileRelPath) return;
-    userEditedSidecar = true;
+    if (field === "run") runMapDirty = true;
+    else if (field === "link") linkDirty = true;
+    else historyDirty = true;
     sidecarDirty = true;
     if (sidecarTimer) clearTimeout(sidecarTimer);
     sidecarTimer = setTimeout(() => {
@@ -91,14 +114,22 @@
   }
 
   onMount(() => {
-    if (!fileRelPath) return;
+    cachedHistoryJson = runHistory.length > 0 ? JSON.stringify(runHistory) : "";
+    if (!fileRelPath) {
+      sidecarLoaded = true;
+      return;
+    }
     try {
       void call(QaseService.GetRunState(fileRelPath))
         .then((entry) => {
-          if (userEditedSidecar) return;
+          sidecarLoaded = true;
+          let needsMigration = false;
+
           const hasSidecarRun = !!entry.runMapJson && entry.runMapJson !== "{}";
           const hasSidecarLink = !!entry.linkedBugFile;
-          if (hasSidecarRun || hasSidecarLink) {
+          const hasSidecarHistory = !!entry.historyJson && entry.historyJson !== "[]";
+
+          if (!runMapDirty) {
             if (hasSidecarRun && entry.runMapJson) {
               try {
                 const parsed: unknown = JSON.parse(entry.runMapJson);
@@ -113,7 +144,12 @@
               } catch {
                 // Keep localStorage copy if sidecar JSON is invalid.
               }
+            } else if (Object.keys(runMap).length > 0) {
+              needsMigration = true;
             }
+          }
+
+          if (!linkDirty) {
             if (hasSidecarLink && entry.linkedBugFile) {
               linkedBugFile = entry.linkedBugFile;
               try {
@@ -121,18 +157,43 @@
               } catch {
                 // Ignore storage quota errors.
               }
+            } else if (linkedBugFile.trim() !== "") {
+              needsMigration = true;
             }
-          } else if (Object.keys(runMap).length > 0 || linkedBugFile.trim() !== "") {
-            // One-time automatic migration from localStorage into .bugvault/qase-runs.json.
+          }
+
+          if (!historyDirty) {
+            if (hasSidecarHistory && entry.historyJson) {
+              try {
+                const parsed: unknown = JSON.parse(entry.historyJson);
+                if (Array.isArray(parsed)) {
+                  runHistory = parsed as QaseArchivedRun[];
+                  cachedHistoryJson = entry.historyJson;
+                  try {
+                    localStorage.setItem(historyStorageKey, entry.historyJson);
+                  } catch {
+                    // Ignore storage quota errors.
+                  }
+                }
+              } catch {
+                // Keep localStorage copy if sidecar JSON is invalid.
+              }
+            } else if (runHistory.length > 0) {
+              needsMigration = true;
+            }
+          }
+
+          if (needsMigration || sidecarDirty) {
             sidecarDirty = true;
             flushSidecar();
           }
         })
         .catch(() => {
-          // Ignore in browser preview / tests when backend is unavailable.
+          // Backend unavailable (browser preview / tests); allow local-only session.
+          sidecarLoaded = true;
         });
     } catch {
-      // Ignore synchronous mock/runtime errors.
+      sidecarLoaded = true;
     }
     return () => {
       flushSidecar();
@@ -147,7 +208,7 @@
     } catch {
       // Storage may be unavailable.
     }
-    scheduleSidecarSave();
+    scheduleSidecarSave("link");
   }
 
   function collectBugFiles(nodes: TreeNode[], out: string[] = []): string[] {
@@ -321,16 +382,41 @@
     } catch {
       // Storage may be unavailable or full.
     }
-    scheduleSidecarSave();
+    scheduleSidecarSave("run");
   }
 
-  let mode = $state<"rich" | "preview" | "source">("rich");
+  function loadRunHistory(): QaseArchivedRun[] {
+    try {
+      const raw = localStorage.getItem(historyStorageKey);
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as QaseArchivedRun[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveRunHistory(list: QaseArchivedRun[]): void {
+    const json = list.length > 0 ? JSON.stringify(list) : "";
+    cachedHistoryJson = json;
+    try {
+      if (json) localStorage.setItem(historyStorageKey, json);
+      else localStorage.removeItem(historyStorageKey);
+    } catch {
+      // Storage may be unavailable or full; sidecar remains authoritative.
+    }
+    scheduleSidecarSave("history");
+  }
+
+  let mode = $state<"rich" | "preview" | "source">("preview");
   let doc = $state<QaseDocument | null>(initial.doc);
   let parseError = $state<string | null>(initial.error);
   let query = $state("");
   let priorityFilter = $state<string>("all");
+  let statusFilter = $state<QaseRunStatus | "all">("all");
   let expandedCases = $state<Record<number, boolean>>({});
   let runMap = $state<QaseRunMap>(loadRunMap());
+  let runHistory = $state<QaseArchivedRun[]>(loadRunHistory());
   let linkedBugFile = $state(loadBugLink());
   let runnerCaseId = $state<number | null>(null);
 
@@ -407,6 +493,7 @@
       }
     }
     runnerCaseId = null;
+    statusFilter = "all";
     if (mode === "source") mode = "rich";
   }
 
@@ -434,6 +521,7 @@
   });
 
   const flatCases = $derived(doc ? flattenQaseCases(doc.suites) : []);
+  const runSummary = $derived(summarizeRun(flatCases, runMap));
   const totalCases = $derived.by(() => {
     if (!doc) return 0;
     return doc.suites.reduce((sum, s) => sum + countSuiteCases(s), 0);
@@ -465,27 +553,76 @@
     mode = next;
   }
 
-  function openRunWizard(): void {
-    if (mode === "source") {
-      const parsed = parseQase(editorStore.draftText);
-      doc = parsed.doc;
-      parseError = parsed.error;
-    }
-    mode = "preview";
-    const cases = doc ? flattenQaseCases(doc.suites).filter((c) => matchesCase(c.tc)) : [];
-    const firstUntested = cases.find((c) => (runMap[c.tc.id]?.status ?? "untested") === "untested");
-    const target = firstUntested ?? cases[0];
-    runnerCaseId = target ? target.tc.id : null;
-  }
-
   function updateRun(next: QaseRunMap): void {
     runMap = next;
     saveRunMap(next);
   }
 
+  function nextArchiveNumber(): number {
+    let maxNum = 0;
+    for (const run of runHistory) {
+      const match = /#(\d+)/.exec(run.label);
+      if (match) {
+        const n = Number(match[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+    return Math.max(maxNum, runHistory.length) + 1;
+  }
+
+  function archiveCurrentRun(kind: "full" | "retest"): void {
+    const summary = summarizeRun(flatCases, runMap);
+    if (summary.executed === 0) return;
+    const validIds = new Set(flatCases.map((c) => c.tc.id));
+    const pruned: QaseRunMap = {};
+    for (const [key, val] of Object.entries(runMap)) {
+      const id = Number(key);
+      if (validIds.has(id)) pruned[id] = val;
+    }
+    const nextNum = nextArchiveNumber();
+    const entry: QaseArchivedRun = {
+      id: `${Date.now()}-${nextNum}`,
+      label: kind === "retest" ? `Pass #${nextNum} (before retest)` : `Run #${nextNum}`,
+      createdAt: new Date().toISOString(),
+      kind,
+      summary,
+      results: cloneRunMap(pruned),
+    };
+    const nextHistory = [entry, ...runHistory].slice(0, MAX_ARCHIVED_RUNS);
+    runHistory = nextHistory;
+    saveRunHistory(nextHistory);
+  }
+
   function resetRun(): void {
+    archiveCurrentRun("full");
     runMap = {};
+    statusFilter = "all";
     saveRunMap({});
+  }
+
+  function rerunFailed(): void {
+    const targets = flatCases.filter((item) => {
+      const st = runMap[item.tc.id]?.status ?? "untested";
+      return st === "failed" || st === "blocked" || st === "invalid";
+    });
+    if (targets.length === 0) return;
+    archiveCurrentRun("retest");
+    const validIds = new Set(flatCases.map((c) => c.tc.id));
+    const targetIds = new Set(targets.map((t) => t.tc.id));
+    const next: QaseRunMap = {};
+    for (const [key, val] of Object.entries(runMap)) {
+      const id = Number(key);
+      if (validIds.has(id) && !targetIds.has(id)) {
+        next[id] = val;
+      }
+    }
+    runMap = next;
+    saveRunMap(next);
+    // Retest is global (matches the Rerun failed count), so clear filters that would hide targets.
+    priorityFilter = "all";
+    query = "";
+    statusFilter = "untested";
+    runnerCaseId = targets[0]!.tc.id;
   }
 
   async function editCaseFromPreview(caseId: number): Promise<void> {
@@ -511,6 +648,10 @@
   function matchesCase(tc: QaseCase): boolean {
     if (priorityFilter !== "all" && tc.priority !== priorityFilter) {
       return false;
+    }
+    if (mode === "preview" && statusFilter !== "all") {
+      const st = runMap[tc.id]?.status ?? "untested";
+      if (st !== statusFilter) return false;
     }
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -633,31 +774,62 @@
           />
         </div>
         <FilterPopover
-          activeCount={priorityFilter !== "all" ? 1 : 0}
-          onReset={() => (priorityFilter = "all")}
+          activeCount={(priorityFilter !== "all" ? 1 : 0) +
+            (mode === "preview" && statusFilter !== "all" ? 1 : 0)}
+          onReset={() => {
+            priorityFilter = "all";
+            statusFilter = "all";
+          }}
         >
-          <div>
-            <span class="mb-1.5 block text-[11px] font-medium text-subtle">Priority</span>
-            <div
-              class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
-              role="group"
-              aria-label="Filter by priority"
-            >
-              {#each ["all", "high", "medium", "low"] as p (p)}
-                <button
-                  type="button"
-                  onclick={() => (priorityFilter = p)}
-                  aria-pressed={priorityFilter === p}
-                  class="rounded-sm px-1.5 py-1 capitalize transition-colors {priorityFilter === p
-                    ? p === 'all'
-                      ? 'bg-surface text-text'
-                      : priorityBadgeClass(p)
-                    : 'text-subtle hover:text-text'}"
-                >
-                  {p}
-                </button>
-              {/each}
+          <div class="space-y-3">
+            <div>
+              <span class="mb-1.5 block text-[11px] font-medium text-subtle">Priority</span>
+              <div
+                class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+                role="group"
+                aria-label="Filter by priority"
+              >
+                {#each ["all", "high", "medium", "low"] as p (p)}
+                  <button
+                    type="button"
+                    onclick={() => (priorityFilter = p)}
+                    aria-pressed={priorityFilter === p}
+                    class="rounded-sm px-1.5 py-1 capitalize transition-colors {priorityFilter === p
+                      ? p === 'all'
+                        ? 'bg-surface text-text'
+                        : priorityBadgeClass(p)
+                      : 'text-subtle hover:text-text'}"
+                  >
+                    {p}
+                  </button>
+                {/each}
+              </div>
             </div>
+            {#if mode === "preview"}
+              <div>
+                <span class="mb-1.5 block text-[11px] font-medium text-subtle">Run status</span>
+                <div
+                  class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+                  role="group"
+                  aria-label="Filter by run status"
+                >
+                  {#each ["all", "untested", "failed", "blocked", "passed", "skipped", "invalid"] as s (s)}
+                    <button
+                      type="button"
+                      onclick={() => (statusFilter = s as QaseRunStatus | "all")}
+                      aria-pressed={statusFilter === s}
+                      class="rounded-sm px-1.5 py-1 capitalize transition-colors {statusFilter === s
+                        ? s === 'all'
+                          ? 'bg-surface text-text'
+                          : runStatusPillClass(s as QaseRunStatus)
+                        : 'text-subtle hover:text-text'}"
+                    >
+                      {s}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </div>
         </FilterPopover>
 
@@ -767,17 +939,19 @@
           </button>
         {/if}
       {/if}
-      {#if totalCases > 0 && !parseError}
+      {#if mode === "rich" && totalCases > 0 && !parseError && runSummary.executed > 0}
         <button
           type="button"
-          onclick={openRunWizard}
+          onclick={() => (mode = "preview")}
           class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90"
-          title="Open test case runner wizard"
+          title={runSummary.untested > 0
+            ? "Return to preview view to continue your run"
+            : "Return to preview view to view your run"}
         >
           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z" />
           </svg>
-          Run
+          {runSummary.untested > 0 ? "Continue run" : "View run"}
         </button>
       {/if}
       {#if mode === "rich"}
@@ -936,6 +1110,8 @@
     <QasePreviewView
       {flatCases}
       {runMap}
+      {runHistory}
+      {statusFilter}
       {runnerCaseId}
       linkedBugFile={effectiveLinkedBugFile}
       matchesCase={matchesFlatCase}
@@ -943,6 +1119,8 @@
       onCloseRunner={() => (runnerCaseId = null)}
       onUpdateRun={updateRun}
       onResetRun={resetRun}
+      onRerunFailed={rerunFailed}
+      onSetStatusFilter={(s) => (statusFilter = s)}
       onEditCase={editCaseFromPreview}
       onLogBug={logBugEntry}
     />

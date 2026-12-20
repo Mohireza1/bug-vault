@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import {
     QASE_RUN_STATUSES,
     QASE_STEP_STATUSES,
     runStatusLabel,
     runStatusPillClass,
     runStatusSolidClass,
+    type QaseCaseHistoryEntry,
     type QaseCaseRunState,
     type QaseFlatCase,
     type QaseRunResult,
@@ -18,6 +19,7 @@
     flatCase: QaseFlatCase;
     totalCount: number;
     runState: QaseCaseRunState;
+    history?: QaseCaseHistoryEntry[];
     autoAdvance: boolean;
     hasNextUntested: boolean;
     linkedBugFile?: string;
@@ -49,6 +51,7 @@
     flatCase,
     totalCount,
     runState,
+    history = [],
     autoAdvance,
     hasNextUntested,
     linkedBugFile = "",
@@ -140,6 +143,8 @@
     return true;
   }
 
+  let skipBlurSyncKey: string | null = null;
+
   async function syncAndAdvance(
     key: string,
     bugKey: string,
@@ -149,6 +154,15 @@
     if (linkedBugFile && onLogBug && note.trim()) {
       const ok = await submitBug(key, bugKey, `${bugKey} ${tc.title} — ${note}`, attachments);
       if (!ok) return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      skipBlurSyncKey = key;
+      try {
+        active.blur();
+      } finally {
+        skipBlurSyncKey = null;
+      }
     }
     if (canNext) {
       onNext();
@@ -197,19 +211,27 @@
     }
   }
 
+  async function focusNoteBox(): Promise<void> {
+    const targetId = tc.id;
+    if (activeTab !== "execution") {
+      activeTab = "execution";
+    }
+    await tick();
+    if (tc.id !== targetId) return;
+    const el = document.getElementById(`runner-note-${targetId}`);
+    if (el) {
+      el.scrollIntoView?.({ block: "nearest" });
+      el.focus();
+    }
+  }
+
   function applyCaseStatus(status: QaseRunResult): void {
     // Never auto-advance on failed/blocked so the user can enter actual behavior,
     // attach screenshots, or log a bug before moving on.
     const shouldAdvance = autoAdvance && status !== "failed" && status !== "blocked";
     onSetCaseStatus(status, shouldAdvance);
     if (status === "failed" || status === "blocked") {
-      queueMicrotask(() => {
-        const el = document.getElementById(`runner-note-${tc.id}`);
-        if (el) {
-          el.scrollIntoView?.({ block: "nearest" });
-          el.focus();
-        }
-      });
+      void focusNoteBox();
     }
   }
 
@@ -226,6 +248,11 @@
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === "/" || e.code === "Slash") && !e.shiftKey) {
+      e.preventDefault();
+      void focusNoteBox();
+      return;
+    }
     if (e.key === "ArrowLeft" && canPrev) {
       e.preventDefault();
       onPrev();
@@ -237,28 +264,40 @@
       return;
     }
     if (e.repeat) return;
-    switch (e.key.toLowerCase()) {
-      case "p":
-        e.preventDefault();
-        applyCaseStatus("passed");
-        break;
-      case "f":
-        e.preventDefault();
-        applyCaseStatus("failed");
-        break;
-      case "b":
-        e.preventDefault();
-        applyCaseStatus("blocked");
-        break;
-      case "s":
-        e.preventDefault();
-        applyCaseStatus("skipped");
-        break;
-      case "i":
-        e.preventDefault();
-        applyCaseStatus("invalid");
-        break;
+    if (activeTab === "history") return;
+    // Match by physical key code as well so shortcuts keep working on non-Latin
+    // (e.g. Persian) keyboard layouts.
+    const code = e.code;
+    const key = e.key.toLowerCase();
+    if (code === "KeyP" || key === "p") {
+      e.preventDefault();
+      applyCaseStatus("passed");
+    } else if (code === "KeyF" || key === "f") {
+      e.preventDefault();
+      applyCaseStatus("failed");
+    } else if (code === "KeyB" || key === "b") {
+      e.preventDefault();
+      applyCaseStatus("blocked");
+    } else if (code === "KeyS" || key === "s") {
+      e.preventDefault();
+      applyCaseStatus("skipped");
+    } else if (code === "KeyI" || key === "i") {
+      e.preventDefault();
+      applyCaseStatus("invalid");
     }
+  }
+
+  let activeTab = $state<"execution" | "history">("execution");
+
+  function formatTimestamp(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 
   function stepBtnClass(active: boolean, status: Exclude<QaseStepStatus, "untested">): string {
@@ -416,8 +455,122 @@
     </div>
   </div>
 
+  <!-- Tabs: Execution / Run History -->
+  <div
+    class="flex shrink-0 items-center gap-4 border-b border-border/80 bg-sidebar/40 px-4 text-[12px]"
+    role="tablist"
+    aria-label="Runner view"
+  >
+    <button
+      type="button"
+      role="tab"
+      aria-selected={activeTab === "execution"}
+      onclick={() => (activeTab = "execution")}
+      class="border-b-2 py-2 font-medium transition-colors {activeTab === 'execution'
+        ? 'border-accent text-text'
+        : 'border-transparent text-subtle hover:text-text'}"
+    >
+      Execution
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={activeTab === "history"}
+      onclick={() => (activeTab = "history")}
+      class="inline-flex items-center gap-1.5 border-b-2 py-2 font-medium transition-colors {activeTab ===
+      'history'
+        ? 'border-accent text-text'
+        : 'border-transparent text-subtle hover:text-text'}"
+    >
+      Run History
+      {#if history.length > 0}
+        <span class="rounded-full bg-bg px-1.5 font-mono text-[10px] text-muted tabular-nums">
+          {history.length}
+        </span>
+      {/if}
+    </button>
+  </div>
+
   <!-- Body -->
   <div bind:this={scrollEl} class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+    {#if activeTab === "history"}
+      {#if history.length === 0}
+        <div class="py-12 text-center">
+          <p class="text-[12.5px] font-medium text-muted">No run history yet</p>
+          <p class="mt-1 text-[11.5px] text-subtle">
+            Use <span class="text-text">Rerun failed</span> or
+            <span class="text-text">New run</span> to archive previous results here.
+          </p>
+        </div>
+      {:else}
+        <div class="space-y-3">
+          {#each history as entry (entry.runId)}
+            {@const stepEntries = Object.entries(entry.state.steps ?? {}).filter(
+              ([, st]) => st !== "untested",
+            )}
+            <div class="rounded-md border border-border/80 bg-bg/50 p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span
+                    class="rounded border px-1.5 py-0.5 text-[10.5px] font-semibold {runStatusPillClass(
+                      entry.state.status,
+                    )}"
+                  >
+                    {runStatusLabel(entry.state.status)}
+                  </span>
+                  <span class="text-[12px] font-medium text-text">{entry.runLabel}</span>
+                </div>
+                <span class="font-mono text-[10.5px] text-subtle tabular-nums">
+                  {formatTimestamp(entry.createdAt)}
+                </span>
+              </div>
+              {#if entry.state.note?.trim()}
+                <p
+                  dir="auto"
+                  class="mt-2 rounded bg-surface/60 px-2.5 py-1.5 text-[12px] leading-relaxed whitespace-pre-wrap text-text"
+                >
+                  {entry.state.note}
+                </p>
+              {/if}
+              {#if entry.state.attachments && entry.state.attachments.length > 0}
+                <div class="mt-2">
+                  <AttachmentChips paths={entry.state.attachments} />
+                </div>
+              {/if}
+              {#if stepEntries.length > 0}
+                <div class="mt-2 space-y-1 border-t border-border/60 pt-2">
+                  {#each stepEntries as [idxStr, st] (idxStr)}
+                    {@const sIdx = Number(idxStr)}
+                    {@const sNote = entry.state.stepNotes?.[sIdx]}
+                    {@const sAtts = entry.state.stepAttachments?.[sIdx]}
+                    <div class="space-y-1 text-[11px]">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono text-subtle">Step {sIdx + 1}</span>
+                        <span
+                          class="rounded border px-1 py-0.2 text-[10px] font-medium {runStatusPillClass(
+                            st,
+                          )}"
+                        >
+                          {runStatusLabel(st)}
+                        </span>
+                      </div>
+                      {#if sNote?.trim()}
+                        <p dir="auto" class="pl-2 text-muted whitespace-pre-wrap">{sNote}</p>
+                      {/if}
+                      {#if sAtts && sAtts.length > 0}
+                        <div class="pl-2">
+                          <AttachmentChips paths={sAtts} />
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else}
     <!-- Overall Case Status Buttons -->
     <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Case run status">
       {#each QASE_RUN_STATUSES as status (status)}
@@ -674,6 +827,7 @@
                       oninput={(e) =>
                         onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
                       onblur={() => {
+                        if (skipBlurSyncKey === stepKey) return;
                         if (
                           linkedBugFile &&
                           onLogBug &&
@@ -710,6 +864,12 @@
                           }
                         })}
                       onkeydown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          (e.currentTarget as HTMLTextAreaElement).blur();
+                          return;
+                        }
                         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                           e.preventDefault();
                           const stepPos = step.position ?? sIdx + 1;
@@ -829,6 +989,7 @@
         value={caseNote}
         oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
         onblur={() => {
+          if (skipBlurSyncKey === caseKey) return;
           if (
             linkedBugFile &&
             onLogBug &&
@@ -861,6 +1022,12 @@
             }
           })}
         onkeydown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            (e.currentTarget as HTMLTextAreaElement).blur();
+            return;
+          }
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             const caseBugKey = `[#${tc.id}]`;
@@ -886,13 +1053,16 @@
         <p class="mt-1 text-[10.5px] text-danger">{caseLogState}</p>
       {/if}
     </div>
+    {/if}
   </div>
 
   <!-- Footer Navigation -->
   <div
     class="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-sidebar px-4 py-2"
   >
-    <span class="hidden font-mono text-[10px] text-subtle xl:inline"> P/F/B/S/I · ←/→ · Esc </span>
+    <span class="hidden font-mono text-[10px] text-subtle xl:inline">
+      P/F/B/S/I · / note · ←/→ · Esc
+    </span>
     <div class="ml-auto flex items-center gap-1.5">
       <button
         type="button"

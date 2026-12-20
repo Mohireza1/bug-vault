@@ -71,6 +71,19 @@ func main() {
 	}
 
 	vaultSvc := services.NewVaultServiceWithPickers(dataDir, pickDir, pickFile)
+	services.SetSaveFilePicker(vaultSvc, func(title, startDir, defaultName string) (string, error) {
+		dlg := app.Dialog.SaveFile().
+			SetMessage(title).
+			SetFilename(defaultName).
+			AddFilter("Markdown (*.md)", "*.md")
+		if startDir != "" {
+			dlg.SetDirectory(startDir)
+		}
+		if win != nil {
+			dlg.AttachToWindow(win)
+		}
+		return dlg.PromptForSingleSelection()
+	})
 
 	app = application.New(application.Options{
 		Name:        "Bug Vault",
