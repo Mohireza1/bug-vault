@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import {
+    caseContentFingerprint,
     cloneRunMap,
     countSuiteCases,
     createCase,
@@ -468,6 +469,12 @@
   });
 
   function handlePulled(text: string): void {
+    const prevFingerprints: Record<number, string> = Object.create(null);
+    if (doc) {
+      for (const item of flattenQaseCases(doc.suites)) {
+        prevFingerprints[item.tc.id] = caseContentFingerprint(item.tc);
+      }
+    }
     const relPath = editorStore.file?.relPath;
     if (relPath) {
       editorStore.setLoadedText(relPath, text);
@@ -475,19 +482,41 @@
       editorStore.draftText = text;
     }
     const parsed = parseQase(text);
+    const prevDoc = doc;
     doc = parsed.doc;
     parseError = parsed.error;
-    // Prune orphaned run results for case IDs no longer in the document.
-    if (doc) {
-      const validIds = new Set(flattenQaseCases(doc.suites).map((c) => c.tc.id));
+    // Prune deleted case IDs and reset cases whose testable content changed on pull.
+    if (parsed.doc) {
+      const nextFingerprints: Record<number, string> = Object.create(null);
+      for (const item of flattenQaseCases(parsed.doc.suites)) {
+        nextFingerprints[item.tc.id] = caseContentFingerprint(item.tc);
+      }
       const pruned: QaseRunMap = {};
       let changed = false;
+      let anyExecutedReset = false;
       for (const [key, val] of Object.entries(runMap)) {
         const id = Number(key);
-        if (validIds.has(id)) pruned[id] = val;
-        else changed = true;
+        const nextFp = nextFingerprints[id];
+        if (nextFp === undefined) {
+          changed = true;
+          continue;
+        }
+        const prevFp = prevFingerprints[id];
+        if (prevFp !== undefined && prevFp !== nextFp) {
+          changed = true;
+          if (val.status !== "untested") anyExecutedReset = true;
+          continue;
+        }
+        pruned[id] = val;
       }
       if (changed) {
+        if (anyExecutedReset && prevDoc) {
+          // Archive the pre-reset results against the previous document structure.
+          const curDoc = doc;
+          doc = prevDoc;
+          archiveCurrentRun("retest");
+          doc = curDoc;
+        }
         runMap = pruned;
         saveRunMap(pruned);
       }

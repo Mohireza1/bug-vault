@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  caseContentFingerprint,
   countSuiteCases,
   createCase,
   createStep,
@@ -91,6 +92,26 @@ describe("qase schema module", () => {
   it("reports an error for invalid JSON or missing suites array", () => {
     expect(parseQase("{bad").error).toBeTruthy();
     expect(parseQase('{"hello": "world"}').error).toContain("suites");
+  });
+
+  it("fingerprints testable case content while ignoring metadata edits", () => {
+    const { doc } = parseQase(sample);
+    const tc = doc!.suites[0]!.cases[0]!;
+    const base = caseContentFingerprint(tc);
+
+    // Metadata-only changes keep the exact same fingerprint.
+    expect(caseContentFingerprint({ ...tc, priority: "low", severity: "minor", tags: ["smoke"] })).toBe(
+      base,
+    );
+
+    // Step / precondition changes alter the fingerprint.
+    expect(caseContentFingerprint({ ...tc, preconditions: "changed" })).not.toBe(base);
+    expect(
+      caseContentFingerprint({
+        ...tc,
+        steps: [{ ...tc.steps[0]!, expected_result: "updated result" }],
+      }),
+    ).not.toBe(base);
   });
 
   it("flattens nested suites, derives case status from steps, and summarizes runs", () => {

@@ -5,7 +5,7 @@
 **A fast, local-first desktop workspace for QA engineers.**  
 Write bugs, run Qase test cases, inspect automation suites, and ship cleaner releases — all in plain files inside your own folders.
 
-![Version](https://img.shields.io/badge/version-v0.9.1-7aa2f7?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.9.2-7aa2f7?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-565f89?style=flat-square)
 ![Stack](https://img.shields.io/badge/built%20with-Wails%20v3%20%C2%B7%20Go%20%C2%B7%20Svelte%205-9ece6a?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-bb9af7?style=flat-square)

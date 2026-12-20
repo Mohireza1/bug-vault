@@ -448,6 +448,30 @@ export function getCaseHistory(
   return out;
 }
 
+function normalizeStepsForFingerprint(steps: readonly QaseStep[] | undefined): unknown[] {
+  if (!Array.isArray(steps)) return [];
+  return steps.map((s) => ({
+    a: (s.action ?? "").trim(),
+    e: (s.expected_result ?? "").trim(),
+    d: (s.data ?? "").trim(),
+    s: normalizeStepsForFingerprint(s.steps),
+  }));
+}
+
+/**
+ * Returns a deterministic fingerprint of a case's testable content
+ * (preconditions, postconditions, and step actions/expected results/data).
+ * Metadata-only changes (priority, severity, tags, automation, etc.) do not
+ * affect the fingerprint.
+ */
+export function caseContentFingerprint(tc: QaseCase): string {
+  return JSON.stringify({
+    pre: (tc.preconditions ?? "").trim(),
+    post: (tc.postconditions ?? "").trim(),
+    steps: normalizeStepsForFingerprint(tc.steps),
+  });
+}
+
 export function summarizeRun(
   flatCases: readonly QaseFlatCase[],
   runMap: QaseRunMap,
