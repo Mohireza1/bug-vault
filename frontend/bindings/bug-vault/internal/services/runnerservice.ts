@@ -16,6 +16,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as runner$0 from "../core/runner/models.js";
 
 /**
+ * FindCaseFilesForBug returns all *.cases.json paths linked to bugRelPath.
+ */
+export function FindCaseFilesForBug(bugRelPath: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3378975629, bugRelPath);
+}
+
+/**
  * GetRunsState returns all isolated runs and optional bug file link for relPath.
  * Falls back to migrating legacy .bugvault/qase-runs.json on read.
  */
@@ -29,4 +36,12 @@ export function GetRunsState(relPath: string): $CancellablePromise<runner$0.File
  */
 export function SaveRunsState(relPath: string, state: runner$0.FileRunsState): $CancellablePromise<void> {
     return $Call.ByID(3121115596, relPath, state);
+}
+
+/**
+ * SyncCaseStatusFromBug updates caseID's status in the active run of every
+ * *.cases.json file linked to bugRelPath.
+ */
+export function SyncCaseStatusFromBug(bugRelPath: string, caseID: number, status: string): $CancellablePromise<number> {
+    return $Call.ByID(3036422729, bugRelPath, caseID, status);
 }

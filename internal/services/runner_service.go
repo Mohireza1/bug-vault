@@ -67,3 +67,36 @@ func (s *RunnerService) SaveRunsState(relPath string, state runner.FileRunsState
 	}
 	return nil
 }
+
+// FindCaseFilesForBug returns all *.cases.json paths linked to bugRelPath.
+func (s *RunnerService) FindCaseFilesForBug(bugRelPath string) ([]string, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	active, err := s.requireActiveVault()
+	if err != nil {
+		return nil, err
+	}
+	files, err := runner.FindLinkedCaseFiles(active, bugRelPath)
+	if err != nil {
+		return nil, apperr.Wrap(err)
+	}
+	return files, nil
+}
+
+// SyncCaseStatusFromBug updates caseID's status in the active run of every
+// *.cases.json file linked to bugRelPath.
+func (s *RunnerService) SyncCaseStatusFromBug(bugRelPath string, caseID int, status string) (int, error) {
+	if err := s.requireEnabled(); err != nil {
+		return 0, err
+	}
+	active, err := s.requireActiveVault()
+	if err != nil {
+		return 0, err
+	}
+	n, err := runner.UpdateCaseStatusForLinkedBug(active, bugRelPath, caseID, status)
+	if err != nil {
+		return 0, apperr.Wrap(err)
+	}
+	return n, nil
+}

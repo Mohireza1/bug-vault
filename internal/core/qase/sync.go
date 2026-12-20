@@ -37,11 +37,11 @@ type CaseBaseline struct {
 
 // SyncBaseline tracks the Qase project, parent suite, and entity hashes from the last pull/sync.
 type SyncBaseline struct {
-	ProjectCode  string                   `json:"projectCode"`
-	RootSuiteID  int64                    `json:"rootSuiteId"`
-	LastPulledAt string                   `json:"lastPulledAt"`
-	Suites       map[int64]SuiteBaseline  `json:"suites"`
-	Cases        map[int64]CaseBaseline   `json:"cases"`
+	ProjectCode  string                  `json:"projectCode"`
+	RootSuiteID  int64                   `json:"rootSuiteId"`
+	LastPulledAt string                  `json:"lastPulledAt"`
+	Suites       map[int64]SuiteBaseline `json:"suites"`
+	Cases        map[int64]CaseBaseline  `json:"cases"`
 }
 
 // SyncDiffItem describes a single suite or case change in a SyncPlan.
@@ -247,10 +247,7 @@ func sortSuitesLeafFirst(items []SyncDiffItem, suites map[int64]SuiteBaseline) {
 		depth := 0
 		cur := id
 		seen := map[int64]bool{}
-		for {
-			if seen[cur] {
-				break
-			}
+		for !seen[cur] {
 			seen[cur] = true
 			sb, ok := suites[cur]
 			if !ok || sb.ParentID <= 0 {

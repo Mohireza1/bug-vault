@@ -54,9 +54,7 @@
     nameInput?.select();
   });
 
-  const activePriorityFilter = $derived(
-    Object.values(scopePriorities).some(Boolean),
-  );
+  const activePriorityFilter = $derived(Object.values(scopePriorities).some(Boolean));
 
   const matchingScopeCases = $derived.by(() => {
     const q = scopeQuery.trim().toLowerCase();
@@ -218,7 +216,8 @@
           <span class="min-w-0">
             <span class="block text-[12.5px] font-medium text-text">Fresh run</span>
             <span class="block text-[11px] text-subtle">
-              Start at 0/{scopeMode === "selected" ? chosenScopeIds.length : flatCases.length} with all cases or a custom selection.
+              Start at 0/{scopeMode === "selected" ? chosenScopeIds.length : flatCases.length} with all
+              cases or a custom selection.
             </span>
           </span>
         </button>
@@ -344,7 +343,9 @@
                           }}
                           class="shrink-0 accent-accent"
                         />
-                        <span class="shrink-0 font-mono text-[10px] text-subtle">#{item.tc.id}</span>
+                        <span class="shrink-0 font-mono text-[10px] text-subtle">
+                          #{item.tc.id}
+                        </span>
                         <span dir="auto" class="min-w-0 flex-1 truncate text-text">
                           {item.tc.title}
                         </span>
@@ -398,11 +399,7 @@
                 class="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-[11.5px] hover:bg-hover/70"
               >
                 <span class="flex items-center gap-2 text-text">
-                  <input
-                    type="checkbox"
-                    bind:checked={selected[opt.id]}
-                    class="accent-accent"
-                  />
+                  <input type="checkbox" bind:checked={selected[opt.id]} class="accent-accent" />
                   {opt.label}
                 </span>
                 <span class="font-mono text-[10.5px] text-subtle tabular-nums">
@@ -413,7 +410,8 @@
             <div
               class="col-span-2 mt-0.5 border-t border-border/60 pt-1.5 text-[11px] text-subtle tabular-nums"
             >
-              {matchedRetestCount} case{matchedRetestCount === 1 ? "" : "s"} will be included in this retest run.
+              {matchedRetestCount} case{matchedRetestCount === 1 ? "" : "s"} will be included in this
+              retest run.
             </div>
           </div>
         {/if}

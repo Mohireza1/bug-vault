@@ -40,6 +40,7 @@
       attachments?: string[],
     ) => Promise<{ ok: boolean; error?: string }>;
     onResetCase: () => void;
+    onOpenLinkedBug?: (caseId: number) => void;
     onToggleAutoAdvance: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -66,6 +67,7 @@
     onAppendAttachments,
     onLogBug,
     onResetCase,
+    onOpenLinkedBug,
     onToggleAutoAdvance,
     onPrev,
     onNext,
@@ -396,6 +398,32 @@
           </svg>
           Edit case
         </button>
+        {#if linkedBugFile && onOpenLinkedBug}
+          <button
+            type="button"
+            onclick={() => onOpenLinkedBug(tc.id)}
+            title="Open linked bug(s) in {linkedBugFile}"
+            aria-label="Open linked bug"
+            class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-danger/80 hover:bg-hover hover:text-danger"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m8 2 1.88 1.88M14.12 3.88 16 2" />
+              <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+              <path
+                d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
+              />
+            </svg>
+          </button>
+        {/if}
         <button
           type="button"
           onclick={onToggleAutoAdvance}
@@ -543,7 +571,7 @@
                       <div class="flex items-center gap-1.5">
                         <span class="font-mono text-subtle">Step {sIdx + 1}</span>
                         <span
-                          class="rounded border px-1 py-0.2 text-[10px] font-medium {runStatusPillClass(
+                          class="py-0.2 rounded border px-1 text-[10px] font-medium {runStatusPillClass(
                             st,
                           )}"
                         >
@@ -551,7 +579,7 @@
                         </span>
                       </div>
                       {#if sNote?.trim()}
-                        <p dir="auto" class="pl-2 text-muted whitespace-pre-wrap">{sNote}</p>
+                        <p dir="auto" class="pl-2 whitespace-pre-wrap text-muted">{sNote}</p>
                       {/if}
                       {#if sAtts && sAtts.length > 0}
                         <div class="pl-2">
@@ -567,282 +595,263 @@
         </div>
       {/if}
     {:else}
-    <!-- Overall Case Status Buttons -->
-    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Case run status">
-      {#each QASE_RUN_STATUSES as status (status)}
-        {@const active = runState.status === status}
-        <button
-          type="button"
-          onclick={() => applyCaseStatus(status)}
-          aria-pressed={active}
-          class="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[12px] font-semibold transition-all {active
-            ? runStatusSolidClass(status)
-            : runStatusPillClass(status) + ' opacity-80 hover:opacity-100'}"
-        >
-          <svg
-            class="h-3.5 w-3.5 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.1"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      <!-- Overall Case Status Buttons -->
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Case run status">
+        {#each QASE_RUN_STATUSES as status (status)}
+          {@const active = runState.status === status}
+          <button
+            type="button"
+            onclick={() => applyCaseStatus(status)}
+            aria-pressed={active}
+            class="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[12px] font-semibold transition-all {active
+              ? runStatusSolidClass(status)
+              : runStatusPillClass(status) + ' opacity-80 hover:opacity-100'}"
           >
-            {#if status === "passed"}
-              <path d="M20 6 9 17l-5-5" />
-            {:else if status === "failed"}
-              <path d="M18 6 6 18M6 6l12 12" />
-            {:else if status === "blocked"}
-              <circle cx="12" cy="12" r="9" />
-              <path d="m5.6 5.6 12.8 12.8" />
-            {:else if status === "skipped"}
-              <path d="M5 12h11M12 7l5 5-5 5M19 7v10" />
-            {:else}
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 8v4M12 16h.01" />
-            {/if}
-          </svg>
-          {runStatusLabel(status)}
-        </button>
-      {/each}
-    </div>
-
-    <!-- Preconditions -->
-    {#if tc.preconditions}
-      <div
-        class="rounded-md border border-l-2 border-border/80 border-l-accent/60 bg-bg/50 px-3 py-2"
-      >
-        <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
-          Preconditions
-        </div>
-        <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-text">
-          {tc.preconditions}
-        </p>
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              {#if status === "passed"}
+                <path d="M20 6 9 17l-5-5" />
+              {:else if status === "failed"}
+                <path d="M18 6 6 18M6 6l12 12" />
+              {:else if status === "blocked"}
+                <circle cx="12" cy="12" r="9" />
+                <path d="m5.6 5.6 12.8 12.8" />
+              {:else if status === "skipped"}
+                <path d="M5 12h11M12 7l5 5-5 5M19 7v10" />
+              {:else}
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v4M12 16h.01" />
+              {/if}
+            </svg>
+            {runStatusLabel(status)}
+          </button>
+        {/each}
       </div>
-    {/if}
 
-    <!-- Description -->
-    {#if tc.description}
-      <div
-        class="rounded-md border border-l-2 border-border/80 border-l-subtle/60 bg-bg/40 px-3 py-2"
-      >
-        <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
-          Description
-        </div>
-        <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted">
-          {tc.description}
-        </p>
-      </div>
-    {/if}
-
-    <!-- Step-by-step Execution List (Qase layout) -->
-    <div>
-      {#if steps.length === 0}
-        <p
-          class="rounded-md border border-dashed border-border py-5 text-center text-[12px] text-subtle"
+      <!-- Preconditions -->
+      {#if tc.preconditions}
+        <div
+          class="rounded-md border border-l-2 border-border/80 border-l-accent/60 bg-bg/50 px-3 py-2"
         >
-          No steps defined for this case. Use the status buttons above to mark the result.
-        </p>
-      {:else}
-        <div class="space-y-4">
-          {#each steps as step, sIdx (sIdx)}
-            {@const stepStatus = runState.steps[sIdx] ?? "untested"}
-            <div class="flex gap-3">
-              <div class="flex flex-col items-center">
-                <span
-                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold tabular-nums {stepStatus ===
-                  'untested'
-                    ? 'bg-surface text-muted'
-                    : runStatusSolidClass(stepStatus)}"
-                >
-                  {step.position ?? sIdx + 1}
-                </span>
-                <div class="mt-1.5 w-px flex-1 bg-border"></div>
-              </div>
+          <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Preconditions
+          </div>
+          <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-text">
+            {tc.preconditions}
+          </p>
+        </div>
+      {/if}
 
-              <div class="min-w-0 flex-1 space-y-2 pb-1">
-                <p
-                  dir="auto"
-                  class="pt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap text-text"
-                >
-                  {step.action || "—"}
-                </p>
+      <!-- Description -->
+      {#if tc.description}
+        <div
+          class="rounded-md border border-l-2 border-border/80 border-l-subtle/60 bg-bg/40 px-3 py-2"
+        >
+          <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Description
+          </div>
+          <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted">
+            {tc.description}
+          </p>
+        </div>
+      {/if}
 
-                {#if step.data}
-                  <div
-                    class="rounded border border-border/70 bg-bg/70 px-2 py-1 font-mono text-[11.5px] whitespace-pre-wrap text-code"
+      <!-- Step-by-step Execution List (Qase layout) -->
+      <div>
+        {#if steps.length === 0}
+          <p
+            class="rounded-md border border-dashed border-border py-5 text-center text-[12px] text-subtle"
+          >
+            No steps defined for this case. Use the status buttons above to mark the result.
+          </p>
+        {:else}
+          <div class="space-y-4">
+            {#each steps as step, sIdx (sIdx)}
+              {@const stepStatus = runState.steps[sIdx] ?? "untested"}
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center">
+                  <span
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold tabular-nums {stepStatus ===
+                    'untested'
+                      ? 'bg-surface text-muted'
+                      : runStatusSolidClass(stepStatus)}"
                   >
-                    {step.data}
-                  </div>
-                {/if}
-
-                {#if step.expected_result}
-                  <div class="rounded-md border border-border/60 bg-bg/40 px-2.5 py-2">
-                    <div
-                      class="mb-0.5 text-[10.5px] font-semibold tracking-wide text-subtle uppercase"
-                    >
-                      Expected result
-                    </div>
-                    <p
-                      dir="auto"
-                      class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted"
-                    >
-                      {step.expected_result}
-                    </p>
-                  </div>
-                {/if}
-
-                <div
-                  class="flex flex-wrap items-center gap-1"
-                  role="group"
-                  aria-label="Step {step.position ?? sIdx + 1} status"
-                >
-                  {#each QASE_STEP_STATUSES as st (st)}
-                    {@const isActive = stepStatus === st}
-                    <button
-                      type="button"
-                      onclick={() => onSetStepStatus(sIdx, st)}
-                      aria-pressed={isActive}
-                      class="inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors {stepBtnClass(
-                        isActive,
-                        st,
-                      )}"
-                    >
-                      <svg
-                        class="h-3 w-3 shrink-0"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        {#if st === "passed"}
-                          <path d="M20 6 9 17l-5-5" />
-                        {:else if st === "failed"}
-                          <path d="M18 6 6 18M6 6l12 12" />
-                        {:else if st === "blocked"}
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="m5.6 5.6 12.8 12.8" />
-                        {:else}
-                          <path d="M5 12h11M12 7l5 5-5 5M19 7v10" />
-                        {/if}
-                      </svg>
-                      {runStatusLabel(st)}
-                    </button>
-                  {/each}
+                    {step.position ?? sIdx + 1}
+                  </span>
+                  <div class="mt-1.5 w-px flex-1 bg-border"></div>
                 </div>
 
-                {#if stepStatus === "failed" || stepStatus === "blocked" || (runState.stepNotes?.[sIdx] ?? "") !== "" || (runState.stepAttachments?.[sIdx]?.length ?? 0) > 0}
-                  {@const stepNote = runState.stepNotes?.[sIdx] ?? ""}
-                  {@const stepAtts = runState.stepAttachments?.[sIdx] ?? []}
-                  {@const stepKey = `step-${tc.id}-${sIdx}`}
-                  {@const stepLogState = logStatus[stepKey]}
-                  <div
-                    class="space-y-1.5 rounded-md border p-2 {stepStatus === 'failed'
-                      ? 'border-danger/40 bg-danger/5'
-                      : stepStatus === 'blocked'
-                        ? 'border-h3/40 bg-h3/5'
-                        : 'border-border bg-bg/50'}"
+                <div class="min-w-0 flex-1 space-y-2 pb-1">
+                  <p
+                    dir="auto"
+                    class="pt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap text-text"
                   >
-                    <div class="flex items-center justify-between gap-2">
-                      <label
-                        for="runner-step-note-{tc.id}-{sIdx}"
-                        class="text-[10.5px] font-medium {stepStatus === 'failed'
-                          ? 'text-danger'
-                          : stepStatus === 'blocked'
-                            ? 'text-h3'
-                            : 'text-subtle'}"
-                      >
-                        Actual behavior (step {step.position ?? sIdx + 1})
-                      </label>
-                      <div class="flex items-center gap-1">
-                        <label
-                          class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
-                          title="Attach image"
-                          aria-label="Attach image to step {step.position ?? sIdx + 1}"
-                        >
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            onchange={(e) =>
-                              void handlePickAttachments(e, (added) =>
-                                onAppendStepAttachments(sIdx, added),
-                              )}
-                            class="hidden"
-                          />
-                          <svg
-                            class="h-3 w-3"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path
-                              d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
-                            />
-                          </svg>
-                        </label>
-                        {#if linkedBugFile && onLogBug && stepLogState}
-                          {#if stepLogState === "saving"}
-                            <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
-                          {:else if stepLogState === "logged"}
-                            <span class="text-[10.5px] font-medium text-h2">Synced</span>
-                          {:else}
-                            {@const stepPos = step.position ?? sIdx + 1}
-                            {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
-                            <button
-                              type="button"
-                              disabled={!stepNote.trim()}
-                              onclick={() =>
-                                void submitBug(
-                                  stepKey,
-                                  stepBugKey,
-                                  `${stepBugKey} ${tc.title} — ${stepNote}`,
-                                  stepAtts,
-                                )}
-                              class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
-                            >
-                              Retry
-                            </button>
-                          {/if}
-                        {/if}
-                      </div>
+                    {step.action || "—"}
+                  </p>
+
+                  {#if step.data}
+                    <div
+                      class="rounded border border-border/70 bg-bg/70 px-2 py-1 font-mono text-[11.5px] whitespace-pre-wrap text-code"
+                    >
+                      {step.data}
                     </div>
-                    <textarea
-                      id="runner-step-note-{tc.id}-{sIdx}"
-                      dir="auto"
-                      rows="2"
-                      value={stepNote}
-                      oninput={(e) =>
-                        onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
-                      onblur={() => {
-                        if (skipBlurSyncKey === stepKey) return;
-                        if (
-                          linkedBugFile &&
-                          onLogBug &&
-                          (stepStatus === "failed" || stepStatus === "blocked") &&
-                          stepNote.trim()
-                        ) {
-                          const stepPos = step.position ?? sIdx + 1;
-                          const stepBugKey = `[#${tc.id}:S${stepPos}]`;
-                          void submitBug(
-                            stepKey,
-                            stepBugKey,
-                            `${stepBugKey} ${tc.title} — ${stepNote}`,
-                            stepAtts,
-                          );
-                        }
-                      }}
-                      onpaste={(e) =>
-                        void handlePasteAttachments(e, (added) => {
-                          onAppendStepAttachments(sIdx, added);
+                  {/if}
+
+                  {#if step.expected_result}
+                    <div class="rounded-md border border-border/60 bg-bg/40 px-2.5 py-2">
+                      <div
+                        class="mb-0.5 text-[10.5px] font-semibold tracking-wide text-subtle uppercase"
+                      >
+                        Expected result
+                      </div>
+                      <p
+                        dir="auto"
+                        class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted"
+                      >
+                        {step.expected_result}
+                      </p>
+                    </div>
+                  {/if}
+
+                  <div
+                    class="flex flex-wrap items-center gap-1"
+                    role="group"
+                    aria-label="Step {step.position ?? sIdx + 1} status"
+                  >
+                    {#each QASE_STEP_STATUSES as st (st)}
+                      {@const isActive = stepStatus === st}
+                      <button
+                        type="button"
+                        onclick={() => onSetStepStatus(sIdx, st)}
+                        aria-pressed={isActive}
+                        class="inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors {stepBtnClass(
+                          isActive,
+                          st,
+                        )}"
+                      >
+                        <svg
+                          class="h-3 w-3 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          {#if st === "passed"}
+                            <path d="M20 6 9 17l-5-5" />
+                          {:else if st === "failed"}
+                            <path d="M18 6 6 18M6 6l12 12" />
+                          {:else if st === "blocked"}
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="m5.6 5.6 12.8 12.8" />
+                          {:else}
+                            <path d="M5 12h11M12 7l5 5-5 5M19 7v10" />
+                          {/if}
+                        </svg>
+                        {runStatusLabel(st)}
+                      </button>
+                    {/each}
+                  </div>
+
+                  {#if stepStatus === "failed" || stepStatus === "blocked" || (runState.stepNotes?.[sIdx] ?? "") !== "" || (runState.stepAttachments?.[sIdx]?.length ?? 0) > 0}
+                    {@const stepNote = runState.stepNotes?.[sIdx] ?? ""}
+                    {@const stepAtts = runState.stepAttachments?.[sIdx] ?? []}
+                    {@const stepKey = `step-${tc.id}-${sIdx}`}
+                    {@const stepLogState = logStatus[stepKey]}
+                    <div
+                      class="space-y-1.5 rounded-md border p-2 {stepStatus === 'failed'
+                        ? 'border-danger/40 bg-danger/5'
+                        : stepStatus === 'blocked'
+                          ? 'border-h3/40 bg-h3/5'
+                          : 'border-border bg-bg/50'}"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <label
+                          for="runner-step-note-{tc.id}-{sIdx}"
+                          class="text-[10.5px] font-medium {stepStatus === 'failed'
+                            ? 'text-danger'
+                            : stepStatus === 'blocked'
+                              ? 'text-h3'
+                              : 'text-subtle'}"
+                        >
+                          Actual behavior (step {step.position ?? sIdx + 1})
+                        </label>
+                        <div class="flex items-center gap-1">
+                          <label
+                            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+                            title="Attach image"
+                            aria-label="Attach image to step {step.position ?? sIdx + 1}"
+                          >
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onchange={(e) =>
+                                void handlePickAttachments(e, (added) =>
+                                  onAppendStepAttachments(sIdx, added),
+                                )}
+                              class="hidden"
+                            />
+                            <svg
+                              class="h-3 w-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.75"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                              />
+                            </svg>
+                          </label>
+                          {#if linkedBugFile && onLogBug && stepLogState}
+                            {#if stepLogState === "saving"}
+                              <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
+                            {:else if stepLogState === "logged"}
+                              <span class="text-[10.5px] font-medium text-h2">Synced</span>
+                            {:else}
+                              {@const stepPos = step.position ?? sIdx + 1}
+                              {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
+                              <button
+                                type="button"
+                                disabled={!stepNote.trim()}
+                                onclick={() =>
+                                  void submitBug(
+                                    stepKey,
+                                    stepBugKey,
+                                    `${stepBugKey} ${tc.title} — ${stepNote}`,
+                                    stepAtts,
+                                  )}
+                                class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+                              >
+                                Retry
+                              </button>
+                            {/if}
+                          {/if}
+                        </div>
+                      </div>
+                      <textarea
+                        id="runner-step-note-{tc.id}-{sIdx}"
+                        dir="auto"
+                        rows="2"
+                        value={stepNote}
+                        oninput={(e) =>
+                          onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
+                        onblur={() => {
+                          if (skipBlurSyncKey === stepKey) return;
                           if (
                             linkedBugFile &&
                             onLogBug &&
@@ -855,155 +864,158 @@
                               stepKey,
                               stepBugKey,
                               `${stepBugKey} ${tc.title} — ${stepNote}`,
-                              [...stepAtts, ...added],
+                              stepAtts,
                             );
                           }
-                        })}
-                      onkeydown={(e) => {
-                        if (e.key === "Escape") {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          (e.currentTarget as HTMLTextAreaElement).blur();
-                          return;
-                        }
-                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                          e.preventDefault();
-                          const stepPos = step.position ?? sIdx + 1;
-                          const stepBugKey = `[#${tc.id}:S${stepPos}]`;
-                          void syncAndAdvance(stepKey, stepBugKey, stepNote, stepAtts);
-                        }
-                      }}
-                      placeholder="Describe actual behavior (paste screenshot or attach)…"
-                      class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-                    ></textarea>
-                    {#if stepAtts.length > 0}
-                      <AttachmentChips
-                        paths={stepAtts}
-                        onRemove={(p) =>
-                          onSetStepAttachments(
-                            sIdx,
-                            stepAtts.filter((a) => a !== p),
-                          )}
-                      />
-                    {/if}
-                    {#if stepLogState && stepLogState !== "saving" && stepLogState !== "logged"}
-                      <p class="text-[10.5px] text-danger">{stepLogState}</p>
-                    {/if}
-                  </div>
-                {/if}
+                        }}
+                        onpaste={(e) =>
+                          void handlePasteAttachments(e, (added) => {
+                            onAppendStepAttachments(sIdx, added);
+                            if (
+                              linkedBugFile &&
+                              onLogBug &&
+                              (stepStatus === "failed" || stepStatus === "blocked") &&
+                              stepNote.trim()
+                            ) {
+                              const stepPos = step.position ?? sIdx + 1;
+                              const stepBugKey = `[#${tc.id}:S${stepPos}]`;
+                              void submitBug(
+                                stepKey,
+                                stepBugKey,
+                                `${stepBugKey} ${tc.title} — ${stepNote}`,
+                                [...stepAtts, ...added],
+                              );
+                            }
+                          })}
+                        onkeydown={(e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            (e.currentTarget as HTMLTextAreaElement).blur();
+                            return;
+                          }
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            const stepPos = step.position ?? sIdx + 1;
+                            const stepBugKey = `[#${tc.id}:S${stepPos}]`;
+                            void syncAndAdvance(stepKey, stepBugKey, stepNote, stepAtts);
+                          }
+                        }}
+                        placeholder="Describe actual behavior (paste screenshot or attach)…"
+                        class="w-full resize-y rounded border border-border bg-bg px-2 py-1 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                      ></textarea>
+                      {#if stepAtts.length > 0}
+                        <AttachmentChips
+                          paths={stepAtts}
+                          onRemove={(p) =>
+                            onSetStepAttachments(
+                              sIdx,
+                              stepAtts.filter((a) => a !== p),
+                            )}
+                        />
+                      {/if}
+                      {#if stepLogState && stepLogState !== "saving" && stepLogState !== "logged"}
+                        <p class="text-[10.5px] text-danger">{stepLogState}</p>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
               </div>
-            </div>
-          {/each}
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Postconditions -->
+      {#if tc.postconditions}
+        <div
+          class="rounded-md border border-l-2 border-border/80 border-l-h2/60 bg-bg/40 px-3 py-2"
+        >
+          <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Postconditions
+          </div>
+          <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted">
+            {tc.postconditions}
+          </p>
         </div>
       {/if}
-    </div>
 
-    <!-- Postconditions -->
-    {#if tc.postconditions}
-      <div class="rounded-md border border-l-2 border-border/80 border-l-h2/60 bg-bg/40 px-3 py-2">
-        <div class="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
-          Postconditions
-        </div>
-        <p dir="auto" class="text-[12.5px] leading-relaxed whitespace-pre-wrap text-muted">
-          {tc.postconditions}
-        </p>
-      </div>
-    {/if}
-
-    <!-- Actual behavior / comment -->
-    <div class="space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <label
-          for="runner-note-{tc.id}"
-          class="text-[11px] font-medium {runState.status === 'failed'
-            ? 'text-danger'
-            : runState.status === 'blocked'
-              ? 'text-h3'
-              : 'text-muted'}"
-        >
-          {runState.status === "failed" || runState.status === "blocked"
-            ? "Actual behavior / failure note"
-            : "Actual result / note"}
-        </label>
-        <div class="flex items-center gap-1">
+      <!-- Actual behavior / comment -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
           <label
-            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
-            title="Attach image"
-            aria-label="Attach image to case note"
+            for="runner-note-{tc.id}"
+            class="text-[11px] font-medium {runState.status === 'failed'
+              ? 'text-danger'
+              : runState.status === 'blocked'
+                ? 'text-h3'
+                : 'text-muted'}"
           >
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onchange={(e) => void handlePickAttachments(e, onAppendAttachments)}
-              class="hidden"
-            />
-            <svg
-              class="h-3 w-3"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
-              />
-            </svg>
+            {runState.status === "failed" || runState.status === "blocked"
+              ? "Actual behavior / failure note"
+              : "Actual result / note"}
           </label>
-          {#if linkedBugFile && onLogBug && caseLogState}
-            {#if caseLogState === "saving"}
-              <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
-            {:else if caseLogState === "logged"}
-              <span class="text-[10.5px] font-medium text-h2">Synced</span>
-            {:else}
-              {@const caseBugKey = `[#${tc.id}]`}
-              <button
-                type="button"
-                disabled={!caseNote.trim()}
-                onclick={() =>
-                  void submitBug(
-                    caseKey,
-                    caseBugKey,
-                    `${caseBugKey} ${tc.title} — ${caseNote}`,
-                    caseAttachments,
-                  )}
-                class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+          <div class="flex items-center gap-1">
+            <label
+              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+              title="Attach image"
+              aria-label="Attach image to case note"
+            >
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onchange={(e) => void handlePickAttachments(e, onAppendAttachments)}
+                class="hidden"
+              />
+              <svg
+                class="h-3 w-3"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                Retry
-              </button>
+                <path
+                  d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                />
+              </svg>
+            </label>
+            {#if linkedBugFile && onLogBug && caseLogState}
+              {#if caseLogState === "saving"}
+                <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
+              {:else if caseLogState === "logged"}
+                <span class="text-[10.5px] font-medium text-h2">Synced</span>
+              {:else}
+                {@const caseBugKey = `[#${tc.id}]`}
+                <button
+                  type="button"
+                  disabled={!caseNote.trim()}
+                  onclick={() =>
+                    void submitBug(
+                      caseKey,
+                      caseBugKey,
+                      `${caseBugKey} ${tc.title} — ${caseNote}`,
+                      caseAttachments,
+                    )}
+                  class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+                >
+                  Retry
+                </button>
+              {/if}
             {/if}
-          {/if}
+          </div>
         </div>
-      </div>
-      <textarea
-        id="runner-note-{tc.id}"
-        dir="auto"
-        rows="2"
-        value={caseNote}
-        oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
-        onblur={() => {
-          if (skipBlurSyncKey === caseKey) return;
-          if (
-            linkedBugFile &&
-            onLogBug &&
-            (runState.status === "failed" || runState.status === "blocked") &&
-            caseNote.trim()
-          ) {
-            const caseBugKey = `[#${tc.id}]`;
-            void submitBug(
-              caseKey,
-              caseBugKey,
-              `${caseBugKey} ${tc.title} — ${caseNote}`,
-              caseAttachments,
-            );
-          }
-        }}
-        onpaste={(e) =>
-          void handlePasteAttachments(e, (added) => {
-            onAppendAttachments(added);
+        <textarea
+          id="runner-note-{tc.id}"
+          dir="auto"
+          rows="2"
+          value={caseNote}
+          oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
+          onblur={() => {
+            if (skipBlurSyncKey === caseKey) return;
             if (
               linkedBugFile &&
               onLogBug &&
@@ -1011,44 +1023,62 @@
               caseNote.trim()
             ) {
               const caseBugKey = `[#${tc.id}]`;
-              void submitBug(caseKey, caseBugKey, `${caseBugKey} ${tc.title} — ${caseNote}`, [
-                ...caseAttachments,
-                ...added,
-              ]);
+              void submitBug(
+                caseKey,
+                caseBugKey,
+                `${caseBugKey} ${tc.title} — ${caseNote}`,
+                caseAttachments,
+              );
             }
-          })}
-        onkeydown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            (e.currentTarget as HTMLTextAreaElement).blur();
-            return;
-          }
-          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-            e.preventDefault();
-            const caseBugKey = `[#${tc.id}]`;
-            void syncAndAdvance(caseKey, caseBugKey, caseNote, caseAttachments);
-          }
-        }}
-        placeholder={runState.status === "failed"
-          ? "Describe actual behavior (paste screenshot or attach)…"
-          : "Optional comment (paste screenshot or attach)…"}
-        class="w-full resize-y rounded-md border px-2.5 py-1.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none {runState.status ===
-        'failed'
-          ? 'border-danger/50 bg-danger/5'
-          : runState.status === 'blocked'
-            ? 'border-h3/50 bg-h3/5'
-            : 'border-border bg-bg'}"></textarea>
-      {#if caseAttachments.length > 0}
-        <AttachmentChips
-          paths={caseAttachments}
-          onRemove={(p) => onSetAttachments(caseAttachments.filter((a) => a !== p))}
-        />
-      {/if}
-      {#if caseLogState && caseLogState !== "saving" && caseLogState !== "logged"}
-        <p class="mt-1 text-[10.5px] text-danger">{caseLogState}</p>
-      {/if}
-    </div>
+          }}
+          onpaste={(e) =>
+            void handlePasteAttachments(e, (added) => {
+              onAppendAttachments(added);
+              if (
+                linkedBugFile &&
+                onLogBug &&
+                (runState.status === "failed" || runState.status === "blocked") &&
+                caseNote.trim()
+              ) {
+                const caseBugKey = `[#${tc.id}]`;
+                void submitBug(caseKey, caseBugKey, `${caseBugKey} ${tc.title} — ${caseNote}`, [
+                  ...caseAttachments,
+                  ...added,
+                ]);
+              }
+            })}
+          onkeydown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              (e.currentTarget as HTMLTextAreaElement).blur();
+              return;
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              const caseBugKey = `[#${tc.id}]`;
+              void syncAndAdvance(caseKey, caseBugKey, caseNote, caseAttachments);
+            }
+          }}
+          placeholder={runState.status === "failed"
+            ? "Describe actual behavior (paste screenshot or attach)…"
+            : "Optional comment (paste screenshot or attach)…"}
+          class="w-full resize-y rounded-md border px-2.5 py-1.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none {runState.status ===
+          'failed'
+            ? 'border-danger/50 bg-danger/5'
+            : runState.status === 'blocked'
+              ? 'border-h3/50 bg-h3/5'
+              : 'border-border bg-bg'}"></textarea>
+        {#if caseAttachments.length > 0}
+          <AttachmentChips
+            paths={caseAttachments}
+            onRemove={(p) => onSetAttachments(caseAttachments.filter((a) => a !== p))}
+          />
+        {/if}
+        {#if caseLogState && caseLogState !== "saving" && caseLogState !== "logged"}
+          <p class="mt-1 text-[10.5px] text-danger">{caseLogState}</p>
+        {/if}
+      </div>
     {/if}
   </div>
 
@@ -1058,11 +1088,23 @@
   >
     <span
       class="hidden truncate font-mono text-[10px] whitespace-nowrap text-subtle xl:inline"
-      title="Pass: {formatComboShort(keybindingsStore.get('runnerPass'))} · Fail: {formatComboShort(keybindingsStore.get('runnerFail'))} · Block: {formatComboShort(keybindingsStore.get('runnerBlock'))} · Skip: {formatComboShort(keybindingsStore.get('runnerSkip'))} · Invalid: {formatComboShort(keybindingsStore.get('runnerInvalid'))} · Note: {formatComboShort(keybindingsStore.get('runnerFocusNote'))}"
+      title="Pass: {formatComboShort(keybindingsStore.get('runnerPass'))} · Fail: {formatComboShort(
+        keybindingsStore.get('runnerFail'),
+      )} · Block: {formatComboShort(keybindingsStore.get('runnerBlock'))} · Skip: {formatComboShort(
+        keybindingsStore.get('runnerSkip'),
+      )} · Invalid: {formatComboShort(
+        keybindingsStore.get('runnerInvalid'),
+      )} · Note: {formatComboShort(keybindingsStore.get('runnerFocusNote'))}"
     >
-      {formatComboShort(keybindingsStore.get("runnerPass"))}/{formatComboShort(keybindingsStore.get("runnerFail"))}/{formatComboShort(keybindingsStore.get("runnerBlock"))}/{formatComboShort(keybindingsStore.get("runnerSkip"))}/{formatComboShort(keybindingsStore.get("runnerInvalid"))}
+      {formatComboShort(keybindingsStore.get("runnerPass"))}/{formatComboShort(
+        keybindingsStore.get("runnerFail"),
+      )}/{formatComboShort(keybindingsStore.get("runnerBlock"))}/{formatComboShort(
+        keybindingsStore.get("runnerSkip"),
+      )}/{formatComboShort(keybindingsStore.get("runnerInvalid"))}
       · {formatComboShort(keybindingsStore.get("runnerFocusNote"))} note ·
-      {formatComboShort(keybindingsStore.get("runnerPrev"))}/{formatComboShort(keybindingsStore.get("runnerNext"))}
+      {formatComboShort(keybindingsStore.get("runnerPrev"))}/{formatComboShort(
+        keybindingsStore.get("runnerNext"),
+      )}
       · Esc
     </span>
     <div class="ml-auto flex items-center gap-1.5">

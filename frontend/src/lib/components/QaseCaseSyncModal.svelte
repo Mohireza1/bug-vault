@@ -188,7 +188,9 @@
           {#if createCount > 0}
             <div class="space-y-1">
               <div class="text-[11px] font-semibold text-h2 uppercase">New</div>
-              <div class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40">
+              <div
+                class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40"
+              >
                 {#each suitesToCreate as item, idx (item.id + ":" + item.title + ":" + idx)}
                   <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
                     <span dir="auto" class="min-w-0 truncate text-text">
@@ -222,7 +224,9 @@
           {#if updateCount > 0}
             <div class="space-y-1">
               <div class="text-[11px] font-semibold text-h3 uppercase">Modified</div>
-              <div class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40">
+              <div
+                class="max-h-52 divide-y divide-border/60 overflow-y-auto rounded border border-border bg-bg/40"
+              >
                 {#each suitesToUpdate as item (item.id)}
                   <div class="flex items-center gap-2 px-2.5 py-1.5 text-[12px]">
                     <span class="shrink-0 font-mono text-[10px] text-h3">SUITE #{item.id}</span>

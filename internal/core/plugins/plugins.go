@@ -1,3 +1,4 @@
+// Package plugins manages first-party plugin metadata and per-vault/global enablement state.
 package plugins
 
 import (

@@ -1,3 +1,4 @@
+// Package runner persists isolated test runs and their results per vault.
 package runner
 
 import (
@@ -7,8 +8,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"bug-vault/internal/core/qase"
 )
@@ -172,6 +175,150 @@ func SaveFileRuns(vaultPath, relPath string, state FileRunsState) error {
 		store[key] = state
 	}
 	return saveRunsStore(vaultPath, store)
+}
+
+// FindLinkedCaseFiles returns all normalized *.cases.json paths inside test-runs.json
+// whose LinkedBugFile matches bugRelPath.
+func FindLinkedCaseFiles(vaultPath, bugRelPath string) ([]string, error) {
+	runsStoreMu.Lock()
+	defer runsStoreMu.Unlock()
+	bugKey, err := normalizeRelKey(bugRelPath)
+	if err != nil {
+		return nil, err
+	}
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", runsFileName, err)
+	}
+	var out []string
+	for casePath, state := range store {
+		if strings.TrimSpace(state.LinkedBugFile) == "" {
+			continue
+		}
+		linkedKey, normErr := normalizeRelKey(state.LinkedBugFile)
+		if normErr == nil && linkedKey == bugKey {
+			out = append(out, casePath)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+var validRunStatuses = map[string]bool{
+	"untested": true,
+	"passed":   true,
+	"failed":   true,
+	"blocked":  true,
+	"skipped":  true,
+	"invalid":  true,
+}
+
+// UpdateCaseStatusForLinkedBug updates caseID's status in the active run of every
+// *.cases.json file linked to bugRelPath. Returns the number of files updated.
+func UpdateCaseStatusForLinkedBug(vaultPath, bugRelPath string, caseID int, status string) (int, error) {
+	if caseID <= 0 {
+		return 0, fmt.Errorf("invalid case id: %d", caseID)
+	}
+	if !validRunStatuses[status] {
+		return 0, fmt.Errorf("invalid run status: %q", status)
+	}
+	runsStoreMu.Lock()
+	defer runsStoreMu.Unlock()
+	bugKey, err := normalizeRelKey(bugRelPath)
+	if err != nil {
+		return 0, err
+	}
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", runsFileName, err)
+	}
+	updated := 0
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	for casePath, state := range store {
+		if strings.TrimSpace(state.LinkedBugFile) == "" {
+			continue
+		}
+		linkedKey, normErr := normalizeRelKey(state.LinkedBugFile)
+		if normErr != nil || linkedKey != bugKey || len(state.Runs) == 0 {
+			continue
+		}
+		idx := -1
+		for i := range state.Runs {
+			if state.Runs[i].ID == state.ActiveRunID {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			idx = 0
+		}
+		run := state.Runs[idx]
+		// Respect scoped runs: only update if unscoped or caseID is in scope.
+		if len(run.ScopeCaseIDs) > 0 {
+			inScope := false
+			for _, id := range run.ScopeCaseIDs {
+				if id == caseID {
+					inScope = true
+					break
+				}
+			}
+			if !inScope {
+				continue
+			}
+		}
+		var results map[string]map[string]any
+		if run.ResultsJSON != "" && run.ResultsJSON != "{}" {
+			if err := json.Unmarshal([]byte(run.ResultsJSON), &results); err != nil {
+				return 0, fmt.Errorf("parse results for %s: %w", casePath, err)
+			}
+		}
+		if results == nil {
+			results = map[string]map[string]any{}
+		}
+		key := fmt.Sprintf("%d", caseID)
+		entry := results[key]
+		if entry == nil {
+			entry = map[string]any{"steps": map[string]any{}}
+		}
+		if entry["status"] == status {
+			continue
+		}
+		entry["status"] = status
+		entry["updatedAt"] = now
+		// Clear stale failed/blocked step statuses when auto-passing a case from closed bugs.
+		if status == "passed" {
+			if steps, ok := entry["steps"].(map[string]any); ok {
+				for sk, sv := range steps {
+					if sv == "failed" || sv == "blocked" {
+						steps[sk] = "passed"
+					}
+				}
+			}
+		}
+		results[key] = entry
+		b, err := json.Marshal(results)
+		if err != nil {
+			continue
+		}
+		run.ResultsJSON = string(b)
+		if run.ExternalRefs != nil {
+			if ref, ok := run.ExternalRefs["qase"]; ok && ref.PushedAt != "" {
+				ref.PushedAt = ""
+				run.ExternalRefs["qase"] = ref
+			}
+		}
+		state.Runs[idx] = run
+		store[casePath] = state
+		updated++
+	}
+	if updated == 0 {
+		return 0, nil
+	}
+	if err := saveRunsStore(vaultPath, store); err != nil {
+		return 0, err
+	}
+	return updated, nil
 }
 
 type legacyArchivedRun struct {

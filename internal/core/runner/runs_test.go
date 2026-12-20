@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -113,5 +114,73 @@ func TestFileRunsMigratesLegacyQaseSidecar(t *testing.T) {
 	}
 	if len(afterDelete.Runs) != 0 || afterDelete.LinkedBugFile != "" {
 		t.Fatalf("expected legacy runs not to resurrect, got %+v", afterDelete)
+	}
+}
+
+func TestFindLinkedCaseFilesAndUpdateCaseStatus(t *testing.T) {
+	dir := t.TempDir()
+	casePath := "cases/auth.cases.json"
+	bugPath := "bugs/auth.bugs.md"
+
+	if err := SaveFileRuns(dir, casePath, FileRunsState{
+		ActiveRunID:   "r1",
+		LinkedBugFile: bugPath,
+		Runs: []RunRecord{
+			{
+				ID:          "r1",
+				Name:        "Run #1",
+				ResultsJSON: `{"101":{"status":"failed","steps":{"0":"failed","1":"passed"}}}`,
+				ExternalRefs: map[string]ExternalRef{
+					"qase": {RunID: 7, PushedAt: "2026-12-20T00:00:00Z"},
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := UpdateCaseStatusForLinkedBug(dir, bugPath, 0, "passed"); err == nil {
+		t.Fatal("expected error for invalid caseID")
+	}
+	if _, err := UpdateCaseStatusForLinkedBug(dir, bugPath, 101, "bogus"); err == nil {
+		t.Fatal("expected error for invalid status")
+	}
+
+	files, err := FindLinkedCaseFiles(dir, "bugs\\auth.bugs.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0] != casePath {
+		t.Fatalf("expected [%s], got %v", casePath, files)
+	}
+
+	updated, err := UpdateCaseStatusForLinkedBug(dir, bugPath, 101, "passed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated != 1 {
+		t.Fatalf("expected 1 updated file, got %d", updated)
+	}
+
+	got, ok, err := LoadFileRuns(dir, casePath)
+	if err != nil || !ok {
+		t.Fatalf("LoadFileRuns: ok=%v err=%v", ok, err)
+	}
+	if got.Runs[0].ExternalRefs["qase"].PushedAt != "" {
+		t.Fatalf("expected pushedAt cleared after status update, got %+v", got.Runs[0].ExternalRefs["qase"])
+	}
+	var res map[string]struct {
+		Status    string            `json:"status"`
+		UpdatedAt string            `json:"updatedAt"`
+		Steps     map[string]string `json:"steps"`
+	}
+	if err := json.Unmarshal([]byte(got.Runs[0].ResultsJSON), &res); err != nil {
+		t.Fatalf("unmarshal results: %v", err)
+	}
+	if res["101"].Status != "passed" || res["101"].UpdatedAt == "" {
+		t.Fatalf("expected case 101 passed with updatedAt, got %+v", res["101"])
+	}
+	if res["101"].Steps["0"] != "passed" || res["101"].Steps["1"] != "passed" {
+		t.Fatalf("expected failed step 0 updated to passed, got %+v", res["101"].Steps)
 	}
 }

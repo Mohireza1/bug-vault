@@ -13,9 +13,12 @@
     type BugSeverity,
   } from "../editor/bugs";
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
-  import { VaultService, call } from "../ipc";
+  import { buildCaseBugKey, createCaseFromBug, extractCaseRef } from "../editor/caseLinks";
+  import { createSuite, nextCaseId, nextSuiteId, parseQase, serializeQase } from "../editor/qase";
+  import { RunnerService, VaultService, call, type TreeNode } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
+  import { vaultStore } from "../state/vault.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
   import DatePicker from "./DatePicker.svelte";
   import FilterPopover from "./FilterPopover.svelte";
@@ -356,9 +359,157 @@
     commit();
   }
 
+  function collectCaseFiles(nodes: readonly TreeNode[], out: string[] = []): string[] {
+    for (const n of nodes) {
+      if (n.isDir && n.children) {
+        collectCaseFiles(n.children, out);
+      } else if (!n.isDir && n.name.toLowerCase().endsWith(".cases.json")) {
+        out.push(n.relPath);
+      }
+    }
+    return out;
+  }
+
+  async function resolveCaseFilesForThisBug(): Promise<string[]> {
+    const bugPath = editorStore.file?.relPath ?? "";
+    if (bugPath) {
+      try {
+        const linked = await call(RunnerService.FindCaseFilesForBug(bugPath));
+        if (linked && linked.length > 0) return linked;
+      } catch {
+        // Runner plugin may be disabled or unavailable in preview/tests.
+      }
+    }
+    return collectCaseFiles(vaultStore.tree);
+  }
+
+  async function syncCasePassedIfNoOpenBugs(closedCaseIds: readonly number[]): Promise<void> {
+    const bugPath = editorStore.file?.relPath ?? "";
+    if (!bugPath || closedCaseIds.length === 0) return;
+    const unique = [...new Set(closedCaseIds)];
+    for (const caseId of unique) {
+      const stillOpen = bugs.some((b) => !b.done && extractCaseRef(b.title)?.caseId === caseId);
+      if (stillOpen) continue;
+      try {
+        const updated = await call(RunnerService.SyncCaseStatusFromBug(bugPath, caseId, "passed"));
+        if (updated > 0) {
+          editorStore.runnerSyncVersion += 1;
+        }
+      } catch {
+        // Non-fatal: runner plugin may be disabled or no linked cases file exists.
+      }
+    }
+  }
+
+  async function openCaseFromBug(caseId: number): Promise<void> {
+    const files = await resolveCaseFilesForThisBug();
+    if (files.length === 0) {
+      editorStore.saveError = "No .cases.json file found in this vault.";
+      return;
+    }
+    // Prefer the first linked file that contains caseId.
+    for (const f of files) {
+      try {
+        const raw = await call(VaultService.ReadRawText(f));
+        const parsed = parseQase(raw);
+        const found = parsed.doc?.suites.some(function walk(s): boolean {
+          if (s.cases?.some((c) => c.id === caseId)) return true;
+          return (s.suites ?? []).some(walk);
+        });
+        if (found) {
+          await editorStore.jumpToCase(f, caseId);
+          return;
+        }
+      } catch {
+        // Continue checking remaining files.
+      }
+    }
+    editorStore.saveError = `Test case #${caseId} not found in any .cases.json file.`;
+  }
+
+  async function createTestCaseFromBug(bug: BugEntry): Promise<void> {
+    if (extractCaseRef(bug.title)) return;
+    const bugPath = editorStore.file?.relPath ?? "";
+    let linkedFiles: string[] = [];
+    if (bugPath) {
+      try {
+        linkedFiles = (await call(RunnerService.FindCaseFilesForBug(bugPath))) ?? [];
+      } catch {
+        linkedFiles = [];
+      }
+    }
+    const files = linkedFiles.length > 0 ? linkedFiles : collectCaseFiles(vaultStore.tree);
+    if (files.length === 0) {
+      editorStore.saveError = "Create a .cases.json file first to add a test case from this bug.";
+      return;
+    }
+    if (linkedFiles.length === 0 && files.length > 1) {
+      editorStore.saveError =
+        "Multiple .cases.json files found — link this bug file inside the target cases file first.";
+      return;
+    }
+    const targetFile = files[0]!;
+    const openTab = editorStore.tabs.find((t) => t.relPath === targetFile);
+    if (openTab?.dirty) {
+      editorStore.saveError = `Save unsaved changes in ${targetFile} first.`;
+      return;
+    }
+    try {
+      const raw = openTab ? openTab.draftText : await call(VaultService.ReadRawText(targetFile));
+      const parsed = parseQase(raw);
+      if (!parsed.doc) {
+        editorStore.saveError = parsed.error ?? `Could not parse ${targetFile}.`;
+        return;
+      }
+      if (parsed.doc.suites.length === 0) {
+        parsed.doc.suites = [createSuite(nextSuiteId(parsed.doc.suites), "From Bugs")];
+      }
+      const newId = nextCaseId(parsed.doc.suites);
+      const tc = createCaseFromBug(newId, bug);
+      parsed.doc.suites[0]!.cases = [...(parsed.doc.suites[0]!.cases ?? []), tc];
+      const nextJson = serializeQase(parsed.doc);
+      await call(VaultService.WriteFile(targetFile, nextJson));
+      const latestTab = editorStore.tabs.find((t) => t.relPath === targetFile);
+      if (latestTab && !latestTab.dirty) {
+        editorStore.setLoadedText(targetFile, nextJson);
+      }
+      const marker = buildCaseBugKey(newId);
+      bugs = bugs.map((b) => (b.id === bug.id ? { ...b, title: `${marker} ${b.title}` } : b));
+      commit();
+    } catch (e) {
+      editorStore.saveError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  // Handle jump-to-bug requests from the Test Runner panel.
+  $effect(() => {
+    const jump = editorStore.pendingBugJump;
+    const curPath = editorStore.file?.relPath ?? "";
+    if (!jump || jump.relPath !== curPath) return;
+    editorStore.pendingBugJump = null;
+    statusFilter = "all";
+    createdFilter = "";
+    completedFilter = "";
+    const nextSelected: Record<string, boolean> = {};
+    for (const b of bugs) {
+      if (extractCaseRef(b.title)?.caseId === jump.caseId) {
+        nextSelected[b.id] = true;
+      }
+    }
+    if (Object.keys(nextSelected).length > 0) {
+      selectedIds = nextSelected;
+    }
+  });
+
   function toggle(id: string): void {
+    const before = bugs.find((b) => b.id === id);
+    const willComplete = before && !before.done;
+    const ref = willComplete ? extractCaseRef(before.title) : null;
     bugs = bugs.map((b) => (b.id === id ? toggleBugDone(b) : b));
     commit();
+    if (ref) {
+      void syncCasePassedIfNoOpenBugs([ref.caseId]);
+    }
   }
 
   function setSeverity(id: string, severity: BugSeverity): void {
@@ -513,7 +664,20 @@
     bulkConfirm = null;
     if (!action || selectedCount === 0) return;
     if (action === "complete") {
+      const closedCaseIds: number[] = [];
+      for (const b of bugs) {
+        if (selectedIds[b.id] && !b.done) {
+          const ref = extractCaseRef(b.title);
+          if (ref) closedCaseIds.push(ref.caseId);
+        }
+      }
       bugs = bugs.map((b) => (selectedIds[b.id] && !b.done ? toggleBugDone(b) : b));
+      selectedIds = {};
+      commit();
+      if (closedCaseIds.length > 0) {
+        void syncCasePassedIfNoOpenBugs(closedCaseIds);
+      }
+      return;
     } else {
       bugs = bugs.filter((b) => !selectedIds[b.id]);
     }
@@ -859,13 +1023,7 @@
               role="group"
               aria-label="Sort bugs"
             >
-              {#each [
-                { id: "manual", label: "Manual" },
-                { id: "severity", label: "Severity" },
-                { id: "priority", label: "Priority" },
-                { id: "newest", label: "Newest" },
-                { id: "oldest", label: "Oldest" },
-              ] as opt (opt.id)}
+              {#each [{ id: "manual", label: "Manual" }, { id: "severity", label: "Severity" }, { id: "priority", label: "Priority" }, { id: "newest", label: "Newest" }, { id: "oldest", label: "Oldest" }] as opt (opt.id)}
                 <button
                   type="button"
                   onclick={() => setSortBy(opt.id as BugSort)}
@@ -1181,161 +1339,161 @@
             <div
               class="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-3.5 shadow-sm"
             >
-            <span class="text-[12px] font-medium text-text tabular-nums">
-              {selectedCount} selected
-            </span>
+              <span class="text-[12px] font-medium text-text tabular-nums">
+                {selectedCount} selected
+              </span>
 
-            <div class="flex items-center gap-0.5">
-              <button
-                type="button"
-                onclick={selectAllVisible}
-                title="Select all visible"
-                aria-label="Select all"
-                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onclick={selectAllVisible}
+                  title="Select all visible"
+                  aria-label="Select all"
+                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"
                 >
-                  <rect x="3" y="3" width="14" height="14" rx="2" />
-                  <path d="m7 10 2 2 4-4" />
-                  <path d="M7 21h12a2 2 0 0 0 2-2V7" />
-                </svg>
-              </button>
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="14" height="14" rx="2" />
+                    <path d="m7 10 2 2 4-4" />
+                    <path d="M7 21h12a2 2 0 0 0 2-2V7" />
+                  </svg>
+                </button>
 
-              <button
-                type="button"
-                onclick={() => void copyLines(selectedBugs, "selected")}
-                title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-                aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-                class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover {copiedLabel ===
-                'selected'
-                  ? 'text-h2'
-                  : 'text-muted hover:text-text'}"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  {#if copiedLabel === "selected"}
-                    <path d="M20 6 9 17l-5-5" />
-                  {:else}
-                    <rect x="9" y="9" width="13" height="13" rx="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  {/if}
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
-                disabled={exportedState === "saving"}
-                title="Export selected to Markdown (.md) with embedded images"
-                aria-label="Export selected"
-                class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
-                'saved'
-                  ? 'text-h2'
-                  : exportedState === 'error'
-                    ? 'text-danger'
+                <button
+                  type="button"
+                  onclick={() => void copyLines(selectedBugs, "selected")}
+                  title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+                  aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+                  class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover {copiedLabel ===
+                  'selected'
+                    ? 'text-h2'
                     : 'text-muted hover:text-text'}"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
                 >
-                  {#if exportedState === "saved"}
-                    <path d="M20 6 9 17l-5-5" />
-                  {:else}
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <path d="m7 10 5 5 5-5M12 15V3" />
-                  {/if}
-                </svg>
-              </button>
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    {#if copiedLabel === "selected"}
+                      <path d="M20 6 9 17l-5-5" />
+                    {:else}
+                      <rect x="9" y="9" width="13" height="13" rx="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    {/if}
+                  </svg>
+                </button>
 
-              <button
-                type="button"
-                onclick={() => (bulkConfirm = "complete")}
-                disabled={selectedOpenCount === 0}
-                title="Mark selected completed"
-                aria-label="Complete"
-                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+                <button
+                  type="button"
+                  onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
+                  disabled={exportedState === "saving"}
+                  title="Export selected to Markdown (.md) with embedded images"
+                  aria-label="Export selected"
+                  class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+                  'saved'
+                    ? 'text-h2'
+                    : exportedState === 'error'
+                      ? 'text-danger'
+                      : 'text-muted hover:text-text'}"
                 >
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </button>
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    {#if exportedState === "saved"}
+                      <path d="M20 6 9 17l-5-5" />
+                    {:else}
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <path d="m7 10 5 5 5-5M12 15V3" />
+                    {/if}
+                  </svg>
+                </button>
 
-              <button
-                type="button"
-                onclick={() => (bulkConfirm = "delete")}
-                title="Delete selected"
-                aria-label="Delete"
-                class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/15 hover:text-danger"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+                <button
+                  type="button"
+                  onclick={() => (bulkConfirm = "complete")}
+                  disabled={selectedOpenCount === 0}
+                  title="Mark selected completed"
+                  aria-label="Complete"
+                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
                 >
-                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                </svg>
-              </button>
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                </button>
 
-              <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
-
-              <button
-                type="button"
-                onclick={clearSelection}
-                title="Clear selection (Esc)"
-                aria-label="Clear"
-                class="flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-text"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  aria-hidden="true"
+                <button
+                  type="button"
+                  onclick={() => (bulkConfirm = "delete")}
+                  title="Delete selected"
+                  aria-label="Delete"
+                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/15 hover:text-danger"
                 >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                  </svg>
+                </button>
+
+                <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
+
+                <button
+                  type="button"
+                  onclick={clearSelection}
+                  title="Clear selection (Esc)"
+                  aria-label="Clear"
+                  class="flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-text"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         {/if}
@@ -1457,6 +1615,22 @@
                       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                       {@html renderInlineMarkdown(bug.title)}
                     </button>
+                    {@const linkedCase = extractCaseRef(bug.title)}
+                    {#if linkedCase}
+                      <button
+                        type="button"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          void openCaseFromBug(linkedCase.caseId);
+                        }}
+                        title="Open test case #{linkedCase.caseId}"
+                        class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent transition-colors hover:bg-accent/20"
+                      >
+                        #{linkedCase.caseId}{linkedCase.stepPos !== undefined
+                          ? `:S${linkedCase.stepPos}`
+                          : ""}
+                      </button>
+                    {/if}
                   {/if}
 
                   <!-- Inline click-to-edit Severity badge/picker (zero wasted vertical space) -->
@@ -1542,11 +1716,7 @@
                   {@const flags = shareState[bugShareKey(bug)]}
                   <div class="flex shrink-0 items-center gap-1">
                     {#if flags?.copied}
-                      <span
-                        class="inline-flex text-accent/80"
-                        title="Copied"
-                        aria-label="Copied"
-                      >
+                      <span class="inline-flex text-accent/80" title="Copied" aria-label="Copied">
                         <svg
                           class="h-3 w-3"
                           viewBox="0 0 24 24"
@@ -1614,6 +1784,33 @@
                   </div>
                 {:else}
                   <div class="flex shrink-0 items-center gap-0.5">
+                    {#if !extractCaseRef(bug.title)}
+                      <button
+                        type="button"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          void createTestCaseFromBug(bug);
+                        }}
+                        onmousedown={(e) => e.stopPropagation()}
+                        class="cursor-pointer rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-accent"
+                        title="Create test case from this bug"
+                        aria-label="Create test case from {bug.title}"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 11 3 3L22 4" />
+                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                        </svg>
+                      </button>
+                    {/if}
                     <input
                       id="bug-attach-{bug.id}"
                       type="file"

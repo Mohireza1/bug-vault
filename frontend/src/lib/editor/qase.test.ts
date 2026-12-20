@@ -100,9 +100,9 @@ describe("qase schema module", () => {
     const base = caseContentFingerprint(tc);
 
     // Metadata-only changes keep the exact same fingerprint.
-    expect(caseContentFingerprint({ ...tc, priority: "low", severity: "minor", tags: ["smoke"] })).toBe(
-      base,
-    );
+    expect(
+      caseContentFingerprint({ ...tc, priority: "low", severity: "minor", tags: ["smoke"] }),
+    ).toBe(base);
 
     // Step / precondition changes alter the fingerprint.
     expect(caseContentFingerprint({ ...tc, preconditions: "changed" })).not.toBe(base);

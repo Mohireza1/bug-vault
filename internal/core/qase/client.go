@@ -1,3 +1,4 @@
+// Package qase provides a minimal REST client, configuration, and sync diffing for Qase.
 package qase
 
 import (
@@ -24,13 +25,13 @@ const (
 var ErrUnauthorized = errors.New("invalid or unauthorized Qase API token")
 
 // ErrNotFound is returned when the requested project, suite, or run is missing.
-var ErrNotFound = errors.New("Qase resource not found")
+var ErrNotFound = errors.New("qase resource not found")
 
 // ErrRateLimited is returned when Qase responds with HTTP 429.
-var ErrRateLimited = errors.New("Qase API rate limit exceeded")
+var ErrRateLimited = errors.New("qase API rate limit exceeded")
 
 // ErrMissingToken is returned when calling the API without a configured token.
-var ErrMissingToken = errors.New("Qase API token is not configured")
+var ErrMissingToken = errors.New("qase API token is not configured")
 
 // Client is a minimal stdlib HTTP client for the Qase REST API v1.
 type Client struct {
@@ -107,11 +108,12 @@ type PushRunSummary struct {
 	Created bool  `json:"created"`
 }
 
-// Exported JSON document matching Bug Vault's lossless *.cases.json schema.
+// ExportDocument represents a lossless *.cases.json document exported from Qase.
 type ExportDocument struct {
 	Suites []ExportSuite `json:"suites"`
 }
 
+// ExportSuite represents a test suite node in an ExportDocument.
 type ExportSuite struct {
 	ID            int64         `json:"id"`
 	Title         string        `json:"title"`
@@ -121,6 +123,7 @@ type ExportSuite struct {
 	Cases         []ExportCase  `json:"cases"`
 }
 
+// ExportStep represents a single step (with optional nested steps) in an ExportCase.
 type ExportStep struct {
 	Position       int          `json:"position"`
 	Action         string       `json:"action"`
@@ -129,6 +132,7 @@ type ExportStep struct {
 	Steps          []ExportStep `json:"steps"`
 }
 
+// ExportCase represents a test case entry in an ExportSuite.
 type ExportCase struct {
 	ID             int64        `json:"id"`
 	Title          string       `json:"title"`

@@ -23,6 +23,28 @@ class EditorStore {
   dirty = $state(false);
   loading = $state(false);
   saving = $state(false);
+  // Cross-file jump targets for two-way case <-> bug navigation.
+  pendingCaseJump = $state<{ relPath: string; caseId: number } | null>(null);
+  pendingBugJump = $state<{ relPath: string; caseId: number } | null>(null);
+  // Bumped whenever a bug-tracker action updates test-runs.json on disk.
+  runnerSyncVersion = $state(0);
+
+  async jumpToCase(relPath: string, caseId: number): Promise<void> {
+    this.pendingCaseJump = { relPath, caseId };
+    await this.open(relPath);
+    if (this.file?.relPath !== relPath) {
+      this.pendingCaseJump = null;
+    }
+  }
+
+  async jumpToBugForCase(relPath: string, caseId: number): Promise<void> {
+    this.pendingBugJump = { relPath, caseId };
+    await this.open(relPath);
+    if (this.file?.relPath !== relPath) {
+      this.pendingBugJump = null;
+    }
+  }
+
   saveError = $state<string | null>(null);
   savedAt = $state<number | null>(null);
   copied = $state(false);
@@ -458,7 +480,8 @@ class EditorStore {
               : file.type === "image/bmp"
                 ? ".bmp"
                 : ".png";
-      const fileName = file.name && file.name.includes(".") ? file.name : `screenshot${extFromMime}`;
+      const fileName =
+        file.name && file.name.includes(".") ? file.name : `screenshot${extFromMime}`;
       const relPath = await call(VaultService.SaveAttachment(fileName, base64));
       await vaultStore.refreshTree();
       return { relPath, dataUrl };

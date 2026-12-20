@@ -41,6 +41,8 @@
     onRerunFailed?: () => void;
     onSetStatusFilter?: (status: QaseRunStatus | "all") => void;
     onEditCase: (caseId: number) => void;
+    onCasePassed?: (caseId: number) => void;
+    onOpenLinkedBug?: (caseId: number) => void;
     onLogBug?: (
       bugKey: string,
       title: string,
@@ -71,13 +73,13 @@
     onRerunFailed,
     onSetStatusFilter,
     onEditCase,
+    onCasePassed,
+    onOpenLinkedBug,
     onLogBug,
   }: Props = $props();
 
   let confirmingDeleteRun = $state(false);
-  const activeRun = $derived(
-    activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null,
-  );
+  const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
   const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
 
   let expandedPreview = $state<Record<number, boolean>>({});
@@ -108,9 +110,7 @@
   }
 
   const visibleCases = $derived(flatCases.filter(matchesCase));
-  const scopeCases = $derived(
-    matchesScopeCase ? flatCases.filter(matchesScopeCase) : flatCases,
-  );
+  const scopeCases = $derived(matchesScopeCase ? flatCases.filter(matchesScopeCase) : flatCases);
   const summary = $derived(summarizeRun(scopeCases, runMap));
   const totalSummary = $derived(summarizeRun(flatCases, runMap));
   const visibleSummary = $derived(summarizeRun(visibleCases, runMap));
@@ -236,6 +236,9 @@
     nextState.updatedAt = new Date().toISOString();
     const nextRunMap: QaseRunMap = { ...runMap, [id]: nextState };
     onUpdateRun(nextRunMap);
+    if (status === "passed") {
+      onCasePassed?.(id);
+    }
     if (advance && navList.length > 0) {
       const startIdx = activeNavIndex >= 0 ? activeNavIndex + 1 : 0;
       let target: QaseFlatCase | null = null;
@@ -972,6 +975,7 @@
         onAppendAttachments={appendAttachments}
         {onLogBug}
         onResetCase={resetActiveCase}
+        {onOpenLinkedBug}
         onToggleAutoAdvance={() => (autoAdvance = !autoAdvance)}
         onPrev={goPrev}
         onNext={goNext}

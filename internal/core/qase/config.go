@@ -115,6 +115,7 @@ func (c Config) View() ConfigView {
 	}
 }
 
+// ValidateBaseURL normalizes and validates a Qase API base URL.
 func ValidateBaseURL(raw string) (string, error) {
 	u := normalizeBaseURL(raw)
 	parsed, err := url.Parse(u)
@@ -132,9 +133,9 @@ func ValidateBaseURL(raw string) (string, error) {
 		if host == "localhost" || host == "127.0.0.1" || host == "::1" {
 			return u, nil
 		}
-		return "", errors.New("Qase API URL must use https://")
+		return "", errors.New("qase API URL must use https://")
 	default:
-		return "", errors.New("Qase API URL must use https://")
+		return "", errors.New("qase API URL must use https://")
 	}
 }
 

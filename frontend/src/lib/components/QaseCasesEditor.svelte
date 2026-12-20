@@ -25,11 +25,14 @@
   } from "../editor/qase";
   import {
     createBug,
+    formatTimestamp,
     parseBugFile,
     serializeBugFile,
+    toggleBugDone,
     type BugPriority,
     type BugSeverity,
   } from "../editor/bugs";
+  import { extractCaseRef } from "../editor/caseLinks";
   import {
     QaseService,
     RunnerService,
@@ -97,9 +100,7 @@
     }));
   }
 
-  function hydrateRunsFromBackend(
-    list: readonly TestRunRecordDTO[] | null | undefined,
-  ): TestRun[] {
+  function hydrateRunsFromBackend(list: readonly TestRunRecordDTO[] | null | undefined): TestRun[] {
     if (!list || list.length === 0) return [];
     const out: TestRun[] = [];
     for (const dto of list) {
@@ -393,6 +394,86 @@
 
   let bugWriteQueue: Promise<void> = Promise.resolve();
 
+  let lastRunnerSyncVersion = editorStore.runnerSyncVersion;
+
+  $effect(() => {
+    const version = editorStore.runnerSyncVersion;
+    if (version === lastRunnerSyncVersion) return;
+    lastRunnerSyncVersion = version;
+    if (!fileRelPath || !pluginsStore.isEnabled("test-runner") || runnerDirty) return;
+    void call(RunnerService.GetRunsState(fileRelPath))
+      .then((st) => {
+        if (runnerDirty) return;
+        const hydrated = hydrateRunsFromBackend(st.runs);
+        if (hydrated.length === 0) return;
+        runs = hydrated;
+        const nextActiveId =
+          st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
+            ? st.activeRunId
+            : hydrated[0]!.id;
+        activeRunId = nextActiveId;
+        const active = hydrated.find((r) => r.id === nextActiveId);
+        if (active) runMap = active.results;
+      })
+      .catch(() => {
+        // Ignore refresh failures in browser preview / tests.
+      });
+  });
+
+  function closeBugsForCase(caseId: number): Promise<void> {
+    const bugPath = effectiveLinkedBugFile;
+    if (!bugPath) return Promise.resolve();
+    const run = async (): Promise<void> => {
+      try {
+        const openTab = editorStore.tabs.find((t) => t.relPath === bugPath);
+        if (openTab?.dirty) return;
+        const raw = openTab ? openTab.draftText : await call(VaultService.ReadRawText(bugPath));
+        const parsed = parseBugFile(raw);
+        let changed = false;
+        const now = formatTimestamp();
+        const nextBugs = parsed.bugs.map((b) => {
+          if (b.done) return b;
+          const ref = extractCaseRef(b.title);
+          if (ref?.caseId !== caseId) return b;
+          changed = true;
+          const toggled = toggleBugDone(b);
+          return toggled.completed ? toggled : { ...toggled, completed: now };
+        });
+        if (!changed) return;
+        const serialized = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
+        await call(VaultService.WriteFile(bugPath, serialized));
+        const latestTab = editorStore.tabs.find((t) => t.relPath === bugPath);
+        if (latestTab && !latestTab.dirty) {
+          editorStore.setLoadedText(bugPath, serialized);
+        }
+      } catch {
+        // Non-fatal: keep runner flow smooth if linked bug file cannot be updated.
+      }
+    };
+    bugWriteQueue = bugWriteQueue.then(run, run);
+    return bugWriteQueue;
+  }
+
+  $effect(() => {
+    const jump = editorStore.pendingCaseJump;
+    if (!jump || jump.relPath !== fileRelPath) return;
+    editorStore.pendingCaseJump = null;
+    priorityFilter = "all";
+    statusFilter = "all";
+    query = "";
+    const inActiveScope =
+      !activeRun?.scopeCaseIds ||
+      activeRun.scopeCaseIds.length === 0 ||
+      activeRun.scopeCaseIds.includes(jump.caseId);
+    if (runnerEnabled && inActiveScope) {
+      mode = "preview";
+      runnerCaseId = jump.caseId;
+    } else {
+      mode = "rich";
+      expandedCases[jump.caseId] = true;
+    }
+  });
+
   async function logBugEntry(
     bugKey: string,
     title: string,
@@ -584,9 +665,7 @@
   let activeRunId = $state<string | null>("initial-run");
   let newRunModalOpen = $state(false);
   const runnerEnabled = $derived(pluginsStore.isEnabled("test-runner"));
-  const activeRun = $derived(
-    activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null,
-  );
+  const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
   const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
 
   $effect(() => {
@@ -1345,30 +1424,30 @@
         aria-label="Test cases view mode"
       >
         {#if runnerEnabled}
-        <button
-          type="button"
-          onclick={() => switchMode("preview")}
-          aria-pressed={mode === "preview"}
-          class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors {mode ===
-          'preview'
-            ? 'bg-surface text-text'
-            : 'text-subtle hover:text-text'}"
-        >
-          <svg
-            class="h-3 w-3"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <button
+            type="button"
+            onclick={() => switchMode("preview")}
+            aria-pressed={mode === "preview"}
+            class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors {mode ===
+            'preview'
+              ? 'bg-surface text-text'
+              : 'text-subtle hover:text-text'}"
           >
-            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-          Preview
-        </button>
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Preview
+          </button>
         {/if}
         <button
           type="button"
@@ -1468,6 +1547,12 @@
       onRerunFailed={rerunFailed}
       onSetStatusFilter={(s) => (statusFilter = s)}
       onEditCase={editCaseFromPreview}
+      onCasePassed={(caseId) => void closeBugsForCase(caseId)}
+      onOpenLinkedBug={(caseId) => {
+        if (effectiveLinkedBugFile) {
+          void editorStore.jumpToBugForCase(effectiveLinkedBugFile, caseId);
+        }
+      }}
       onLogBug={logBugEntry}
     />
   {:else}

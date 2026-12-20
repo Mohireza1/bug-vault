@@ -876,7 +876,11 @@ def test_example(page: Page) -> None:
       role="region"
       aria-label="Sources"
     >
-      <div class="flex shrink-0 items-center justify-between px-1.5 {uiStore.sourcesCollapsed ? '' : 'pb-1'}">
+      <div
+        class="flex shrink-0 items-center justify-between px-1.5 {uiStore.sourcesCollapsed
+          ? ''
+          : 'pb-1'}"
+      >
         <button
           type="button"
           onclick={() => uiStore.toggleSourcesCollapsed()}
@@ -1032,156 +1036,156 @@ def test_example(page: Page) -> None:
       </div>
 
       {#if !uiStore.sourcesCollapsed}
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        {#if vaultStore.sources.length === 0}
-          <p class="px-2 py-1 text-[11.5px] text-subtle">No linked sources.</p>
-        {:else}
-          {#each vaultStore.sources as src (src.id)}
-            {@const key = `@src/${src.id}`}
-            {@const isOpen = !!vaultStore.expanded[key]}
-            <div role="none">
-              <div
-                class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
-                  key && !src.isDir
-                  ? 'bg-surface text-text'
-                  : 'text-muted hover:bg-hover/80 hover:text-text'}"
-                title={src.path}
-              >
-                <button
-                  type="button"
-                  role="treeitem"
-                  aria-selected={!src.isDir && vaultStore.selectedPath === key}
-                  aria-expanded={src.isDir ? isOpen : undefined}
-                  aria-level={1}
-                  tabindex={-1}
-                  data-tree-path={key}
-                  data-tree-dir={src.isDir ? "true" : "false"}
-                  onclick={() => {
-                    if (src.isDir) {
-                      vaultStore.toggleDir(key);
-                    } else {
-                      vaultStore.selectNode(key);
-                      standardsStore.viewOpen = false;
-                      void editorStore.open(key);
-                    }
-                  }}
-                  class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                >
-                  {#if src.isDir}
-                    <svg
-                      class="h-3 w-3 shrink-0 text-subtle transition-transform {isOpen
-                        ? 'rotate-90'
-                        : ''}"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                    <svg
-                      class="h-3.5 w-3.5 shrink-0 {src.missing ? 'text-danger' : 'text-h2'}"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                    </svg>
-                  {:else}
-                    <svg
-                      class="ml-4 h-3.5 w-3.5 shrink-0 {src.missing
-                        ? 'text-danger'
-                        : 'text-accent'}"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-                      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-                    </svg>
-                  {/if}
-                  <span class="truncate">{src.name}</span>
-                  {#if src.missing}
-                    <span class="shrink-0 text-[10px] text-danger">(missing)</span>
-                  {/if}
-                </button>
-
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          {#if vaultStore.sources.length === 0}
+            <p class="px-2 py-1 text-[11.5px] text-subtle">No linked sources.</p>
+          {:else}
+            {#each vaultStore.sources as src (src.id)}
+              {@const key = `@src/${src.id}`}
+              {@const isOpen = !!vaultStore.expanded[key]}
+              <div role="none">
                 <div
-                  class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                  class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
+                    key && !src.isDir
+                    ? 'bg-surface text-text'
+                    : 'text-muted hover:bg-hover/80 hover:text-text'}"
+                  title={src.path}
                 >
                   <button
                     type="button"
-                    onclick={() => copyPath(src.path)}
-                    class="rounded p-0.5 text-subtle hover:bg-border hover:text-text"
-                    title="Copy source path"
-                    aria-label="Copy path for {src.name}"
+                    role="treeitem"
+                    aria-selected={!src.isDir && vaultStore.selectedPath === key}
+                    aria-expanded={src.isDir ? isOpen : undefined}
+                    aria-level={1}
+                    tabindex={-1}
+                    data-tree-path={key}
+                    data-tree-dir={src.isDir ? "true" : "false"}
+                    onclick={() => {
+                      if (src.isDir) {
+                        vaultStore.toggleDir(key);
+                      } else {
+                        vaultStore.selectNode(key);
+                        standardsStore.viewOpen = false;
+                        void editorStore.open(key);
+                      }
+                    }}
+                    class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                   >
-                    <svg
-                      class="h-3 w-3"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="9" y="9" width="13" height="13" rx="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    </svg>
+                    {#if src.isDir}
+                      <svg
+                        class="h-3 w-3 shrink-0 text-subtle transition-transform {isOpen
+                          ? 'rotate-90'
+                          : ''}"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                      <svg
+                        class="h-3.5 w-3.5 shrink-0 {src.missing ? 'text-danger' : 'text-h2'}"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                      </svg>
+                    {:else}
+                      <svg
+                        class="ml-4 h-3.5 w-3.5 shrink-0 {src.missing
+                          ? 'text-danger'
+                          : 'text-accent'}"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                      </svg>
+                    {/if}
+                    <span class="truncate">{src.name}</span>
+                    {#if src.missing}
+                      <span class="shrink-0 text-[10px] text-danger">(missing)</span>
+                    {/if}
                   </button>
-                  <button
-                    type="button"
-                    onclick={() => void vaultStore.removeSource(src.id)}
-                    class="rounded p-0.5 text-subtle hover:bg-danger/15 hover:text-danger"
-                    title="Unlink source"
-                    aria-label="Unlink {src.name}"
-                  >
-                    <svg
-                      class="h-3 w-3"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                      stroke-linecap="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 6 6 18M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
 
-              {#if isOpen && !src.missing}
-                <div role="group">
-                  {#each src.children ?? [] as child (child.relPath)}
-                    <FileTreeNode
-                      node={child}
-                      depth={1}
-                      tabbablePath={vaultStore.selectedPath ?? firstPath}
-                      readonly={true}
-                      {pendingAction}
-                      onActionConsumed={clearPendingAction}
-                    />
-                  {/each}
+                  <div
+                    class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                  >
+                    <button
+                      type="button"
+                      onclick={() => copyPath(src.path)}
+                      class="rounded p-0.5 text-subtle hover:bg-border hover:text-text"
+                      title="Copy source path"
+                      aria-label="Copy path for {src.name}"
+                    >
+                      <svg
+                        class="h-3 w-3"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="9" y="9" width="13" height="13" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => void vaultStore.removeSource(src.id)}
+                      class="rounded p-0.5 text-subtle hover:bg-danger/15 hover:text-danger"
+                      title="Unlink source"
+                      aria-label="Unlink {src.name}"
+                    >
+                      <svg
+                        class="h-3 w-3"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-              {/if}
-            </div>
-          {/each}
-        {/if}
-      </div>
+
+                {#if isOpen && !src.missing}
+                  <div role="group">
+                    {#each src.children ?? [] as child (child.relPath)}
+                      <FileTreeNode
+                        node={child}
+                        depth={1}
+                        tabbablePath={vaultStore.selectedPath ?? firstPath}
+                        readonly={true}
+                        {pendingAction}
+                        onActionConsumed={clearPendingAction}
+                      />
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
