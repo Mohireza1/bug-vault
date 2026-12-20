@@ -105,7 +105,11 @@
   // When changing the priority/search filter while the runner is open, jump to
   // the first matching case instead of closing the runner.
   $effect(() => {
-    if (runnerCaseId === null || visibleCases.length === 0) return;
+    if (runnerCaseId === null) return;
+    if (visibleCases.length === 0) {
+      onCloseRunner();
+      return;
+    }
     if (!visibleCases.some((c) => c.tc.id === runnerCaseId)) {
       onOpenRunner(visibleCases[0]!.tc.id);
     }
@@ -207,6 +211,7 @@
     const id = activeFlatCase.tc.id;
     const nextState = ensureCaseState(id);
     nextState.note = note;
+    nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
   }
 
@@ -215,6 +220,7 @@
     const id = activeFlatCase.tc.id;
     const nextState = ensureCaseState(id);
     nextState.stepNotes = { ...(nextState.stepNotes ?? {}), [stepIndex]: note };
+    nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
   }
 
@@ -621,9 +627,11 @@
       onkeydown={(e) => {
         if (e.key === "ArrowLeft") {
           e.preventDefault();
+          e.stopPropagation();
           uiStore.setRunnerWidth(uiStore.runnerWidth + 24);
         } else if (e.key === "ArrowRight") {
           e.preventDefault();
+          e.stopPropagation();
           uiStore.setRunnerWidth(uiStore.runnerWidth - 24);
         }
       }}

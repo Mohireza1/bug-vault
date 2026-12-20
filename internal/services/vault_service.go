@@ -37,11 +37,14 @@ type FileChangedEvent struct {
 
 // VaultService exposes vault switching, creation, and in-app file tree actions.
 type VaultService struct {
-	mu       sync.Mutex
-	dataDir  string
-	pickDir  DirPicker
-	pickFile DirPicker
-	watcher  *vault.FileWatcher
+	mu          sync.Mutex
+	watchMu     sync.Mutex
+	watchSeq    uint64
+	treeSyncSeq uint64
+	dataDir     string
+	pickDir     DirPicker
+	pickFile    DirPicker
+	watcher     *vault.FileWatcher
 }
 
 // TreeSnapshot is the lightweight payload returned when refreshing only the
@@ -113,9 +116,26 @@ func treeWatchRoots(activePath string) []string {
 }
 
 func (s *VaultService) syncTreeRootsLocked(activePath string) {
-	if s.watcher != nil {
-		s.watcher.SetTreeRoots(treeWatchRoots(activePath))
+	w := s.watcher
+	if w == nil {
+		return
 	}
+	s.treeSyncSeq++
+	seq := s.treeSyncSeq
+	// Run disk walk + fsnotify registration asynchronously outside s.mu so
+	// other VaultService RPCs are never blocked.
+	go func() {
+		roots := treeWatchRoots(activePath)
+		s.watchMu.Lock()
+		defer s.watchMu.Unlock()
+		s.mu.Lock()
+		stale := seq != s.treeSyncSeq || s.watcher != w
+		s.mu.Unlock()
+		if stale {
+			return
+		}
+		w.SetTreeRoots(roots)
+	}()
 }
 
 // TreeAndSources returns only the active vault file tree and linked sources.
@@ -131,9 +151,9 @@ func (s *VaultService) TreeAndSources() (TreeSnapshot, error) {
 			Sources:    []vault.SourceNode{},
 		}, nil
 	}
-	tree := []vault.Node{}
-	if t, err := vault.BuildTree(reg.ActivePath); err == nil {
-		tree = t
+	tree, err := vault.BuildTree(reg.ActivePath)
+	if err != nil {
+		return TreeSnapshot{}, mapVaultError(err)
 	}
 	sources := vault.BuildSourceTrees(vault.ReadSources(reg.ActivePath))
 	return TreeSnapshot{
@@ -151,31 +171,44 @@ func (s *VaultService) WatchFiles(relPaths []string) error {
 		s.mu.Unlock()
 		return nil
 	}
+	s.watchSeq++
+	seq := s.watchSeq
 	reg := vault.LoadRegistry(s.dataDir)
 	active := reg.ActivePath
 	s.mu.Unlock()
 
-	if active == "" || len(relPaths) == 0 {
-		w.Clear()
-		return nil
+	var targets []vault.FileWatchTarget
+	if active != "" && len(relPaths) > 0 {
+		targets = make([]vault.FileWatchTarget, 0, len(relPaths))
+		for _, rel := range relPaths {
+			if rel == "" {
+				continue
+			}
+			base, inner, err := vault.ResolveTarget(active, rel)
+			if err != nil {
+				continue
+			}
+			full, err := vault.ResolveFilePath(base, inner)
+			if err != nil {
+				continue
+			}
+			targets = append(targets, vault.FileWatchTarget{RelPath: rel, FullPath: full})
+		}
 	}
 
-	targets := make([]vault.FileWatchTarget, 0, len(relPaths))
-	for _, rel := range relPaths {
-		if rel == "" {
-			continue
-		}
-		base, inner, err := vault.ResolveTarget(active, rel)
-		if err != nil {
-			continue
-		}
-		full, err := vault.ResolveFilePath(base, inner)
-		if err != nil {
-			continue
-		}
-		targets = append(targets, vault.FileWatchTarget{RelPath: rel, FullPath: full})
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	s.mu.Lock()
+	stale := seq != s.watchSeq || s.watcher != w
+	s.mu.Unlock()
+	if stale {
+		return nil
 	}
-	w.SetTargets(targets)
+	if len(targets) == 0 {
+		w.Clear()
+	} else {
+		w.SetTargets(targets)
+	}
 	return nil
 }
 

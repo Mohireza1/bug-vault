@@ -36,6 +36,7 @@ class VaultStore {
   private onRenameEntry: ((oldRel: string, newRel: string) => void) | null = null;
   private onDeletePrefix: ((prefix: string) => string | null) | null = null;
   private refreshInFlight = false;
+  private refreshQueued = false;
   private stateSeq = 0;
 
   activeVault = $derived(this.vaults.find((v) => v.path === this.activePath) ?? null);
@@ -248,7 +249,11 @@ class VaultStore {
   }
 
   async refreshTree(silent = false): Promise<void> {
-    if (!this.activePath || this.refreshInFlight) return;
+    if (!this.activePath) return;
+    if (this.refreshInFlight) {
+      this.refreshQueued = true;
+      return;
+    }
     const seq = this.stateSeq;
     const startedVault = this.activePath;
     this.refreshInFlight = true;
@@ -266,6 +271,12 @@ class VaultStore {
       }
     } finally {
       this.refreshInFlight = false;
+      if (this.refreshQueued) {
+        this.refreshQueued = false;
+        if (this.activePath) {
+          void this.refreshTree(true);
+        }
+      }
     }
   }
 

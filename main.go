@@ -132,6 +132,10 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		logger.Error("app exited with error", "err", err)
+		if stopWatcher != nil {
+			stopWatcher()
+		}
+		_ = closeLog.Close()
 		os.Exit(1)
 	}
 }

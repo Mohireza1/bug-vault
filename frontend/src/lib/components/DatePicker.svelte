@@ -3,6 +3,7 @@
     value?: string;
     placeholder?: string;
     ariaLabel?: string;
+    align?: "start" | "end";
     class?: string;
   }
 
@@ -10,6 +11,7 @@
     value = $bindable(""),
     placeholder = "Pick date",
     ariaLabel = "Date",
+    align = "start",
     class: className = "",
   }: Props = $props();
 
@@ -123,17 +125,19 @@
 <svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
 
 <div bind:this={rootEl} class="relative inline-flex {className}">
-  <button
-    type="button"
-    onclick={toggleOpen}
-    aria-label={ariaLabel}
-    aria-expanded={open}
-    aria-haspopup="dialog"
-    class="inline-flex h-7 w-full min-w-[126px] items-center justify-between gap-1.5 rounded-md border border-border bg-bg px-2 font-mono text-[11px] transition-colors hover:border-subtle focus:border-accent focus:outline-none {value
-      ? 'text-text'
-      : 'text-subtle'}"
+  <div
+    class="inline-flex h-7 w-full min-w-[126px] items-center justify-between gap-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] transition-colors focus-within:border-accent hover:border-subtle"
   >
-    <span class="flex items-center gap-1.5 truncate">
+    <button
+      type="button"
+      onclick={toggleOpen}
+      aria-label={value ? `${ariaLabel}: ${value}` : ariaLabel}
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      class="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left focus:outline-none {value
+        ? 'text-text'
+        : 'text-subtle'}"
+    >
       <svg
         class="h-3 w-3 shrink-0 opacity-75"
         viewBox="0 0 24 24"
@@ -147,30 +151,29 @@
         <rect x="3" y="4" width="18" height="18" rx="2" />
         <path d="M16 2v4M8 2v4M3 10h18" />
       </svg>
-      <span>{value || placeholder}</span>
-    </span>
+      <span class="truncate">{value || placeholder}</span>
+    </button>
     {#if value}
-      <span
-        role="button"
-        tabindex="-1"
+      <button
+        type="button"
         onclick={clear}
-        onkeydown={(e) => {
-          if (e.key === "Enter" || e.key === " ") clear();
-        }}
         title="Clear date"
         aria-label="Clear {ariaLabel}"
-        class="rounded px-0.5 text-subtle hover:bg-hover hover:text-text"
+        class="shrink-0 rounded px-0.5 text-subtle hover:bg-hover hover:text-text"
       >
         ×
-      </span>
+      </button>
     {/if}
-  </button>
+  </div>
 
   {#if open}
     <div
       role="dialog"
       aria-label="{ariaLabel} calendar"
-      class="absolute top-full left-0 z-50 mt-1.5 w-[236px] rounded-lg border border-border bg-sidebar p-2.5 shadow-2xl"
+      class="absolute top-full z-50 mt-1.5 w-[236px] rounded-lg border border-border bg-sidebar p-2.5 shadow-2xl {align ===
+      'end'
+        ? 'right-0'
+        : 'left-0'}"
     >
       <div class="mb-2 flex items-center justify-between">
         <button

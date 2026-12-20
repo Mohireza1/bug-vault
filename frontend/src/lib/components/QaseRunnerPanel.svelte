@@ -62,10 +62,12 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let scrollEl = $state<HTMLDivElement | null>(null);
   let logStatus = $state<Record<string, "saving" | "logged" | string>>({});
-  let logTimers: ReturnType<typeof setTimeout>[] = [];
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const logTimers = new Set<ReturnType<typeof setTimeout>>();
 
   async function submitBug(key: string, title: string): Promise<void> {
     if (!onLogBug || !linkedBugFile) return;
+    if (logStatus[key] === "saving") return;
     const text = title.trim();
     if (!text) return;
     logStatus[key] = "saving";
@@ -76,11 +78,12 @@
     }
     logStatus[key] = "logged";
     const t = setTimeout(() => {
+      logTimers.delete(t);
       if (logStatus[key] === "logged") {
         delete logStatus[key];
       }
     }, 2200);
-    logTimers.push(t);
+    logTimers.add(t);
   }
 
   const tc = $derived(flatCase.tc);
@@ -93,7 +96,8 @@
   const hasCaseProgress = $derived(
     runState.status !== "untested" ||
       !!runState.note?.trim() ||
-      Object.values(runState.steps).some((s) => s !== "untested"),
+      Object.values(runState.steps).some((s) => s !== "untested") ||
+      Object.values(runState.stepNotes ?? {}).some((n) => n.trim() !== ""),
   );
 
   $effect(() => {
@@ -105,6 +109,7 @@
   onDestroy(() => {
     if (copyTimer) clearTimeout(copyTimer);
     for (const t of logTimers) clearTimeout(t);
+    logTimers.clear();
   });
 
   async function copyCaseRef(): Promise<void> {
@@ -121,6 +126,7 @@
   }
 
   function handleWindowKeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented) return;
     if (document.querySelector('[role="dialog"]')) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable='true']")) {
@@ -544,7 +550,14 @@
                       oninput={(e) =>
                         onSetStepNote(sIdx, (e.currentTarget as HTMLTextAreaElement).value)}
                       onkeydown={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && linkedBugFile) {
+                        if (
+                          (e.ctrlKey || e.metaKey) &&
+                          e.key === "Enter" &&
+                          linkedBugFile &&
+                          onLogBug &&
+                          stepNote.trim() &&
+                          logStatus[stepKey] !== "saving"
+                        ) {
                           e.preventDefault();
                           void submitBug(
                             stepKey,
@@ -619,7 +632,14 @@
         value={caseNote}
         oninput={(e) => onSetNote((e.currentTarget as HTMLTextAreaElement).value)}
         onkeydown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && linkedBugFile) {
+          if (
+            (e.ctrlKey || e.metaKey) &&
+            e.key === "Enter" &&
+            linkedBugFile &&
+            onLogBug &&
+            caseNote.trim() &&
+            logStatus[caseKey] !== "saving"
+          ) {
             e.preventDefault();
             void submitBug(caseKey, `[#${tc.id}] ${tc.title} — ${caseNote}`);
           }

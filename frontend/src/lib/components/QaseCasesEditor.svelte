@@ -102,32 +102,51 @@
     }
   }
 
+  let bugWriteQueue: Promise<void> = Promise.resolve();
+
   async function logBugEntry(
     title: string,
     qaseSeverity: string,
     qasePriority: string,
   ): Promise<{ ok: boolean; error?: string }> {
-    const target = linkedBugFile.trim();
+    const target = effectiveLinkedBugFile.trim();
     if (!target) return { ok: false, error: "No bug file linked." };
     const cleanTitle = title.replace(/\s*\n+\s*/g, " ").trim();
     if (!cleanTitle) return { ok: false, error: "Actual behavior note is empty." };
-    try {
-      const fc = await call(VaultService.ReadFile(target));
-      const parsed = parseBugFile(fc.text);
-      const nextBugs = [
-        createBug(cleanTitle, mapQaseSeverity(qaseSeverity), mapQasePriority(qasePriority)),
-        ...parsed.bugs,
-      ];
-      const nextText = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
-      await call(VaultService.WriteFile(target, nextText));
+
+    let result: { ok: boolean; error?: string } = { ok: false, error: "Could not log bug." };
+    const run = async (): Promise<void> => {
       const openTab = editorStore.tabs.find((t) => t.relPath === target);
-      if (openTab && !openTab.dirty) {
-        editorStore.setLoadedText(target, nextText);
+      if (openTab?.dirty) {
+        result = {
+          ok: false,
+          error: "Save the linked bug file before logging a new bug.",
+        };
+        return;
       }
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
-    }
+      try {
+        const fc = await call(VaultService.ReadFile(target));
+        const parsed = parseBugFile(fc.text);
+        const nextBugs = [
+          createBug(cleanTitle, mapQaseSeverity(qaseSeverity), mapQasePriority(qasePriority)),
+          ...parsed.bugs,
+        ];
+        const nextText = serializeBugFile(parsed.headerLines, nextBugs, parsed.trailingLines);
+        await call(VaultService.WriteFile(target, nextText));
+        const latestTab = editorStore.tabs.find((t) => t.relPath === target);
+        if (latestTab && !latestTab.dirty) {
+          editorStore.setLoadedText(target, nextText);
+        }
+        result = { ok: true };
+      } catch (e) {
+        result = { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    };
+
+    const next = bugWriteQueue.then(run, run);
+    bugWriteQueue = next;
+    await next;
+    return result;
   }
   let lastExternalVersion = editorStore.externalVersion;
 
@@ -192,6 +211,9 @@
   let runnerCaseId = $state<number | null>(null);
 
   const availableBugFiles = $derived(collectBugFiles(vaultStore.tree));
+  const effectiveLinkedBugFile = $derived(
+    availableBugFiles.includes(linkedBugFile) ? linkedBugFile : "",
+  );
   let syncModal = $state<"pull" | "push" | null>(null);
   let diffSyncOpen = $state(false);
   let copied = $state(false);
@@ -529,7 +551,7 @@
               />
             </svg>
             <select
-              value={linkedBugFile}
+              value={effectiveLinkedBugFile}
               onchange={(e) => saveBugLink((e.currentTarget as HTMLSelectElement).value)}
               aria-label="Linked bug file"
               class="max-w-[140px] bg-transparent text-[11px] text-text focus:outline-none"
@@ -783,7 +805,7 @@
       {flatCases}
       {runMap}
       {runnerCaseId}
-      {linkedBugFile}
+      linkedBugFile={effectiveLinkedBugFile}
       matchesCase={matchesFlatCase}
       onOpenRunner={(id) => (runnerCaseId = id)}
       onCloseRunner={() => (runnerCaseId = null)}

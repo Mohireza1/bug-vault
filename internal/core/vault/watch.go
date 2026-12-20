@@ -53,7 +53,6 @@ type FileWatcher struct {
 	mu          sync.Mutex
 	entries     map[string]*watchEntry // relPath -> entry
 	byKey       map[string]*watchEntry // normalized fullPath -> entry
-	treeRoots   map[string]bool        // normalized root dirs
 	treeDirs    map[string]string      // normalized dir key -> clean path
 	watchedDirs map[string]string      // normalized dir key -> clean path registered with fsw
 	fileTimers  map[string]*time.Timer // relPath -> debounce timer
@@ -78,7 +77,6 @@ func NewFileWatcher(onChange func(relPath string, deleted bool), onTreeChange fu
 		onTreeChange: onTreeChange,
 		entries:      make(map[string]*watchEntry),
 		byKey:        make(map[string]*watchEntry),
-		treeRoots:    make(map[string]bool),
 		treeDirs:     make(map[string]string),
 		watchedDirs:  make(map[string]string),
 		fileTimers:   make(map[string]*time.Timer),
@@ -131,7 +129,6 @@ func (w *FileWatcher) SetTargets(targets []FileWatchTarget) {
 // (create, remove, rename). Ignored directories (e.g. .git, node_modules,
 // .bugvault) are skipped automatically.
 func (w *FileWatcher) SetTreeRoots(roots []string) {
-	nextRoots := make(map[string]bool, len(roots))
 	nextDirs := make(map[string]string)
 	hitCap := false
 	for _, r := range roots {
@@ -144,7 +141,6 @@ func (w *FileWatcher) SetTreeRoots(roots []string) {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		nextRoots[normWatchKey(clean)] = true
 		if collectWatchDirs(clean, nextDirs, maxWatchedDirs) {
 			hitCap = true
 		}
@@ -155,7 +151,6 @@ func (w *FileWatcher) SetTreeRoots(roots []string) {
 		w.mu.Unlock()
 		return
 	}
-	w.treeRoots = nextRoots
 	w.treeDirs = nextDirs
 	if hitCap && !w.capWarned {
 		w.capWarned = true
@@ -181,17 +176,16 @@ func (w *FileWatcher) MarkWrittenContent(relPath, content string) {
 
 	hash := sha256.Sum256([]byte(content))
 	info, err := os.Stat(fullPath)
+	expectedSize := int64(len(content))
 
 	w.mu.Lock()
 	cur, exists := w.entries[relPath]
-	if exists && cur.key == key {
+	if exists && cur.key == key && err == nil && info.Size() == expectedSize {
 		cur.hash = hash
 		cur.hasHash = true
-		if err == nil {
-			cur.size = info.Size()
-			cur.modTime = info.ModTime().UnixNano()
-			cur.missing = false
-		}
+		cur.size = info.Size()
+		cur.modTime = info.ModTime().UnixNano()
+		cur.missing = false
 	}
 	if timer, has := w.fileTimers[relPath]; has {
 		timer.Stop()
@@ -286,8 +280,11 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 	isContent := ev.Has(fsnotify.Write) || isStruct
 
 	var (
-		matchedRel  string
-		triggerTree bool
+		matchedRel   string
+		triggerTree  bool
+		scanNewDir   bool
+		parentKey    string
+		remainingCap int
 	)
 
 	w.mu.Lock()
@@ -318,29 +315,12 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 	}
 
 	if isStruct && len(w.treeDirs) > 0 {
-		parentKey := normWatchKey(filepath.Dir(cleanPath))
-		if _, watched := w.treeDirs[parentKey]; watched && !isIgnoredPath(cleanPath) {
+		parentKey = normWatchKey(filepath.Dir(cleanPath))
+		if _, watched := w.treeDirs[parentKey]; watched {
 			triggerTree = true
 			if ev.Has(fsnotify.Create) {
-				if info, err := os.Stat(cleanPath); err == nil && info.IsDir() {
-					added := make(map[string]string)
-					if collectWatchDirs(cleanPath, added, maxWatchedDirs-len(w.treeDirs)) && !w.capWarned {
-						w.capWarned = true
-						slog.Warn("file watcher directory cap reached; skipping remaining subdirectories", "maxDirs", maxWatchedDirs)
-					}
-					for dk, clean := range added {
-						if _, exists := w.treeDirs[dk]; !exists {
-							w.treeDirs[dk] = clean
-							if _, reg := w.watchedDirs[dk]; !reg {
-								if err := w.fsw.Add(clean); err != nil {
-									slog.Warn("file watcher add failed", "path", clean, "err", err)
-									continue
-								}
-								w.watchedDirs[dk] = clean
-							}
-						}
-					}
-				}
+				scanNewDir = true
+				remainingCap = maxWatchedDirs - len(w.treeDirs)
 			}
 		}
 	}
@@ -348,10 +328,54 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 	if matchedRel != "" {
 		w.scheduleFileCheckLocked(matchedRel)
 	}
-	if triggerTree {
-		w.scheduleTreeChangeLocked()
-	}
 	w.mu.Unlock()
+
+	// Perform filesystem stat/WalkDir outside w.mu so active writes and RPCs
+	// are never blocked on large directory creations (e.g. git checkout/unzip).
+	if scanNewDir {
+		info, err := os.Stat(cleanPath)
+		if err == nil && info.IsDir() {
+			if isIgnoredDirName(info.Name()) {
+				return
+			}
+			added := make(map[string]string)
+			hitCap := collectWatchDirs(cleanPath, added, remainingCap)
+			w.mu.Lock()
+			if w.closed {
+				w.mu.Unlock()
+				return
+			}
+			if _, stillWatched := w.treeDirs[parentKey]; stillWatched {
+				if hitCap && !w.capWarned {
+					w.capWarned = true
+					slog.Warn("file watcher directory cap reached; skipping remaining subdirectories", "maxDirs", maxWatchedDirs)
+				}
+				for dk, clean := range added {
+					if _, exists := w.treeDirs[dk]; !exists {
+						w.treeDirs[dk] = clean
+						if _, reg := w.watchedDirs[dk]; !reg {
+							if err := w.fsw.Add(clean); err != nil {
+								slog.Warn("file watcher add failed", "path", clean, "err", err)
+								continue
+							}
+							w.watchedDirs[dk] = clean
+						}
+					}
+				}
+				w.scheduleTreeChangeLocked()
+			}
+			w.mu.Unlock()
+			return
+		}
+	}
+
+	if triggerTree {
+		w.mu.Lock()
+		if !w.closed {
+			w.scheduleTreeChangeLocked()
+		}
+		w.mu.Unlock()
+	}
 }
 
 func (w *FileWatcher) scheduleFileCheckLocked(relPath string) {
@@ -401,6 +425,10 @@ func (w *FileWatcher) checkFile(relPath string) {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) && !prev.missing {
 			w.mu.Lock()
+			if w.closed {
+				w.mu.Unlock()
+				return
+			}
 			if cur, exists := w.entries[relPath]; exists && cur.key == prev.key {
 				cur.missing = true
 				cur.hasHash = false
@@ -437,6 +465,10 @@ func (w *FileWatcher) checkFile(relPath string) {
 	}
 
 	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
 	if cur, exists := w.entries[relPath]; exists && cur.key == prev.key {
 		// Guard against a concurrent MarkWrittenContent that already recorded this exact content.
 		if !cur.missing && cur.hasHash && hasHash && cur.hash == hash {
@@ -474,7 +506,7 @@ func collectWatchDirs(root string, out map[string]string, limit int) bool {
 		if !d.IsDir() {
 			return nil
 		}
-		if path != root && ignoredDirNames[d.Name()] {
+		if path != root && isIgnoredDirName(d.Name()) {
 			return filepath.SkipDir
 		}
 		clean := filepath.Clean(path)
@@ -491,8 +523,11 @@ func collectWatchDirs(root string, out map[string]string, limit int) bool {
 	return hitCap
 }
 
-func isIgnoredPath(cleanPath string) bool {
-	return ignoredDirNames[filepath.Base(cleanPath)]
+func isIgnoredDirName(name string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return ignoredDirNames[strings.ToLower(name)]
+	}
+	return ignoredDirNames[name]
 }
 
 func normWatchKey(cleanPath string) string {

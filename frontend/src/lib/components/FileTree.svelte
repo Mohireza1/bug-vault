@@ -7,14 +7,24 @@
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
+  let pendingTreeRefresh = false;
+
   onMount(() => {
     const silentRefresh = (): void => {
       if (document.visibilityState !== "visible") return;
-      if (!vaultStore.activePath || creatingKind || pendingAction) return;
+      if (!vaultStore.activePath) return;
+      if (creatingKind || pendingAction) {
+        pendingTreeRefresh = true;
+        return;
+      }
       void vaultStore.refreshTree(true);
     };
     const unsubTree = onTreeChanged(() => {
-      if (!vaultStore.activePath || creatingKind || pendingAction) return;
+      if (!vaultStore.activePath) return;
+      if (creatingKind || pendingAction) {
+        pendingTreeRefresh = true;
+        return;
+      }
       void vaultStore.refreshTree(true);
     });
     window.addEventListener("focus", silentRefresh);
@@ -22,6 +32,13 @@
       unsubTree();
       window.removeEventListener("focus", silentRefresh);
     };
+  });
+
+  $effect(() => {
+    if (!creatingKind && !pendingAction && pendingTreeRefresh && vaultStore.activePath) {
+      pendingTreeRefresh = false;
+      void vaultStore.refreshTree(true);
+    }
   });
 
   let creatingKind = $state<"file" | "folder" | null>(null);

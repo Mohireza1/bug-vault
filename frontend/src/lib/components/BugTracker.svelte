@@ -43,6 +43,20 @@
   let createdFilter = $state("");
   let completedFilter = $state("");
   let bulkConfirm = $state<"complete" | "delete" | null>(null);
+  let bulkDialogEl = $state<HTMLElement | null>(null);
+  let bulkCancelBtn = $state<HTMLButtonElement | null>(null);
+  let bulkPreviousFocus: HTMLElement | null = null;
+
+  $effect(() => {
+    if (bulkConfirm) {
+      bulkPreviousFocus = document.activeElement as HTMLElement | null;
+      queueMicrotask(() => bulkCancelBtn?.focus());
+    } else if (bulkPreviousFocus) {
+      const target = bulkPreviousFocus;
+      bulkPreviousFocus = null;
+      queueMicrotask(() => target.focus());
+    }
+  });
 
   let newTitle = $state("");
   let newTitleEl = $state<HTMLTextAreaElement | null>(null);
@@ -52,7 +66,8 @@
   function autoResizeNewTitle(): void {
     if (!newTitleEl) return;
     newTitleEl.style.height = "auto";
-    newTitleEl.style.height = `${Math.min(newTitleEl.scrollHeight, 160)}px`;
+    const borderY = newTitleEl.offsetHeight - newTitleEl.clientHeight;
+    newTitleEl.style.height = `${Math.min(newTitleEl.scrollHeight + borderY, 160)}px`;
   }
 
   let editingId = $state<string | null>(null);
@@ -161,11 +176,18 @@
     editorStore.updateText(serializeBugFile(headerLines, bugs, trailingLines));
   }
 
+  $effect(() => {
+    if (selectedCount > 0 && newTitleEl && document.activeElement === newTitleEl) {
+      newTitleEl.blur();
+    }
+  });
+
   function addBug(e?: SubmitEvent): void {
     e?.preventDefault();
     const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
     bugs = [createBug(title, newSeverity, newPriority), ...bugs];
+    if (statusFilter === "done") statusFilter = "open";
     newTitle = "";
     if (newTitleEl) {
       newTitleEl.style.height = "auto";
@@ -327,7 +349,34 @@
     dragArmedId = null;
   }
 
+  function handleWindowPointerDown(e: PointerEvent): void {
+    if (!editingMeta) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-meta-picker]")) return;
+    editingMeta = null;
+  }
+
   function handleWindowKey(e: KeyboardEvent): void {
+    if (bulkConfirm && e.key === "Tab" && bulkDialogEl) {
+      const focusables = Array.from(
+        bulkDialogEl.querySelectorAll<HTMLElement>("button:not([disabled])"),
+      );
+      if (focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!bulkDialogEl.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+      return;
+    }
     if (e.key !== "Escape" || e.defaultPrevented) return;
     if (bulkConfirm) {
       e.preventDefault();
@@ -353,6 +402,11 @@
       headerLines = parsed.headerLines;
       trailingLines = parsed.trailingLines;
       bugs = parsed.bugs;
+      editingId = null;
+      confirmingDeleteId = null;
+      editingMeta = null;
+      selectedIds = {};
+      resetBugDrag();
     }
     mode = next;
   }
@@ -404,6 +458,7 @@
 
 <svelte:window
   onmouseup={handleWindowMouseUp}
+  onpointerdown={handleWindowPointerDown}
   onpointerup={handleWindowMouseUp}
   onpointercancel={handleWindowMouseUp}
   onblur={handleWindowMouseUp}
@@ -632,8 +687,11 @@
               dir="auto"
               oninput={autoResizeNewTitle}
               onkeydown={(e) => {
-                handleFormatShortcut(e, (v) => (newTitle = v));
-                if (e.key === "Enter" && !e.shiftKey) {
+                handleFormatShortcut(e, (v) => {
+                  newTitle = v;
+                  queueMicrotask(autoResizeNewTitle);
+                });
+                if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
                   e.preventDefault();
                   addBug();
                 }
@@ -926,8 +984,13 @@
                       onblur={() => commitEdit(bug.id)}
                       onkeydown={(e) => {
                         handleFormatShortcut(e, (v) => (editValue = v));
-                        if (e.key === "Enter") commitEdit(bug.id);
-                        else if (e.key === "Escape") editingId = null;
+                        if (e.key === "Enter" && !e.isComposing) {
+                          commitEdit(bug.id);
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          editingId = null;
+                        }
                       }}
                       aria-label="Edit bug title"
                       class="h-6 min-w-[160px] flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
@@ -949,6 +1012,7 @@
                   <!-- Inline click-to-edit Severity badge/picker (zero wasted vertical space) -->
                   {#if editingMeta?.id === bug.id && editingMeta.kind === "severity"}
                     <div
+                      data-meta-picker
                       class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
                       role="group"
                       aria-label="Set severity for {bug.title}"
@@ -987,6 +1051,7 @@
                   <!-- Inline click-to-edit Priority badge/picker -->
                   {#if editingMeta?.id === bug.id && editingMeta.kind === "priority"}
                     <div
+                      data-meta-picker
                       class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
                       role="group"
                       aria-label="Set priority for {bug.title}"
@@ -1091,7 +1156,10 @@
     aria-modal="true"
     aria-labelledby="bulk-bug-dialog-title"
   >
-    <div class="w-full max-w-sm rounded-lg border border-border bg-sidebar p-5 shadow-2xl">
+    <div
+      bind:this={bulkDialogEl}
+      class="w-full max-w-sm rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+    >
       <h3 id="bulk-bug-dialog-title" class="text-[14px] font-semibold text-text">
         {bulkConfirm === "delete"
           ? `Delete ${selectedCount} selected bug${selectedCount === 1 ? "" : "s"}?`
@@ -1104,6 +1172,7 @@
       </p>
       <div class="mt-4 flex justify-end gap-2">
         <button
+          bind:this={bulkCancelBtn}
           type="button"
           onclick={() => (bulkConfirm = null)}
           class="h-7 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"

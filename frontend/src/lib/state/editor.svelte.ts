@@ -33,7 +33,8 @@ class EditorStore {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private loadSeq = 0;
   private saveSeq = 0;
-  private reloadSeq = 0;
+  private reloadEpoch = 0;
+  private reloadSeqs: Record<string, number> = Object.create(null);
 
   private syncWatchList(): void {
     const paths = this.tabs.map((t) => t.relPath);
@@ -241,6 +242,8 @@ class EditorStore {
 
   close(): void {
     this.loadSeq++;
+    this.reloadEpoch++;
+    this.reloadSeqs = Object.create(null);
     this.clearSaveTimer();
     this.tabs = [];
     this.file = null;
@@ -260,11 +263,9 @@ class EditorStore {
 
     if (deleted) {
       const msg = "File was removed externally.";
-      if (tab.dirty || isActive) {
-        this.tabs[idx] = { ...tab, externalConflict: msg };
-        if (isActive) {
-          this.externalConflict = msg;
-        }
+      this.tabs[idx] = { ...tab, externalConflict: msg };
+      if (isActive) {
+        this.externalConflict = msg;
       }
       return;
     }
@@ -278,10 +279,11 @@ class EditorStore {
       return;
     }
 
-    const seq = ++this.reloadSeq;
+    const epoch = this.reloadEpoch;
+    const seq = (this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1);
     try {
       const fc = await call(VaultService.ReadFile(relPath));
-      if (seq !== this.reloadSeq) return;
+      if (epoch !== this.reloadEpoch || seq !== this.reloadSeqs[relPath]) return;
       const curIdx = this.tabs.findIndex((t) => t.relPath === relPath);
       if (curIdx === -1) return;
       const curTab = this.tabs[curIdx]!;
@@ -323,11 +325,13 @@ class EditorStore {
     const current = this.file;
     if (!current) return;
     const relPath = current.relPath;
-    const seq = ++this.reloadSeq;
+    const epoch = this.reloadEpoch;
+    const seq = (this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1);
     this.clearSaveTimer();
     try {
       const fc = await call(VaultService.ReadFile(relPath));
-      if (seq !== this.reloadSeq || this.file?.relPath !== relPath) return;
+      if (epoch !== this.reloadEpoch || seq !== this.reloadSeqs[relPath]) return;
+      if (this.file?.relPath !== relPath) return;
       this.file = fc;
       this.draftText = fc.text;
       this.dirty = false;

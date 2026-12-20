@@ -21,11 +21,12 @@
   }
 
   function handleWindowKeydown(e: KeyboardEvent): void {
-    if (open && e.key === "Escape" && !e.defaultPrevented) {
-      e.preventDefault();
-      e.stopPropagation();
-      open = false;
-    }
+    if (!open || e.key !== "Escape" || e.defaultPrevented) return;
+    // Let any nested popover (e.g. DatePicker calendar) close first.
+    if (rootEl?.querySelector('[role="dialog"] [role="dialog"]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    open = false;
   }
 </script>
 

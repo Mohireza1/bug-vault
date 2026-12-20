@@ -33,6 +33,7 @@
 
   async function saveAsTemplate(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (tplBusy || standardsStore.items.length === 0) return;
     const name = tplName.trim();
     if (!name) {
       tplError = "Template name is required.";

@@ -70,15 +70,7 @@
 
   button {
     cursor: default;
-    line-height: 1.15;
-  }
-
-  /* Trim Vazirmatn's extra vertical em-box padding inside buttons/labels so text stays optically centered. */
-  button,
-  [role="tab"],
-  [role="badge"] {
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
+    line-height: 1.2;
   }
 
   :focus-visible {

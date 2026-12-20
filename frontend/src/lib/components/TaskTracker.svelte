@@ -435,6 +435,7 @@
           bind:value={newDue}
           placeholder="Due date"
           ariaLabel="New task due date"
+          align="end"
           class="w-[132px] shrink-0"
         />
         <button
@@ -550,7 +551,7 @@
                         type="button"
                         dir="auto"
                         onclick={() => startEdit(task)}
-                        class="text-start text-[13.5px] font-medium {task.done
+                        class="text-start text-[13.5px] leading-snug font-medium {task.done
                           ? 'text-subtle line-through'
                           : 'text-text'}"
                       >
