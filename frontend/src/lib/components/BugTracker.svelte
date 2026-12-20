@@ -163,6 +163,7 @@
   }
 
   function onBugDrop(e: DragEvent, targetId: string): void {
+    if (sortBy !== "manual") return;
     if (!dragBugId) return;
     e.preventDefault();
     const fromId = dragBugId;
@@ -192,18 +193,80 @@
     if (exportedTimer) clearTimeout(exportedTimer);
   });
 
+  type BugSort = "manual" | "severity" | "priority" | "newest" | "oldest";
+  const SORT_STORAGE_KEY = "bugvault:bug-sort";
+  const SEVERITY_RANK: Record<BugSeverity, number> = {
+    critical: 0,
+    high: 1,
+    medium: 2,
+    low: 3,
+  };
+  const PRIORITY_RANK: Record<BugPriority, number> = {
+    p0: 0,
+    p1: 1,
+    p2: 2,
+    p3: 3,
+  };
+
+  function loadBugSort(): BugSort {
+    try {
+      const raw = localStorage.getItem(SORT_STORAGE_KEY);
+      if (
+        raw === "manual" ||
+        raw === "severity" ||
+        raw === "priority" ||
+        raw === "newest" ||
+        raw === "oldest"
+      ) {
+        return raw;
+      }
+    } catch {
+      // Storage may be unavailable.
+    }
+    return "manual";
+  }
+
+  let sortBy = $state<BugSort>(loadBugSort());
+
+  function setSortBy(next: BugSort): void {
+    sortBy = next;
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+
   const openCount = $derived(bugs.filter((b) => !b.done).length);
   const doneCount = $derived(bugs.filter((b) => b.done).length);
 
-  const visibleBugs = $derived(
-    bugs.filter((b) => {
+  const visibleBugs = $derived.by(() => {
+    const filtered = bugs.filter((b) => {
       if (statusFilter === "open" && b.done) return false;
       if (statusFilter === "done" && !b.done) return false;
       if (createdFilter && !b.created.startsWith(createdFilter)) return false;
       if (completedFilter && !(b.completed ?? "").startsWith(completedFilter)) return false;
       return true;
-    }),
-  );
+    });
+    const sort = sortBy;
+    if (sort === "manual") return filtered;
+    return [...filtered].sort((a, b) => {
+      switch (sort) {
+        case "severity": {
+          const d = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+          return d !== 0 ? d : PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        }
+        case "priority": {
+          const d = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+          return d !== 0 ? d : SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+        }
+        case "newest":
+          return b.created.localeCompare(a.created);
+        case "oldest":
+          return a.created.localeCompare(b.created);
+      }
+    });
+  });
 
   const selectedBugs = $derived(bugs.filter((b) => selectedIds[b.id]));
   const selectedCount = $derived(selectedBugs.length);
@@ -212,13 +275,15 @@
   const activeFilterCount = $derived(
     (statusFilter !== "open" ? 1 : 0) +
       (createdFilter !== "" ? 1 : 0) +
-      (completedFilter !== "" ? 1 : 0),
+      (completedFilter !== "" ? 1 : 0) +
+      (sortBy !== "manual" ? 1 : 0),
   );
 
   function resetFilters(): void {
     statusFilter = "open";
     createdFilter = "";
     completedFilter = "";
+    setSortBy("manual");
   }
 
   $effect(() => {
@@ -474,11 +539,48 @@
     editorStore.updateText(el.value);
   }
 
+  type BugShareFlags = { copied?: boolean; exported?: boolean };
+  const shareStorageKey = `bugvault:bug-share:${editorStore.file?.relPath ?? "default"}`;
+
+  function bugShareKey(bug: BugEntry): string {
+    return `${bug.created ?? ""}|${bug.title.trim()}`;
+  }
+
+  function loadShareState(): Record<string, BugShareFlags> {
+    try {
+      const raw = localStorage.getItem(shareStorageKey);
+      if (!raw) return {};
+      const parsed: unknown = JSON.parse(raw);
+      return typeof parsed === "object" && parsed !== null
+        ? (parsed as Record<string, BugShareFlags>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  let shareState = $state<Record<string, BugShareFlags>>(loadShareState());
+
+  function markShared(list: readonly BugEntry[], kind: "copied" | "exported"): void {
+    const next: Record<string, BugShareFlags> = { ...shareState };
+    for (const bug of list) {
+      const key = bugShareKey(bug);
+      next[key] = { ...next[key], [kind]: true };
+    }
+    shareState = next;
+    try {
+      localStorage.setItem(shareStorageKey, JSON.stringify(next));
+    } catch {
+      // Storage may be unavailable or full.
+    }
+  }
+
   async function copyLines(list: readonly BugEntry[], label: string): Promise<void> {
     const text = list.map(formatBugLine).join("\n");
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
+      markShared(list, "copied");
       copiedLabel = label;
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => (copiedLabel = null), 1500);
@@ -487,14 +589,17 @@
     }
   }
 
-  async function exportOpenBugs(): Promise<void> {
-    const open = bugs.filter((b) => !b.done);
-    if (open.length === 0 || exportedState === "saving") return;
+  async function exportBugsToMarkdown(
+    list: readonly BugEntry[],
+    suffix: "open" | "selected",
+  ): Promise<void> {
+    if (list.length === 0 || exportedState === "saving") return;
     const rawName = editorStore.file?.name ?? "bugs.bugs.md";
     const baseName = rawName.replace(/\.bugs\.md$/i, "").replace(/\.md$/i, "") || "bugs";
-    const suggestedName = `${baseName}-open.md`;
-    const body = open.map(formatBugLine).join("\n");
-    const markdown = `# Open bugs — ${baseName}\n\n${body}\n`;
+    const suggestedName = `${baseName}-${suffix}.md`;
+    const heading = suffix === "open" ? "Open bugs" : `Selected bugs (${list.length})`;
+    const body = list.map(formatBugLine).join("\n");
+    const markdown = `# ${heading} — ${baseName}\n\n${body}\n`;
     exportedState = "saving";
     try {
       const savedPath = await call(VaultService.ExportMarkdownFile(suggestedName, markdown));
@@ -502,6 +607,7 @@
         exportedState = "idle";
         return;
       }
+      markShared(list, "exported");
       exportedState = "saved";
       if (exportedTimer) clearTimeout(exportedTimer);
       exportedTimer = setTimeout(() => (exportedState = "idle"), 2000);
@@ -638,6 +744,33 @@
               />
             </div>
           </div>
+          <div>
+            <span class="mb-1.5 block text-[11px] font-medium text-subtle">Sort by</span>
+            <div
+              class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              role="group"
+              aria-label="Sort bugs"
+            >
+              {#each [
+                { id: "manual", label: "Manual" },
+                { id: "severity", label: "Severity" },
+                { id: "priority", label: "Priority" },
+                { id: "newest", label: "Newest" },
+                { id: "oldest", label: "Oldest" },
+              ] as opt (opt.id)}
+                <button
+                  type="button"
+                  onclick={() => setSortBy(opt.id as BugSort)}
+                  aria-pressed={sortBy === opt.id}
+                  class="rounded-sm px-1.5 py-1 transition-colors {sortBy === opt.id
+                    ? 'bg-surface text-text'
+                    : 'text-subtle hover:text-text'}"
+                >
+                  {opt.label}
+                </button>
+              {/each}
+            </div>
+          </div>
         </FilterPopover>
       {/if}
     </div>
@@ -711,7 +844,11 @@
 
       <button
         type="button"
-        onclick={() => void exportOpenBugs()}
+        onclick={() =>
+          void exportBugsToMarkdown(
+            bugs.filter((b) => !b.done),
+            "open",
+          )}
         disabled={openCount === 0 || mode === "source" || exportedState === "saving"}
         title="Save open bugs to a self-contained Markdown (.md) file with embedded images"
         class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
@@ -925,18 +1062,21 @@
           </div>
         </form>
 
-        <!-- Multi-selection action bar overlays composer so the bug list NEVER shifts vertically -->
+        <!-- Compact floating selection toolbar centered over composer so the bug list never shifts -->
         {#if selectedCount > 0}
           <div
-            class="absolute inset-0 flex items-center justify-between gap-3 bg-sidebar/95 px-5"
+            class="absolute inset-0 flex items-center justify-center bg-bg/75 px-5 backdrop-blur-[2px]"
             role="toolbar"
             aria-label="Selected bugs"
           >
-            <span class="text-[12.5px] font-medium text-text tabular-nums">
+            <div
+              class="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-3.5 shadow-sm"
+            >
+            <span class="text-[12px] font-medium text-text tabular-nums">
               {selectedCount} selected
             </span>
 
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-0.5">
               <button
                 type="button"
                 onclick={selectAllVisible}
@@ -985,6 +1125,38 @@
                   {:else}
                     <rect x="9" y="9" width="13" height="13" rx="2" />
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  {/if}
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
+                disabled={exportedState === "saving"}
+                title="Export selected to Markdown (.md) with embedded images"
+                aria-label="Export selected"
+                class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+                'saved'
+                  ? 'text-h2'
+                  : exportedState === 'error'
+                    ? 'text-danger'
+                    : 'text-muted hover:text-text'}"
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  {#if exportedState === "saved"}
+                    <path d="M20 6 9 17l-5-5" />
+                  {:else}
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="m7 10 5 5 5-5M12 15V3" />
                   {/if}
                 </svg>
               </button>
@@ -1055,6 +1227,7 @@
                 </svg>
               </button>
             </div>
+            </div>
           </div>
         {/if}
       </div>
@@ -1088,7 +1261,7 @@
               dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex < targetIdx}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <article
-              draggable={dragArmedId === bug.id}
+              draggable={sortBy === "manual" && dragArmedId === bug.id}
               ondragstart={(e) => onBugDragStart(e, bug.id)}
               ondragover={(e) => onBugDragOver(e, bug.id)}
               ondrop={(e) => onBugDrop(e, bug.id)}
@@ -1249,6 +1422,54 @@
                     </button>
                   {/if}
                 </div>
+
+                {#if shareState[bugShareKey(bug)]?.copied || shareState[bugShareKey(bug)]?.exported}
+                  {@const flags = shareState[bugShareKey(bug)]}
+                  <div class="flex shrink-0 items-center gap-1">
+                    {#if flags?.copied}
+                      <span
+                        class="inline-flex text-accent/80"
+                        title="Copied"
+                        aria-label="Copied"
+                      >
+                        <svg
+                          class="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="9" y="9" width="13" height="13" rx="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      </span>
+                    {/if}
+                    {#if flags?.exported}
+                      <span
+                        class="inline-flex text-h2/90"
+                        title="Exported to Markdown"
+                        aria-label="Exported to Markdown"
+                      >
+                        <svg
+                          class="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <path d="m7 10 5 5 5-5M12 15V3" />
+                        </svg>
+                      </span>
+                    {/if}
+                  </div>
+                {/if}
 
                 <div
                   class="hidden shrink-0 items-center gap-2 font-mono text-[10px] text-subtle sm:flex"
