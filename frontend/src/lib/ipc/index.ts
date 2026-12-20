@@ -7,9 +7,10 @@ import {
   AppService,
   PluginService,
   QaseService,
+  RunnerService,
   VaultService,
 } from "../../../bindings/bug-vault/internal/services";
-export { AppService, PluginService, QaseService, VaultService };
+export { AppService, PluginService, QaseService, RunnerService, VaultService };
 
 export interface FileChangedEvent {
   relPath: string;
@@ -44,6 +45,11 @@ export type {
   VaultState,
 } from "../../../bindings/bug-vault/internal/services";
 export type { Plugin as PluginInfo } from "../../../bindings/bug-vault/internal/core/plugins";
+export type {
+  ExternalRef as TestRunExternalRef,
+  FileRunsState,
+  RunRecord as TestRunRecordDTO,
+} from "../../../bindings/bug-vault/internal/core/runner";
 export type {
   ConfigView as QaseConfigView,
   Project as QaseProject,

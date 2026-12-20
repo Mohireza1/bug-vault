@@ -5,13 +5,17 @@ import { PluginService, call, type PluginInfo } from "../ipc";
  * New first-party plugins are registered in Go (internal/core/plugins) and
  * surfaced automatically in Settings → Plugins.
  */
+const DEFAULT_ENABLED_BEFORE_LOAD = new Set(["test-runner"]);
+
 class PluginsStore {
   plugins = $state<PluginInfo[]>([]);
   loaded = $state(false);
   error = $state<string | null>(null);
 
   isEnabled(id: string): boolean {
-    return this.plugins.some((p) => p.id === id && p.enabled);
+    const found = this.plugins.find((p) => p.id === id);
+    if (found) return found.enabled;
+    return !this.loaded && DEFAULT_ENABLED_BEFORE_LOAD.has(id);
   }
 
   async load(): Promise<void> {

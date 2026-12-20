@@ -17,11 +17,14 @@
     type QaseStepStatus,
   } from "../editor/qase";
   import { uiStore } from "../state/ui.svelte";
+  import { getCaseHistoryAcrossRuns, type TestRun } from "../editor/runs";
   import QaseRunnerPanel from "./QaseRunnerPanel.svelte";
 
   interface Props {
     flatCases: QaseFlatCase[];
     runMap: QaseRunMap;
+    runs?: TestRun[];
+    activeRunId?: string | null;
     runHistory?: QaseArchivedRun[];
     statusFilter?: QaseRunStatus | "all";
     runnerCaseId: number | null;
@@ -32,6 +35,9 @@
     onCloseRunner: () => void;
     onUpdateRun: (next: QaseRunMap) => void;
     onResetRun: () => void;
+    onSelectRun?: (runId: string) => void;
+    onOpenNewRun?: () => void;
+    onDeleteRun?: (runId: string) => void;
     onRerunFailed?: () => void;
     onSetStatusFilter?: (status: QaseRunStatus | "all") => void;
     onEditCase: (caseId: number) => void;
@@ -47,6 +53,8 @@
   let {
     flatCases,
     runMap,
+    runs = [],
+    activeRunId = null,
     runHistory = [],
     statusFilter = "all",
     runnerCaseId,
@@ -57,11 +65,20 @@
     onCloseRunner,
     onUpdateRun,
     onResetRun,
+    onSelectRun,
+    onOpenNewRun,
+    onDeleteRun,
     onRerunFailed,
     onSetStatusFilter,
     onEditCase,
     onLogBug,
   }: Props = $props();
+
+  let confirmingDeleteRun = $state(false);
+  const activeRun = $derived(
+    activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null,
+  );
+  const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
 
   let expandedPreview = $state<Record<number, boolean>>({});
   let autoAdvance = $state(true);
@@ -163,9 +180,13 @@
     return runMap[activeFlatCase.tc.id] ?? { status: "untested", steps: {} };
   });
 
-  const activeCaseHistory = $derived(
-    activeFlatCase ? getCaseHistory(runHistory, activeFlatCase.tc.id) : [],
-  );
+  const activeCaseHistory = $derived.by(() => {
+    if (!activeFlatCase) return [];
+    if (runs.length > 0) {
+      return getCaseHistoryAcrossRuns(runs, activeRunId, activeFlatCase.tc.id);
+    }
+    return getCaseHistory(runHistory, activeFlatCase.tc.id);
+  });
 
   const nextUntestedCase = $derived.by(() => {
     if (navList.length === 0) return null;
@@ -485,25 +506,112 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">
-        {#if retestableCount > 0 && onRerunFailed}
-          <button
-            type="button"
-            onclick={onRerunFailed}
-            title="Archive this pass and retest failed, blocked, and invalid cases"
-            class="h-6 rounded border border-danger/40 bg-danger/10 px-2 text-[11px] font-medium text-danger hover:bg-danger/20"
-          >
-            Rerun failed ({retestableCount})
-          </button>
+        {#if runs.length > 0 && onSelectRun}
+          <div class="flex items-center gap-1">
+            <select
+              value={activeRunId ?? ""}
+              onchange={(e) => {
+                confirmingDeleteRun = false;
+                onSelectRun((e.currentTarget as HTMLSelectElement).value);
+              }}
+              aria-label="Active test run"
+              class="h-6 max-w-[170px] rounded border border-border bg-surface px-2 text-[11px] font-medium text-text focus:border-accent focus:outline-none"
+            >
+              {#each runs as r (r.id)}
+                <option value={r.id}>
+                  {r.name}{r.scopeCaseIds && r.scopeCaseIds.length > 0
+                    ? ` (${r.scopeCaseIds.length})`
+                    : ""}
+                </option>
+              {/each}
+            </select>
+            {#if activeRunPushed}
+              <span
+                class="inline-flex h-5 items-center rounded border border-h2/35 bg-h2/10 px-1.5 text-[10px] font-medium text-h2"
+                title={activeRun?.externalRefs?.qase?.runId
+                  ? `Pushed to Qase run #${activeRun.externalRefs.qase.runId}`
+                  : "Pushed to Qase"}
+              >
+                Pushed
+              </span>
+            {/if}
+            {#if runs.length > 1 && onDeleteRun && activeRunId}
+              {#if confirmingDeleteRun}
+                <button
+                  type="button"
+                  onclick={() => {
+                    confirmingDeleteRun = false;
+                    onDeleteRun(activeRunId);
+                  }}
+                  class="h-6 rounded bg-danger/20 px-1.5 text-[10.5px] font-medium text-danger hover:bg-danger/30"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (confirmingDeleteRun = false)}
+                  class="h-6 rounded px-1 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                >
+                  Cancel
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  onclick={() => (confirmingDeleteRun = true)}
+                  title="Delete current run"
+                  aria-label="Delete current run"
+                  class="flex h-6 w-6 items-center justify-center rounded border border-border text-subtle hover:bg-danger/15 hover:text-danger"
+                >
+                  <svg
+                    class="h-3 w-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                  </svg>
+                </button>
+              {/if}
+            {/if}
+          </div>
         {/if}
-        {#if summary.executed > 0}
+        {#if onOpenNewRun}
           <button
             type="button"
-            onclick={onResetRun}
-            title="Archive the current run to history and start a fresh run"
-            class="h-6 rounded border border-border px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
+            onclick={() => {
+              confirmingDeleteRun = false;
+              onOpenNewRun();
+            }}
+            title="Create a new isolated test run (empty, retest selected statuses, or clone)"
+            class="h-6 rounded border border-border bg-surface px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
           >
-            New run
+            + New run
           </button>
+        {:else}
+          {#if retestableCount > 0 && onRerunFailed}
+            <button
+              type="button"
+              onclick={onRerunFailed}
+              title="Archive this pass and retest failed, blocked, and invalid cases"
+              class="h-6 rounded border border-danger/40 bg-danger/10 px-2 text-[11px] font-medium text-danger hover:bg-danger/20"
+            >
+              Rerun failed ({retestableCount})
+            </button>
+          {/if}
+          {#if summary.executed > 0}
+            <button
+              type="button"
+              onclick={onResetRun}
+              title="Archive the current run to history and start a fresh run"
+              class="h-6 rounded border border-border px-2 text-[11px] text-subtle hover:bg-hover hover:text-text"
+            >
+              New run
+            </button>
+          {/if}
         {/if}
         <button
           type="button"

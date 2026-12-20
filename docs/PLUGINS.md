@@ -118,6 +118,29 @@ Re-export the service and its types from `frontend/src/lib/ipc/index.ts`. **Neve
 
 - Follow the UI conventions in `AGENTS.md`: Svelte 5 runes only, Tailwind theme tokens (no raw hex), compact icon-first buttons, `dir="auto"` for user-authored text (Persian/RTL support).
 
+---
+
+## Integrating with the Test Runner plugin (`id: "test-runner"`)
+
+The built-in **Test Runner** plugin manages **isolated, switchable test runs** per `*.cases.json` file in **`<vaultPath>/.bugvault/test-runs.json`**, completely decoupled from Qase or any other provider.
+
+Each run record (`runner.RunRecord` in `internal/core/runner/runs.go`) has:
+
+| Field | Purpose |
+|---|---|
+| `id`, `name`, `createdAt` | Unique run identifier, display name, and creation timestamp. |
+| `scopeCaseIds?` | Optional allowlist of case IDs (used by retest runs so results never spill from other runs). |
+| `resultsJson?` | JSON-encoded `QaseRunMap` holding this run's independent statuses, steps, notes, and attachments. |
+| `externalRefs?` | Map of `pluginId -> { runId?, url?, pushedAt? }` where any plugin records its own sync state. |
+
+To make a new plugin compatible with the Test Runner:
+
+1. Read the active run's `results` and `name` via `RunnerService.GetRunsState(relPath)` (or `runner.LoadFileRuns` in Go).
+2. Push those results to your remote service.
+3. Stamp `externalRefs["<your-plugin-id>"] = { runId, url, pushedAt }` on that specific run and save back via `RunnerService.SaveRunsState` (or `runner.SaveFileRuns`).
+
+Legacy `.bugvault/qase-runs.json` files are migrated transparently on first read when `test-runs.json` has no entry for a file.
+
 ### 6. Test & verify
 
 ```powershell

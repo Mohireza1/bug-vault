@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 )
+
+var stateMu sync.Mutex
 
 const (
 	// IDQase is the identifier of the first-party Qase sync plugin.
 	IDQase = "qase"
+	// IDTestRunner is the identifier of the first-party isolated test runner plugin.
+	IDTestRunner = "test-runner"
 
 	stateFileName = "plugins.json"
 )
@@ -20,15 +25,16 @@ var ErrUnknownPlugin = errors.New("plugin not found")
 
 // Descriptor describes a plugin registered with Bug Vault.
 type Descriptor struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Version      string   `json:"version"`
-	Author       string   `json:"author"`
-	Category     string   `json:"category"`
-	Capabilities []string `json:"capabilities"`
-	BuiltIn      bool     `json:"builtIn"`
-	Configurable bool     `json:"configurable"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	Version        string   `json:"version"`
+	Author         string   `json:"author"`
+	Category       string   `json:"category"`
+	Capabilities   []string `json:"capabilities"`
+	BuiltIn        bool     `json:"builtIn"`
+	Configurable   bool     `json:"configurable"`
+	DefaultEnabled bool     `json:"defaultEnabled"`
 }
 
 // Plugin is a Descriptor combined with the user's persisted enabled state.
@@ -46,6 +52,18 @@ type stateFile struct {
 func Registry() []Descriptor {
 	return []Descriptor{
 		{
+			ID:             IDTestRunner,
+			Name:           "Test Runner",
+			Description:    "Isolated switchable test runs, retest scopes, cloning, and provider-agnostic sync refs for *.cases.json.",
+			Version:        "1.0.0",
+			Author:         "Bug Vault",
+			Category:       "test-execution",
+			Capabilities:   []string{"isolated-runs", "retest-scopes", "clone-runs", "external-run-refs"},
+			BuiltIn:        true,
+			Configurable:   false,
+			DefaultEnabled: true,
+		},
+		{
 			ID:           IDQase,
 			Name:         "Qase",
 			Description:  "Pull suites & test cases from Qase into *.cases.json and push runner results to Qase Test Runs.",
@@ -59,15 +77,24 @@ func Registry() []Descriptor {
 	}
 }
 
+func isEnabledFromState(st stateFile, d Descriptor) bool {
+	if val, ok := st.Enabled[d.ID]; ok {
+		return val
+	}
+	return d.DefaultEnabled
+}
+
 // List returns every registered plugin merged with persisted state from <dataDir>/plugins.json.
 func List(dataDir string) []Plugin {
+	stateMu.Lock()
 	st := loadState(dataDir)
+	stateMu.Unlock()
 	reg := Registry()
 	out := make([]Plugin, 0, len(reg))
 	for _, d := range reg {
 		out = append(out, Plugin{
 			Descriptor: d,
-			Enabled:    st.Enabled[d.ID],
+			Enabled:    isEnabledFromState(st, d),
 		})
 	}
 	return out
@@ -75,7 +102,15 @@ func List(dataDir string) []Plugin {
 
 // IsEnabled reports whether the given plugin ID is currently enabled.
 func IsEnabled(dataDir, id string) bool {
-	return loadState(dataDir).Enabled[id]
+	stateMu.Lock()
+	st := loadState(dataDir)
+	stateMu.Unlock()
+	for _, d := range Registry() {
+		if d.ID == id {
+			return isEnabledFromState(st, d)
+		}
+	}
+	return false
 }
 
 // SetEnabled toggles a registered plugin on or off, persists state atomically,
@@ -92,6 +127,8 @@ func SetEnabled(dataDir, id string, enabled bool) ([]Plugin, error) {
 		return nil, fmt.Errorf("%q: %w", id, ErrUnknownPlugin)
 	}
 
+	stateMu.Lock()
+	defer stateMu.Unlock()
 	st := loadState(dataDir)
 	if st.Enabled == nil {
 		st.Enabled = map[string]bool{}
@@ -100,7 +137,15 @@ func SetEnabled(dataDir, id string, enabled bool) ([]Plugin, error) {
 	if err := saveState(dataDir, st); err != nil {
 		return nil, err
 	}
-	return List(dataDir), nil
+	reg := Registry()
+	out := make([]Plugin, 0, len(reg))
+	for _, d := range reg {
+		out = append(out, Plugin{
+			Descriptor: d,
+			Enabled:    isEnabledFromState(st, d),
+		})
+	}
+	return out, nil
 }
 
 func loadState(dataDir string) stateFile {

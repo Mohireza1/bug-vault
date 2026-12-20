@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     QaseService,
     call,
@@ -13,11 +14,21 @@
     mode: "pull" | "push";
     relPath: string;
     results?: QaseResultInput[];
+    defaultRunTitle?: string;
     onPulled?: (jsonText: string) => void;
+    onPushed?: (runId: number, pushedAt: string) => void;
     onClose: () => void;
   }
 
-  let { mode, relPath, results = [], onPulled, onClose }: Props = $props();
+  let {
+    mode,
+    relPath,
+    results = [],
+    defaultRunTitle = "",
+    onPulled,
+    onPushed,
+    onClose,
+  }: Props = $props();
 
   let projectCode = $state("");
   let hasToken = $state(false);
@@ -35,7 +46,10 @@
   let suiteQuery = $state("");
   let expandedSuites = $state<Record<number, boolean>>({});
   let suiteSeq = 0;
-  let runTitle = $state(`Bug Vault Run — ${new Date().toISOString().slice(0, 10)}`);
+  let runTitle = $state(
+    untrack(() => defaultRunTitle.trim()) ||
+      `Bug Vault Run — ${new Date().toISOString().slice(0, 10)}`,
+  );
 
   interface SuiteRow {
     suite: QaseSuiteSummary;
@@ -229,6 +243,7 @@
     statusMsg = null;
     try {
       const res = await call(QaseService.PushRun(projectCode.trim(), runTitle.trim(), 0, results));
+      onPushed?.(res.runId, new Date().toISOString());
       statusMsg = `Pushed ${res.pushed} result${res.pushed === 1 ? "" : "s"} to Qase run #${res.runId}.`;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

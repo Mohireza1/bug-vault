@@ -32,16 +32,28 @@
   } from "../editor/bugs";
   import {
     QaseService,
+    RunnerService,
     VaultService,
     call,
     type QaseResultInput,
     type QaseStepResultInput,
+    type TestRunRecordDTO,
     type TreeNode,
   } from "../ipc";
+  import {
+    cloneTestRun,
+    createEmptyRun,
+    createRetestRun,
+    nextRunNumber,
+    scopeCasesForRun,
+    type RetestStatus,
+    type TestRun,
+  } from "../editor/runs";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import FilterPopover from "./FilterPopover.svelte";
+  import NewRunModal, { type NewRunMode } from "./NewRunModal.svelte";
   import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
   import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
@@ -72,7 +84,95 @@
   let sidecarTimer: ReturnType<typeof setTimeout> | null = null;
   let sidecarSaveSeq = 0;
 
+  function serializeRunsForBackend(list: readonly TestRun[]): TestRunRecordDTO[] {
+    return list.map((r) => ({
+      id: r.id,
+      name: r.name,
+      createdAt: r.createdAt,
+      ...(r.scopeCaseIds && r.scopeCaseIds.length > 0 ? { scopeCaseIds: [...r.scopeCaseIds] } : {}),
+      ...(Object.keys(r.results).length > 0 ? { resultsJson: JSON.stringify(r.results) } : {}),
+      ...(r.externalRefs && Object.keys(r.externalRefs).length > 0
+        ? { externalRefs: { ...r.externalRefs } }
+        : {}),
+    }));
+  }
+
+  function hydrateRunsFromBackend(
+    list: readonly TestRunRecordDTO[] | null | undefined,
+  ): TestRun[] {
+    if (!list || list.length === 0) return [];
+    const out: TestRun[] = [];
+    for (const dto of list) {
+      let results: QaseRunMap = {};
+      if (dto.resultsJson && dto.resultsJson !== "{}") {
+        try {
+          const parsed: unknown = JSON.parse(dto.resultsJson);
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            results = parsed as QaseRunMap;
+          }
+        } catch {
+          results = {};
+        }
+      }
+      const externalRefs: Record<string, { runId?: number; url?: string; pushedAt?: string }> = {};
+      if (dto.externalRefs) {
+        for (const [k, v] of Object.entries(dto.externalRefs)) {
+          if (v) externalRefs[k] = v;
+        }
+      }
+      out.push({
+        id: dto.id,
+        name: dto.name,
+        createdAt: dto.createdAt,
+        ...(dto.scopeCaseIds && dto.scopeCaseIds.length > 0
+          ? { scopeCaseIds: [...dto.scopeCaseIds] }
+          : {}),
+        results,
+        ...(Object.keys(externalRefs).length > 0 ? { externalRefs } : {}),
+      });
+    }
+    return out;
+  }
+
+  let runnerLoaded = false;
+  let runnerHydrated = false;
+  let runnerDirty = false;
+  let runnerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function flushRunnerState(): void {
+    if (runnerTimer) {
+      clearTimeout(runnerTimer);
+      runnerTimer = null;
+    }
+    if (!runnerDirty || !runnerLoaded || !fileRelPath) return;
+    if (!pluginsStore.isEnabled("test-runner")) return;
+    runnerDirty = false;
+    try {
+      void call(
+        RunnerService.SaveRunsState(fileRelPath, {
+          activeRunId: activeRunId ?? "",
+          linkedBugFile: linkedBugFile.trim(),
+          runs: serializeRunsForBackend(runs),
+        }),
+      ).catch(() => {
+        runnerDirty = true;
+      });
+    } catch {
+      runnerDirty = true;
+    }
+  }
+
+  function scheduleRunnerSave(): void {
+    if (!fileRelPath) return;
+    runnerDirty = true;
+    if (runnerTimer) clearTimeout(runnerTimer);
+    runnerTimer = setTimeout(() => {
+      flushRunnerState();
+    }, 250);
+  }
+
   function flushSidecar(): void {
+    flushRunnerState();
     if (sidecarTimer) {
       clearTimeout(sidecarTimer);
       sidecarTimer = null;
@@ -118,7 +218,46 @@
     cachedHistoryJson = runHistory.length > 0 ? JSON.stringify(runHistory) : "";
     if (!fileRelPath) {
       sidecarLoaded = true;
+      runnerLoaded = true;
       return;
+    }
+    if (pluginsStore.isEnabled("test-runner")) {
+      try {
+        void call(RunnerService.GetRunsState(fileRelPath))
+          .then((st) => {
+            runnerLoaded = true;
+            if (!runnerDirty) {
+              const hydrated = hydrateRunsFromBackend(st.runs);
+              if (hydrated.length > 0) {
+                runnerHydrated = true;
+                runs = hydrated;
+                const nextActiveId =
+                  st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
+                    ? st.activeRunId
+                    : hydrated[0]!.id;
+                activeRunId = nextActiveId;
+                const active = hydrated.find((r) => r.id === nextActiveId);
+                if (active) {
+                  runMap = active.results;
+                }
+              } else {
+                runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
+              }
+              if (st.linkedBugFile && !linkDirty) {
+                linkedBugFile = st.linkedBugFile;
+              }
+            } else {
+              flushRunnerState();
+            }
+          })
+          .catch(() => {
+            runnerLoaded = true;
+          });
+      } catch {
+        runnerLoaded = true;
+      }
+    } else {
+      runnerLoaded = true;
     }
     try {
       void call(QaseService.GetRunState(fileRelPath))
@@ -130,12 +269,13 @@
           const hasSidecarLink = !!entry.linkedBugFile;
           const hasSidecarHistory = !!entry.historyJson && entry.historyJson !== "[]";
 
-          if (!runMapDirty) {
+          if (!runMapDirty && !runnerHydrated) {
             if (hasSidecarRun && entry.runMapJson) {
               try {
                 const parsed: unknown = JSON.parse(entry.runMapJson);
                 if (typeof parsed === "object" && parsed !== null) {
                   runMap = parsed as QaseRunMap;
+                  runs = runs.map((r) => (r.id === activeRunId ? { ...r, results: runMap } : r));
                   try {
                     localStorage.setItem(runStorageKey, entry.runMapJson);
                   } catch {
@@ -150,7 +290,7 @@
             }
           }
 
-          if (!linkDirty) {
+          if (!linkDirty && !runnerHydrated) {
             if (hasSidecarLink && entry.linkedBugFile) {
               linkedBugFile = entry.linkedBugFile;
               try {
@@ -361,6 +501,21 @@
         if (changed) {
           runMap = nextRun;
           saveRunMap(nextRun);
+          runs = runs.map((r) => {
+            const nextRes: QaseRunMap = {};
+            for (const [k, v] of Object.entries(r.results)) {
+              if (validIds[Number(k)]) nextRes[Number(k)] = v;
+            }
+            const nextScope = r.scopeCaseIds?.filter((id) => !!validIds[id]);
+            return {
+              ...r,
+              results: r.id === activeRunId ? nextRun : nextRes,
+              ...(nextScope && nextScope.length > 0
+                ? { scopeCaseIds: nextScope }
+                : { scopeCaseIds: undefined }),
+            };
+          });
+          scheduleRunnerSave();
         }
       });
     }
@@ -409,7 +564,9 @@
     scheduleSidecarSave("history");
   }
 
-  let mode = $state<"rich" | "preview" | "source">("preview");
+  let mode = $state<"rich" | "preview" | "source">(
+    pluginsStore.isEnabled("test-runner") ? "preview" : "rich",
+  );
   let doc = $state<QaseDocument | null>(initial.doc);
   let parseError = $state<string | null>(initial.error);
   let query = $state("");
@@ -418,6 +575,26 @@
   let expandedCases = $state<Record<number, boolean>>({});
   let runMap = $state<QaseRunMap>(loadRunMap());
   let runHistory = $state<QaseArchivedRun[]>(loadRunHistory());
+  let runs = $state<TestRun[]>([
+    {
+      ...createEmptyRun("Run #1", "initial-run"),
+      results: loadRunMap(),
+    },
+  ]);
+  let activeRunId = $state<string | null>("initial-run");
+  let newRunModalOpen = $state(false);
+  const runnerEnabled = $derived(pluginsStore.isEnabled("test-runner"));
+  const activeRun = $derived(
+    activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null,
+  );
+  const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
+
+  $effect(() => {
+    if (!runnerEnabled && mode === "preview") {
+      runnerCaseId = null;
+      mode = "rich";
+    }
+  });
   let linkedBugFile = $state(loadBugLink());
   let runnerCaseId = $state<number | null>(null);
 
@@ -432,7 +609,7 @@
 
   const pushResults = $derived.by<QaseResultInput[]>(() => {
     const out: QaseResultInput[] = [];
-    for (const item of flatCases) {
+    for (const item of scopeCasesForRun(flatCases, activeRun)) {
       const state = runMap[item.tc.id];
       if (!state || state.status === "untested") continue;
       const steps: QaseStepResultInput[] = [];
@@ -519,6 +696,21 @@
         }
         runMap = pruned;
         saveRunMap(pruned);
+        runs = runs.map((r) => {
+          const nextRes: QaseRunMap = {};
+          for (const [k, v] of Object.entries(r.results)) {
+            if (nextFingerprints[Number(k)] !== undefined) nextRes[Number(k)] = v;
+          }
+          const nextScope = r.scopeCaseIds?.filter((id) => nextFingerprints[id] !== undefined);
+          return {
+            ...r,
+            results: r.id === activeRunId ? pruned : nextRes,
+            ...(nextScope && nextScope.length > 0
+              ? { scopeCaseIds: nextScope }
+              : { scopeCaseIds: undefined }),
+          };
+        });
+        scheduleRunnerSave();
       }
     }
     runnerCaseId = null;
@@ -582,9 +774,94 @@
     mode = next;
   }
 
+  function syncActiveRunResults(next: QaseRunMap): void {
+    if (!activeRunId) return;
+    runs = runs.map((r) => {
+      if (r.id !== activeRunId) return r;
+      let nextRefs = r.externalRefs;
+      // Clear stale Qase pushedAt once results are modified after pushing.
+      if (nextRefs?.qase?.pushedAt) {
+        const { pushedAt: _dropped, ...rest } = nextRefs.qase;
+        void _dropped;
+        nextRefs = { ...nextRefs, qase: rest };
+      }
+      return {
+        ...r,
+        results: next,
+        ...(nextRefs ? { externalRefs: nextRefs } : {}),
+      };
+    });
+    scheduleRunnerSave();
+  }
+
   function updateRun(next: QaseRunMap): void {
     runMap = next;
     saveRunMap(next);
+    syncActiveRunResults(next);
+  }
+
+  function selectRun(id: string): void {
+    const target = runs.find((r) => r.id === id);
+    if (!target) return;
+    activeRunId = target.id;
+    runMap = target.results;
+    runnerCaseId = null;
+    statusFilter = "all";
+    scheduleRunnerSave();
+  }
+
+  function createIsolatedRun(opts: {
+    mode: NewRunMode;
+    name: string;
+    statuses: RetestStatus[];
+  }): void {
+    const source = activeRun ?? runs[0];
+    let created: TestRun;
+    if (opts.mode === "retest" && source) {
+      created = createRetestRun(opts.name, source, opts.statuses, flatCases);
+    } else if (opts.mode === "clone" && source) {
+      created = cloneTestRun(opts.name, source);
+    } else {
+      created = createEmptyRun(opts.name);
+    }
+    runs = [created, ...runs];
+    activeRunId = created.id;
+    runMap = created.results;
+    runnerCaseId = null;
+    statusFilter = "all";
+    priorityFilter = "all";
+    query = "";
+    newRunModalOpen = false;
+    scheduleRunnerSave();
+  }
+
+  function deleteRun(id: string): void {
+    if (runs.length <= 1) return;
+    const next = runs.filter((r) => r.id !== id);
+    runs = next;
+    if (activeRunId === id) {
+      activeRunId = next[0]!.id;
+      runMap = next[0]!.results;
+      runnerCaseId = null;
+      statusFilter = "all";
+    }
+    scheduleRunnerSave();
+  }
+
+  function handleQasePushed(runId: number, pushedAt: string): void {
+    if (!activeRunId) return;
+    runs = runs.map((r) =>
+      r.id === activeRunId
+        ? {
+            ...r,
+            externalRefs: {
+              ...(r.externalRefs ?? {}),
+              qase: { runId, pushedAt },
+            },
+          }
+        : r,
+    );
+    scheduleRunnerSave();
   }
 
   function nextArchiveNumber(): number {
@@ -627,6 +904,7 @@
     runMap = {};
     statusFilter = "all";
     saveRunMap({});
+    syncActiveRunResults({});
   }
 
   function rerunFailed(): void {
@@ -647,6 +925,7 @@
     }
     runMap = next;
     saveRunMap(next);
+    syncActiveRunResults(next);
     // Retest is global (matches the Rerun failed count), so clear filters that would hide targets.
     priorityFilter = "all";
     query = "";
@@ -688,6 +967,9 @@
   }
 
   function matchesBaseCase(tc: QaseCase): boolean {
+    if (mode === "preview" && activeRun?.scopeCaseIds && activeRun.scopeCaseIds.length > 0) {
+      if (!activeRun.scopeCaseIds.includes(tc.id)) return false;
+    }
     if (priorityFilter !== "all" && tc.priority !== priorityFilter) {
       return false;
     }
@@ -966,8 +1248,12 @@
           <button
             type="button"
             onclick={() => (syncModal = "push")}
-            class="inline-flex h-6 items-center gap-1 rounded border border-h2/40 bg-h2/15 px-2 text-[11.5px] font-medium text-h2 hover:bg-h2/25"
-            title="Push {pushResults.length} executed result(s) to Qase"
+            class="inline-flex h-6 items-center gap-1 rounded border px-2 text-[11.5px] font-medium transition-colors {activeRunPushed
+              ? 'border-h2/30 bg-h2/10 text-h2/90 hover:bg-h2/20'
+              : 'border-h2/40 bg-h2/15 text-h2 hover:bg-h2/25'}"
+            title={activeRunPushed
+              ? `Already pushed to Qase run #${activeRun?.externalRefs?.qase?.runId ?? ""} — click to push again`
+              : `Push ${pushResults.length} executed result(s) to Qase`}
           >
             <svg
               class="h-3 w-3"
@@ -979,10 +1265,14 @@
               stroke-linejoin="round"
               aria-hidden="true"
             >
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <path d="m17 8-5-5-5 5M12 3v12" />
+              {#if activeRunPushed}
+                <path d="M20 6 9 17l-5-5" />
+              {:else}
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m17 8-5-5-5 5M12 3v12" />
+              {/if}
             </svg>
-            Push ({pushResults.length})
+            {activeRunPushed ? "Pushed" : `Push (${pushResults.length})`}
           </button>
         {/if}
       {/if}
@@ -1053,6 +1343,7 @@
         role="group"
         aria-label="Test cases view mode"
       >
+        {#if runnerEnabled}
         <button
           type="button"
           onclick={() => switchMode("preview")}
@@ -1077,6 +1368,7 @@
           </svg>
           Preview
         </button>
+        {/if}
         <button
           type="button"
           onclick={() => switchMode("rich")}
@@ -1155,8 +1447,10 @@
     </div>
   {:else if mode === "preview"}
     <QasePreviewView
-      {flatCases}
+      flatCases={scopeCasesForRun(flatCases, activeRun)}
       {runMap}
+      {runs}
+      {activeRunId}
       {runHistory}
       {statusFilter}
       {runnerCaseId}
@@ -1167,6 +1461,9 @@
       onCloseRunner={() => (runnerCaseId = null)}
       onUpdateRun={updateRun}
       onResetRun={resetRun}
+      onSelectRun={selectRun}
+      onOpenNewRun={() => (newRunModalOpen = true)}
+      onDeleteRun={deleteRun}
       onRerunFailed={rerunFailed}
       onSetStatusFilter={(s) => (statusFilter = s)}
       onEditCase={editCaseFromPreview}
@@ -1192,12 +1489,24 @@
   {/if}
 </div>
 
+{#if newRunModalOpen && activeRun}
+  <NewRunModal
+    {flatCases}
+    sourceRun={activeRun}
+    suggestedNumber={nextRunNumber(runs)}
+    onCreate={createIsolatedRun}
+    onClose={() => (newRunModalOpen = false)}
+  />
+{/if}
+
 {#if syncModal}
   <QaseSyncModal
     mode={syncModal}
     relPath={editorStore.file?.relPath ?? ""}
     results={pushResults}
+    defaultRunTitle={activeRun?.name ?? ""}
     onPulled={handlePulled}
+    onPushed={handleQasePushed}
     onClose={() => (syncModal = null)}
   />
 {/if}

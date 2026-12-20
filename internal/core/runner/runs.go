@@ -1,0 +1,244 @@
+package runner
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"bug-vault/internal/core/qase"
+)
+
+const runsFileName = "test-runs.json"
+
+// ErrInvalidRelPath is returned when a vault-relative file key is empty or escapes the vault.
+var ErrInvalidRelPath = errors.New("invalid relative path")
+
+var runsStoreMu sync.Mutex
+
+// ExternalRef holds remote sync metadata attached to a run by any plugin
+// (keyed by plugin ID, e.g. "qase").
+type ExternalRef struct {
+	RunID    int    `json:"runId,omitempty"`
+	URL      string `json:"url,omitempty"`
+	PushedAt string `json:"pushedAt,omitempty"`
+}
+
+// RunRecord is a single isolated, switchable test run for a *.cases.json file.
+// Runs never share or overwrite each other's results.
+type RunRecord struct {
+	ID           string                 `json:"id"`
+	Name         string                 `json:"name"`
+	CreatedAt    string                 `json:"createdAt"`
+	ScopeCaseIDs []int                  `json:"scopeCaseIds,omitempty"`
+	ResultsJSON  string                 `json:"resultsJson,omitempty"`
+	ExternalRefs map[string]ExternalRef `json:"externalRefs,omitempty"`
+}
+
+// FileRunsState holds all isolated runs and optional linked .bugs.md path
+// for one *.cases.json file inside <vaultPath>/.bugvault/test-runs.json.
+type FileRunsState struct {
+	ActiveRunID   string      `json:"activeRunId,omitempty"`
+	LinkedBugFile string      `json:"linkedBugFile,omitempty"`
+	Runs          []RunRecord `json:"runs,omitempty"`
+}
+
+func normalizeRelKey(relPath string) (string, error) {
+	cleaned := strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/"), "/")
+	if cleaned == "" || strings.ContainsRune(cleaned, 0) {
+		return "", ErrInvalidRelPath
+	}
+	norm := path.Clean(cleaned)
+	if norm == "." || norm == ".." || strings.HasPrefix(norm, "../") {
+		return "", ErrInvalidRelPath
+	}
+	return norm, nil
+}
+
+func runsStorePath(vaultPath string) string {
+	return filepath.Join(filepath.Clean(vaultPath), ".bugvault", runsFileName)
+}
+
+func loadRunsStore(vaultPath string) (map[string]FileRunsState, error) {
+	out := map[string]FileRunsState{}
+	b, err := os.ReadFile(runsStorePath(vaultPath))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return out, nil
+		}
+		return nil, err
+	}
+	var parsed map[string]FileRunsState
+	if err := json.Unmarshal(b, &parsed); err != nil {
+		return nil, err
+	}
+	if parsed == nil {
+		return out, nil
+	}
+	return parsed, nil
+}
+
+func saveRunsStore(vaultPath string, store map[string]FileRunsState) error {
+	p := runsStorePath(vaultPath)
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(store, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	tmp, err := os.CreateTemp(dir, "test-runs-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, p); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+// LoadFileRuns returns the isolated runs state for relPath.
+// If relPath is not yet in test-runs.json, it transparently checks legacy
+// .bugvault/qase-runs.json and returns a migrated view without mutating disk.
+// Corrupted or unreadable test-runs.json errors are returned rather than masked.
+func LoadFileRuns(vaultPath, relPath string) (FileRunsState, bool, error) {
+	runsStoreMu.Lock()
+	defer runsStoreMu.Unlock()
+	key, err := normalizeRelKey(relPath)
+	if err != nil {
+		return FileRunsState{}, false, err
+	}
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return FileRunsState{}, false, fmt.Errorf("read %s: %w", runsFileName, err)
+	}
+	if entry, ok := store[key]; ok {
+		return entry, true, nil
+	}
+	// Seamless one-time read fallback from legacy qase-runs.json.
+	legacy, ok := qase.LoadRunState(vaultPath, key)
+	if !ok {
+		return FileRunsState{}, false, nil
+	}
+	return migrateLegacy(legacy), true, nil
+}
+
+// SaveFileRuns persists the isolated runs state for relPath atomically inside
+// <vaultPath>/.bugvault/test-runs.json. Refuses to overwrite a corrupted file.
+func SaveFileRuns(vaultPath, relPath string, state FileRunsState) error {
+	runsStoreMu.Lock()
+	defer runsStoreMu.Unlock()
+	key, err := normalizeRelKey(relPath)
+	if err != nil {
+		return err
+	}
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", runsFileName, err)
+	}
+	if len(state.Runs) == 0 && state.LinkedBugFile == "" {
+		// If a legacy entry exists, keep an empty tombstone so deleted runs never resurrect.
+		if _, hasLegacy := qase.LoadRunState(vaultPath, key); hasLegacy {
+			store[key] = FileRunsState{}
+		} else {
+			delete(store, key)
+		}
+	} else {
+		store[key] = state
+	}
+	return saveRunsStore(vaultPath, store)
+}
+
+type legacyArchivedRun struct {
+	ID        string          `json:"id"`
+	Label     string          `json:"label"`
+	CreatedAt string          `json:"createdAt"`
+	Results   json.RawMessage `json:"results"`
+}
+
+func uniqueRunID(base string, seen map[string]bool) string {
+	id := base
+	if !seen[id] {
+		seen[id] = true
+		return id
+	}
+	for n := 2; ; n++ {
+		candidate := fmt.Sprintf("%s-%d", base, n)
+		if !seen[candidate] {
+			seen[candidate] = true
+			return candidate
+		}
+	}
+}
+
+func migrateLegacy(legacy qase.RunSidecarEntry) FileRunsState {
+	out := FileRunsState{
+		LinkedBugFile: legacy.LinkedBugFile,
+	}
+	seen := map[string]bool{}
+	hasActive := legacy.RunMapJSON != "" && legacy.RunMapJSON != "{}"
+	if hasActive {
+		id := uniqueRunID("migrated-active", seen)
+		out.Runs = append(out.Runs, RunRecord{
+			ID:          id,
+			Name:        "Current run",
+			CreatedAt:   "",
+			ResultsJSON: legacy.RunMapJSON,
+		})
+		out.ActiveRunID = id
+	}
+	if legacy.HistoryJSON != "" && legacy.HistoryJSON != "[]" {
+		var archived []legacyArchivedRun
+		if err := json.Unmarshal([]byte(legacy.HistoryJSON), &archived); err == nil {
+			for _, a := range archived {
+				resJSON := ""
+				if len(a.Results) > 0 && string(a.Results) != "{}" && string(a.Results) != "null" {
+					resJSON = string(a.Results)
+				}
+				name := a.Label
+				if name == "" {
+					name = "Archived run"
+				}
+				baseID := a.ID
+				if baseID == "" {
+					baseID = "migrated-" + name
+				}
+				out.Runs = append(out.Runs, RunRecord{
+					ID:          uniqueRunID(baseID, seen),
+					Name:        name,
+					CreatedAt:   a.CreatedAt,
+					ResultsJSON: resJSON,
+				})
+			}
+		}
+	}
+	if out.ActiveRunID == "" && len(out.Runs) > 0 {
+		out.ActiveRunID = out.Runs[0].ID
+	}
+	return out
+}

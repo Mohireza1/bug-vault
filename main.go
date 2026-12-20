@@ -93,6 +93,7 @@ func main() {
 			application.NewService(services.NewAppServiceWithDataDir(dataDir)),
 			application.NewService(vaultSvc),
 			application.NewService(services.NewPluginService(dataDir)),
+			application.NewService(services.NewRunnerService(dataDir)),
 			application.NewService(services.NewQaseService(dataDir)),
 		},
 		Assets: application.AssetOptions{

@@ -11,19 +11,22 @@ func TestPluginRegistryAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 
 	initial := List(dir)
-	if len(initial) != 1 || initial[0].ID != IDQase {
-		t.Fatalf("expected Qase as first registered plugin, got %+v", initial)
+	if len(initial) != 2 || initial[0].ID != IDTestRunner || initial[1].ID != IDQase {
+		t.Fatalf("expected Test Runner and Qase plugins registered, got %+v", initial)
 	}
-	if initial[0].Enabled {
+	if !initial[0].Enabled || !IsEnabled(dir, IDTestRunner) {
+		t.Fatal("expected Test Runner enabled by default")
+	}
+	if initial[1].Enabled {
 		t.Fatal("expected Qase disabled by default when no qase.json exists")
 	}
 
-	// Enabling persists across reloads.
+	// Enabling Qase persists across reloads.
 	afterOn, err := SetEnabled(dir, IDQase, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !afterOn[0].Enabled || !IsEnabled(dir, IDQase) {
+	if !afterOn[1].Enabled || !IsEnabled(dir, IDQase) {
 		t.Fatal("expected Qase enabled after SetEnabled(true)")
 	}
 
@@ -32,8 +35,16 @@ func TestPluginRegistryAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterOff[0].Enabled || IsEnabled(dir, IDQase) {
+	if afterOff[1].Enabled || IsEnabled(dir, IDQase) {
 		t.Fatal("expected Qase disabled after SetEnabled(false)")
+	}
+
+	// Default-enabled plugin can still be explicitly disabled.
+	if _, err := SetEnabled(dir, IDTestRunner, false); err != nil {
+		t.Fatal(err)
+	}
+	if IsEnabled(dir, IDTestRunner) {
+		t.Fatal("expected Test Runner disabled after SetEnabled(false)")
 	}
 
 	// Unknown plugin ID fails cleanly.
@@ -49,5 +60,18 @@ func TestAutoEnablesQaseWhenLegacyConfigExists(t *testing.T) {
 	}
 	if !IsEnabled(dir, IDQase) {
 		t.Fatal("expected Qase auto-enabled when legacy qase.json exists without plugins.json")
+	}
+}
+
+func TestDefaultEnabledWhenKeyMissingFromPluginsJSON(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "plugins.json"), []byte(`{"enabled":{"qase":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !IsEnabled(dir, IDTestRunner) {
+		t.Fatal("expected Test Runner default-enabled when missing from plugins.json")
+	}
+	if !IsEnabled(dir, IDQase) {
+		t.Fatal("expected Qase enabled from plugins.json")
 	}
 }

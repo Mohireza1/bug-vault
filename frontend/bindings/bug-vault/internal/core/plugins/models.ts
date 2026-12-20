@@ -14,5 +14,6 @@ export interface Plugin {
     "capabilities": string[] | null;
     "builtIn": boolean;
     "configurable": boolean;
+    "defaultEnabled": boolean;
     "enabled": boolean;
 }

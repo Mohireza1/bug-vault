@@ -100,6 +100,7 @@ describe("SettingsModal protocols tab", () => {
         capabilities: ["pull-cases", "push-runs"],
         builtIn: true,
         configurable: true,
+        defaultEnabled: false,
         enabled: false,
       },
     ];

@@ -4,11 +4,13 @@
 import * as AppService from "./appservice.js";
 import * as PluginService from "./pluginservice.js";
 import * as QaseService from "./qaseservice.js";
+import * as RunnerService from "./runnerservice.js";
 import * as VaultService from "./vaultservice.js";
 export {
     AppService,
     PluginService,
     QaseService,
+    RunnerService,
     VaultService
 };
 
