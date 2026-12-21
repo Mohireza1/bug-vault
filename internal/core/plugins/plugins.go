@@ -8,15 +8,22 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"bug-vault/internal/platform"
 )
 
-var stateMu sync.Mutex
+var (
+	stateMu    sync.Mutex
+	stateCache = map[string]stateFile{}
+)
 
 const (
 	// IDQase is the identifier of the first-party Qase sync plugin.
 	IDQase = "qase"
 	// IDTestRunner is the identifier of the first-party isolated test runner plugin.
 	IDTestRunner = "test-runner"
+	// IDGit is the identifier of the first-party Git sync plugin.
+	IDGit = "git"
 
 	stateFileName = "plugins.json"
 )
@@ -72,6 +79,17 @@ func Registry() []Descriptor {
 			Author:       "Bug Vault",
 			Category:     "test-management",
 			Capabilities: []string{"pull-cases", "push-runs"},
+			BuiltIn:      true,
+			Configurable: true,
+		},
+		{
+			ID:           IDGit,
+			Name:         "Git",
+			Description:  "Sync vaults with Git — supports both per-vault repos and a shared parent repo holding multiple vaults.",
+			Version:      "1.0.0",
+			Author:       "Bug Vault",
+			Category:     "version-control",
+			Capabilities: []string{"status", "commit", "pull", "push", "sync", "shared-repo"},
 			BuiltIn:      true,
 			Configurable: true,
 		},
@@ -150,56 +168,45 @@ func SetEnabled(dataDir, id string, enabled bool) ([]Plugin, error) {
 }
 
 func loadState(dataDir string) stateFile {
-	path := filepath.Join(dataDir, stateFileName)
+	key := filepath.Clean(dataDir)
+	if cached, ok := stateCache[key]; ok {
+		return cached
+	}
+	path := filepath.Join(key, stateFileName)
 	b, err := os.ReadFile(path)
 	if err != nil {
 		st := stateFile{Enabled: map[string]bool{}}
 		if errors.Is(err, os.ErrNotExist) {
 			// Auto-enable Qase only when plugins.json is absent and legacy qase.json exists.
-			if _, qErr := os.Stat(filepath.Join(dataDir, "qase.json")); qErr == nil {
+			if _, qErr := os.Stat(filepath.Join(key, "qase.json")); qErr == nil {
 				st.Enabled[IDQase] = true
 			}
 		}
+		stateCache[key] = st
 		return st
 	}
 	var st stateFile
 	if err := json.Unmarshal(b, &st); err != nil || st.Enabled == nil {
-		return stateFile{Enabled: map[string]bool{}}
+		st = stateFile{Enabled: map[string]bool{}}
+		stateCache[key] = st
+		return st
 	}
+	stateCache[key] = st
 	return st
 }
 
 func saveState(dataDir string, st stateFile) error {
-	dir := filepath.Clean(dataDir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
+	key := filepath.Clean(dataDir)
+	if err := platform.WriteJSONAtomic(filepath.Join(key, stateFileName), st, 0o644); err != nil {
+		return fmt.Errorf("save plugins state: %w", err)
 	}
-	b, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal plugins state: %w", err)
-	}
-	target := filepath.Join(dir, stateFileName)
-	tmp, err := os.CreateTemp(dir, "plugins-*.tmp")
-	if err != nil {
-		return fmt.Errorf("create temp plugins state: %w", err)
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if _, err := tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write plugins state: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close plugins state: %w", err)
-	}
-	if err := os.Rename(tmpPath, target); err != nil {
-		return fmt.Errorf("commit plugins state: %w", err)
-	}
-	cleanup = false
+	stateCache[key] = st
 	return nil
+}
+
+// ClearCache drops any cached plugin state (useful for tests modifying plugins.json directly).
+func ClearCache() {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	clear(stateCache)
 }

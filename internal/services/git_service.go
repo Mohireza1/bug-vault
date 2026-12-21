@@ -1,0 +1,185 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"bug-vault/internal/apperr"
+	"bug-vault/internal/core/git"
+	"bug-vault/internal/core/plugins"
+	"bug-vault/internal/core/vault"
+)
+
+// GitService exposes optional Git version-control integration for the active
+// vault, supporting both single-vault repositories and a shared parent
+// repository containing multiple vaults.
+type GitService struct {
+	mu      sync.Mutex
+	dataDir string
+}
+
+// NewGitService constructs a GitService bound to app dataDir.
+func NewGitService(dataDir string) *GitService {
+	return &GitService{dataDir: dataDir}
+}
+
+// GetConfig returns the persisted Git plugin preferences.
+func (s *GitService) GetConfig() git.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return git.LoadConfig(s.dataDir)
+}
+
+// SaveConfig persists default commit scope ("vault" or "repo") and remote name.
+func (s *GitService) SaveConfig(defaultScope, remoteName string) (git.Config, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg := git.Config{
+		DefaultScope: strings.TrimSpace(defaultScope),
+		RemoteName:   strings.TrimSpace(remoteName),
+	}
+	if err := git.SaveConfig(s.dataDir, cfg); err != nil {
+		return git.Config{}, apperr.New(apperr.KindIO, err.Error())
+	}
+	return git.LoadConfig(s.dataDir), nil
+}
+
+// Status returns the Git repository status for the active vault.
+func (s *GitService) Status() (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// Init initializes a Git repository either inside the active vault ("vault")
+// or in its parent directory ("parent") for sharing one repo across vaults.
+func (s *GitService) Init(target string, createGitignore bool) (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	dir := active
+	if target == "parent" {
+		dir = filepath.Dir(active)
+	}
+	if err := git.Init(context.Background(), dir, createGitignore); err != nil {
+		return git.Status{}, mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// SetRemote adds or updates a named remote URL on the active vault's repo.
+func (s *GitService) SetRemote(name, url string) (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
+	if !st.IsRepo {
+		return st, mapGitError(git.ErrNotARepo)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = cfg.RemoteName
+	}
+	if err := git.SetRemote(context.Background(), st.RepoRoot, name, url); err != nil {
+		return st, mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// Commit stages and commits changes either for the active vault only ("vault")
+// or across the entire enclosing repository ("repo").
+func (s *GitService) Commit(scope, message string) (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
+	if !st.IsRepo {
+		return st, mapGitError(git.ErrNotARepo)
+	}
+	scopeRel := ""
+	if scope != git.ScopeRepo && st.IsSharedRepo {
+		scopeRel = st.VaultRelPath
+	}
+	if _, err := git.Commit(context.Background(), st.RepoRoot, scopeRel, message); err != nil {
+		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// Pull fetches and rebases the enclosing repository on top of its upstream.
+func (s *GitService) Pull() (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
+	if !st.IsRepo {
+		return st, mapGitError(git.ErrNotARepo)
+	}
+	if err := git.Pull(context.Background(), st.RepoRoot); err != nil {
+		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// Push pushes the enclosing repository branch to its remote.
+func (s *GitService) Push() (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
+	if !st.IsRepo {
+		return st, mapGitError(git.ErrNotARepo)
+	}
+	if err := git.Push(context.Background(), st.RepoRoot, cfg.RemoteName); err != nil {
+		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// Sync commits pending changes (scoped to vault or repo), pulls with rebase,
+// and pushes to the configured remote.
+func (s *GitService) Sync(scope, message string) (git.SyncResult, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.SyncResult{}, err
+	}
+	res, err := git.Sync(context.Background(), active, scope, cfg.RemoteName, message)
+	if err != nil {
+		return res, mapGitError(err)
+	}
+	return res, nil
+}
+
+func (s *GitService) requireEnabledAndVault() (string, git.Config, error) {
+	s.mu.Lock()
+	enabled := plugins.IsEnabled(s.dataDir, plugins.IDGit)
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	cfg := git.LoadConfig(s.dataDir)
+	s.mu.Unlock()
+
+	if !enabled {
+		return "", git.Config{}, apperr.New(apperr.KindInvalid, "Git plugin is disabled (enable it in Settings → Plugins)")
+	}
+	if active == "" {
+		return "", git.Config{}, apperr.New(apperr.KindNotFound, "no active vault")
+	}
+	return active, cfg, nil
+}
+
+func mapGitError(err error) *apperr.Error {
+	switch {
+	case errors.Is(err, git.ErrInvalidInput), errors.Is(err, git.ErrNotARepo), errors.Is(err, git.ErrGitUnavailable):
+		return apperr.New(apperr.KindInvalid, err.Error())
+	default:
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+}

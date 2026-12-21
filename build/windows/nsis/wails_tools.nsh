@@ -14,10 +14,10 @@
     !define INFO_PRODUCTNAME "Bug Vault"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.11.0"
+    !define INFO_PRODUCTVERSION "0.12.0"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "Copyright (c) 2026 Bug Vault contributors"
+    !define INFO_COPYRIGHT "Copyright (c) 2026 Mohammadreza Heydari"
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"

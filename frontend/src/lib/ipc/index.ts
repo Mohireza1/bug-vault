@@ -5,12 +5,13 @@
 import { Events } from "@wailsio/runtime";
 import {
   AppService,
+  GitService,
   PluginService,
   QaseService,
   RunnerService,
   VaultService,
 } from "../../../bindings/bug-vault/internal/services";
-export { AppService, PluginService, QaseService, RunnerService, VaultService };
+export { AppService, GitService, PluginService, QaseService, RunnerService, VaultService };
 
 export interface FileChangedEvent {
   relPath: string;
@@ -45,6 +46,12 @@ export type {
   VaultState,
 } from "../../../bindings/bug-vault/internal/services";
 export type { Plugin as PluginInfo } from "../../../bindings/bug-vault/internal/core/plugins";
+export type {
+  Change as GitChange,
+  Config as GitConfig,
+  Status as GitStatus,
+  SyncResult as GitSyncResult,
+} from "../../../bindings/bug-vault/internal/core/git";
 export type {
   ExternalRef as TestRunExternalRef,
   FileRunsState,

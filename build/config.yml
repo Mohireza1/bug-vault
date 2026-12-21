@@ -9,9 +9,9 @@ info:
   productName: "Bug Vault" # The name of the application
   productIdentifier: "com.bugvault.desktop" # The unique product identifier
   description: "Write, organize and share QA bugs" # The application description
-  copyright: "Copyright (c) 2026 Bug Vault contributors" # Copyright text
+  copyright: "Copyright (c) 2026 Mohammadreza Heydari" # Copyright text
   comments: "" # Comments
-  version: "0.11.0" # The application version
+  version: "0.12.0" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

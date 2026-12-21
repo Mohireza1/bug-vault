@@ -5,10 +5,10 @@
 **A fast, local-first desktop workspace for QA engineers.**  
 Write bugs, run Qase test cases, inspect automation suites, and ship cleaner releases — all in plain files inside your own folders.
 
-![Version](https://img.shields.io/badge/version-v0.11.0-7aa2f7?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.12.0-7aa2f7?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-565f89?style=flat-square)
 ![Stack](https://img.shields.io/badge/built%20with-Wails%20v3%20%C2%B7%20Go%20%C2%B7%20Svelte%205-9ece6a?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-bb9af7?style=flat-square)
+![License](https://img.shields.io/badge/license-AGPL--3.0-bb9af7?style=flat-square)
 
 </div>
 
@@ -95,4 +95,4 @@ wails3 package        # Windows NSIS installer in dist/
 
 - **Architecture & Conventions:** [AGENTS.md](AGENTS.md)
 - **Plugin Development:** [docs/PLUGINS.md](docs/PLUGINS.md)
-- **License:** [MIT](LICENSE)
+- **License:** [AGPL-3.0-or-later](LICENSE) — Copyright (c) 2026 Mohammadreza Heydari

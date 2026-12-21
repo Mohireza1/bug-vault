@@ -6,12 +6,14 @@
   import { editorStore } from "./lib/state/editor.svelte";
   import { standardsStore } from "./lib/state/standards.svelte";
   import { pluginsStore } from "./lib/state/plugins.svelte";
+  import { gitStore } from "./lib/state/git.svelte";
   import { keybindingsStore } from "./lib/state/keybindings.svelte";
   import VaultSwitcher from "./lib/components/VaultSwitcher.svelte";
   import FileTree from "./lib/components/FileTree.svelte";
   import EditorPane from "./lib/components/EditorPane.svelte";
   import StandardsView from "./lib/components/StandardsView.svelte";
   import FinishProjectModal from "./lib/components/FinishProjectModal.svelte";
+  import GitPanel from "./lib/components/GitPanel.svelte";
   import NewVaultModal from "./lib/components/NewVaultModal.svelte";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
   import TutorialModal from "./lib/components/TutorialModal.svelte";
@@ -35,9 +37,13 @@
     const active = vaultStore.activePath;
     if (!active) {
       standardsStore.clear();
+      gitStore.clear();
       return;
     }
     void standardsStore.load();
+    if (pluginsStore.isEnabled("git")) {
+      void gitStore.refresh();
+    }
   });
 
   $effect(() => {
@@ -191,6 +197,24 @@
               {standardsStore.doneCount}/{standardsStore.totalCount}
             </span>
           </button>
+          {#if pluginsStore.isEnabled("git")}
+            <button
+              type="button"
+              onclick={() => void gitStore.openPanel()}
+              class="flex h-7 shrink-0 items-center gap-1 rounded bg-surface px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-text"
+              title={gitStore.status?.isRepo
+                ? `Git (${gitStore.status.branch || "HEAD"}${gitStore.status.isSharedRepo ? `, shared: ${gitStore.status.repoName}` : ""})`
+                : "Git Sync"}
+              aria-label="Open Git Sync"
+            >
+              <span>Git</span>
+              {#if gitStore.status?.isRepo && gitStore.status.vaultChangeCount > 0}
+                <span class="rounded bg-accent/20 px-1 font-mono text-[10px] text-accent">
+                  {gitStore.status.vaultChangeCount}
+                </span>
+              {/if}
+            </button>
+          {/if}
           <button
             type="button"
             onclick={() => void standardsStore.openFinishModal()}
@@ -372,5 +396,6 @@
 
 <NewVaultModal />
 <FinishProjectModal />
+<GitPanel />
 <SettingsModal {info} />
 <TutorialModal />
