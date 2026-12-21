@@ -56,6 +56,7 @@
   } from "../editor/runs";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
+  import { statsStore } from "../state/stats.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import FilterPopover from "./FilterPopover.svelte";
   import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
@@ -185,7 +186,7 @@
       void call(
         QaseService.SaveRunState(fileRelPath, {
           runMapJson: Object.keys(runMap).length > 0 ? JSON.stringify(runMap) : "",
-          linkedBugFile: linkedBugFile.trim(),
+          linkedBugFile: "",
           historyJson: cachedHistoryJson,
         }),
       ).catch(() => {
@@ -289,13 +290,9 @@
           if (!linkDirty && !runnerHydrated) {
             if (hasSidecarLink && entry.linkedBugFile) {
               linkedBugFile = entry.linkedBugFile;
-              try {
-                localStorage.setItem(bugLinkStorageKey, entry.linkedBugFile);
-              } catch {
-                // Ignore storage quota errors.
-              }
+              scheduleRunnerSave();
             } else if (linkedBugFile.trim() !== "") {
-              needsMigration = true;
+              scheduleRunnerSave();
             }
           }
 
@@ -338,14 +335,14 @@
   });
 
   function saveBugLink(path: string): void {
+    linkDirty = true;
     linkedBugFile = path;
     try {
-      if (path) localStorage.setItem(bugLinkStorageKey, path);
-      else localStorage.removeItem(bugLinkStorageKey);
+      localStorage.removeItem(bugLinkStorageKey);
     } catch {
       // Storage may be unavailable.
     }
-    scheduleSidecarSave("link");
+    scheduleRunnerSave();
   }
 
   function collectBugFiles(nodes: TreeNode[], out: string[] = []): string[] {
@@ -414,6 +411,34 @@
         // Ignore refresh failures in browser preview / tests.
       });
   });
+
+  let pendingBugClose = $state<{ caseId: number; count: number; bugPath: string } | null>(null);
+
+  async function promptCloseBugsForCase(caseId: number): Promise<void> {
+    const bugPath = effectiveLinkedBugFile;
+    if (!bugPath) return;
+    try {
+      const openTab = editorStore.tabs.find((t) => t.relPath === bugPath);
+      if (openTab?.dirty) return;
+      const raw = openTab ? openTab.draftText : await call(VaultService.ReadRawText(bugPath));
+      const parsed = parseBugFile(raw);
+      const openCount = parsed.bugs.filter(
+        (b) => !b.done && extractCaseRef(b.title)?.caseId === caseId,
+      ).length;
+      if (openCount > 0) {
+        pendingBugClose = { caseId, count: openCount, bugPath };
+      }
+    } catch {
+      // Non-fatal: keep runner flow smooth if linked bug file cannot be read.
+    }
+  }
+
+  async function confirmCloseBugsForCase(): Promise<void> {
+    const pending = pendingBugClose;
+    pendingBugClose = null;
+    if (!pending) return;
+    await closeBugsForCase(pending.caseId);
+  }
 
   function closeBugsForCase(caseId: number): Promise<void> {
     const bugPath = effectiveLinkedBugFile;
@@ -898,9 +923,21 @@
   }
 
   function updateRun(next: QaseRunMap): void {
+    const prevSummary = summarizeRun(flatCases, runMap);
+    const nextSummary = summarizeRun(flatCases, next);
     runMap = next;
     saveRunMap(next);
     syncActiveRunResults(next);
+    if (nextSummary.executed > prevSummary.executed) {
+      void statsStore.record("case_executed");
+    }
+    if (
+      flatCases.length > 0 &&
+      nextSummary.passed === flatCases.length &&
+      prevSummary.passed < flatCases.length
+    ) {
+      void statsStore.record("clean_sweep");
+    }
   }
 
   function selectRun(id: string): void {
@@ -1507,6 +1544,35 @@
     </div>
   </div>
 
+  {#if pendingBugClose}
+    <div
+      class="flex items-center justify-between gap-2 border-b border-h2/30 bg-h2/10 px-4 py-1.5 text-[11.5px] text-text"
+      role="status"
+    >
+      <span>
+        Case <span class="font-mono text-h2">#{pendingBugClose.caseId}</span> passed — close
+        {pendingBugClose.count} linked bug{pendingBugClose.count === 1 ? "" : "s"} in
+        <span class="font-mono text-muted">{pendingBugClose.bugPath}</span>?
+      </span>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onclick={() => void confirmCloseBugsForCase()}
+          class="rounded bg-h2 px-2 py-0.5 text-[11px] font-medium text-bg hover:opacity-90"
+        >
+          Close bug{pendingBugClose.count === 1 ? "" : "s"}
+        </button>
+        <button
+          type="button"
+          onclick={() => (pendingBugClose = null)}
+          class="rounded border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  {/if}
+
   {#if mode === "source"}
     <TextEditor />
   {:else if parseError}
@@ -1553,7 +1619,7 @@
       onRerunFailed={rerunFailed}
       onSetStatusFilter={(s) => (statusFilter = s)}
       onEditCase={editCaseFromPreview}
-      onCasePassed={(caseId) => void closeBugsForCase(caseId)}
+      onCasePassed={(caseId) => void promptCloseBugsForCase(caseId)}
       onOpenLinkedBug={(caseId) => {
         if (effectiveLinkedBugFile) {
           void editorStore.jumpToBugForCase(effectiveLinkedBugFile, caseId);

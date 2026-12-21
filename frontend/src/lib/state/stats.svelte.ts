@@ -1,0 +1,187 @@
+import { StatsService, call, type StatsSnapshot } from "../ipc";
+import { pluginsStore } from "./plugins.svelte";
+
+export const STATS_PLUGIN_ID = "qa-stats";
+
+export type StatsEvent =
+  | "bug_logged"
+  | "bug_closed"
+  | "critical_bug_closed"
+  | "bug_linked"
+  | "screenshot_added"
+  | "case_executed"
+  | "clean_sweep"
+  | "release_shipped";
+
+export interface XpFloat {
+  id: number;
+  amount: number;
+  label: string;
+}
+
+export interface BadgeToast {
+  id: number;
+  badgeId: string;
+  name: string;
+  description: string;
+}
+
+export interface LevelUpToast {
+  id: number;
+  level: number;
+  title: string;
+}
+
+const EVENT_META: Record<StatsEvent, { xp: number; label: string }> = {
+  bug_logged: { xp: 10, label: "Bug logged" },
+  bug_closed: { xp: 15, label: "Bug squashed" },
+  critical_bug_closed: { xp: 35, label: "Critical squashed" },
+  bug_linked: { xp: 10, label: "Case linked" },
+  screenshot_added: { xp: 5, label: "Screenshot" },
+  case_executed: { xp: 5, label: "Case run" },
+  clean_sweep: { xp: 40, label: "Clean sweep!" },
+  release_shipped: { xp: 100, label: "Release shipped!" },
+};
+
+class StatsStore {
+  snapshot = $state<StatsSnapshot | null>(null);
+  modalOpen = $state(false);
+  hasUnreadBadge = $state(false);
+  celebrating = $state(false);
+  celebrationTitle = $state("");
+  loading = $state(false);
+  error = $state<string | null>(null);
+
+  // Live animated feedback queues.
+  xpFloats = $state<XpFloat[]>([]);
+  badgeToast = $state<BadgeToast | null>(null);
+  levelUpToast = $state<LevelUpToast | null>(null);
+  pulseTick = $state(0);
+
+  private nextId = 1;
+  private badgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private levelTimer: ReturnType<typeof setTimeout> | null = null;
+
+  get enabled(): boolean {
+    return pluginsStore.isEnabled(STATS_PLUGIN_ID);
+  }
+
+  async load(): Promise<void> {
+    if (!this.enabled) return;
+    this.loading = true;
+    this.error = null;
+    try {
+      this.snapshot = await call(StatsService.GetSnapshot());
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  async openModal(): Promise<void> {
+    this.modalOpen = true;
+    this.hasUnreadBadge = false;
+    await this.load();
+  }
+
+  closeModal(): void {
+    this.modalOpen = false;
+  }
+
+  dismissBadgeToast(): void {
+    if (this.badgeTimer) {
+      clearTimeout(this.badgeTimer);
+      this.badgeTimer = null;
+    }
+    this.badgeToast = null;
+  }
+
+  dismissLevelUpToast(): void {
+    if (this.levelTimer) {
+      clearTimeout(this.levelTimer);
+      this.levelTimer = null;
+    }
+    this.levelUpToast = null;
+  }
+
+  private pushXpFloat(event: StatsEvent, actualGain?: number): void {
+    const meta = EVENT_META[event];
+    const id = this.nextId++;
+    const amount = actualGain && actualGain > 0 ? actualGain : meta.xp;
+    this.xpFloats = [...this.xpFloats.slice(-3), { id, amount, label: meta.label }];
+    this.pulseTick += 1;
+    setTimeout(() => {
+      this.xpFloats = this.xpFloats.filter((f) => f.id !== id);
+    }, 1500);
+  }
+
+  async record(event: StatsEvent): Promise<void> {
+    if (!this.enabled) return;
+    const prev = this.snapshot;
+    try {
+      const snap = await call(StatsService.RecordEvent(event));
+      const gain = prev ? snap.xp - prev.xp : undefined;
+      this.snapshot = snap;
+      this.pushXpFloat(event, gain);
+
+      if (prev && snap.level.level > prev.level.level) {
+        if (this.levelTimer) clearTimeout(this.levelTimer);
+        this.levelUpToast = {
+          id: this.nextId++,
+          level: snap.level.level,
+          title: snap.level.title,
+        };
+        this.levelTimer = setTimeout(() => {
+          this.levelUpToast = null;
+        }, 4200);
+      }
+
+      const firstNew = snap.newBadges?.[0];
+      if (firstNew) {
+        this.hasUnreadBadge = true;
+        const badge = snap.badges?.find((b) => b.id === firstNew);
+        if (badge) {
+          if (this.badgeTimer) clearTimeout(this.badgeTimer);
+          this.badgeToast = {
+            id: this.nextId++,
+            badgeId: badge.id,
+            name: badge.name,
+            description: badge.description,
+          };
+          this.badgeTimer = setTimeout(() => {
+            this.badgeToast = null;
+          }, 4200);
+        }
+      }
+    } catch {
+      // Non-fatal: gamification never interrupts QA workflows.
+    }
+  }
+
+  async reset(): Promise<void> {
+    if (!this.enabled) return;
+    this.error = null;
+    try {
+      this.snapshot = await call(StatsService.Reset());
+      this.hasUnreadBadge = false;
+      this.dismissBadgeToast();
+      this.dismissLevelUpToast();
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  triggerCelebration(vaultName: string): void {
+    if (!this.enabled) return;
+    this.celebrationTitle = vaultName || "Release";
+    this.celebrating = true;
+    void this.record("release_shipped");
+  }
+
+  closeCelebration(): void {
+    this.celebrating = false;
+  }
+}
+
+export const statsStore = new StatsStore();

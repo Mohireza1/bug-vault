@@ -7,6 +7,7 @@
   import { standardsStore } from "./lib/state/standards.svelte";
   import { pluginsStore } from "./lib/state/plugins.svelte";
   import { gitStore } from "./lib/state/git.svelte";
+  import { statsStore } from "./lib/state/stats.svelte";
   import { keybindingsStore } from "./lib/state/keybindings.svelte";
   import VaultSwitcher from "./lib/components/VaultSwitcher.svelte";
   import FileTree from "./lib/components/FileTree.svelte";
@@ -14,6 +15,10 @@
   import StandardsView from "./lib/components/StandardsView.svelte";
   import FinishProjectModal from "./lib/components/FinishProjectModal.svelte";
   import GitPanel from "./lib/components/GitPanel.svelte";
+  import StatsModal from "./lib/components/StatsModal.svelte";
+  import StatsHUD from "./lib/components/StatsHUD.svelte";
+  import ShipCelebration from "./lib/components/ShipCelebration.svelte";
+  import PixelSprite from "./lib/components/PixelSprite.svelte";
   import NewVaultModal from "./lib/components/NewVaultModal.svelte";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
   import TutorialModal from "./lib/components/TutorialModal.svelte";
@@ -81,7 +86,9 @@
     });
     void Promise.all([
       vaultStore.load(),
-      pluginsStore.load(),
+      pluginsStore.load().then(() => {
+        if (pluginsStore.isEnabled("qa-stats")) void statsStore.load();
+      }),
       call(AppService.Info())
         .then((i) => (info = i))
         .catch(() => {}),
@@ -278,6 +285,29 @@
               <path d="M12 17h.01" />
             </svg>
           </button>
+          {#if pluginsStore.isEnabled("qa-stats")}
+            <button
+              type="button"
+              onclick={() => void statsStore.openModal()}
+              class="relative inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-hover hover:text-text"
+              title="QA Stats & Badges"
+              aria-label="Open QA Stats and Badges"
+            >
+              <PixelSprite name="trophy" size={14} class="text-accent" />
+              {#if statsStore.snapshot && statsStore.snapshot.currentStreak > 0}
+                <span class="inline-flex items-center gap-0.5 font-mono text-[10px] text-h3">
+                  <PixelSprite name="on-a-roll" size={10} />
+                  {statsStore.snapshot.currentStreak}d
+                </span>
+              {/if}
+              {#if statsStore.hasUnreadBadge}
+                <span
+                  class="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-h2"
+                  aria-hidden="true"
+                ></span>
+              {/if}
+            </button>
+          {/if}
           <span>{info ? `v${info.version}` : ""}</span>
         </div>
         <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
@@ -397,5 +427,8 @@
 <NewVaultModal />
 <FinishProjectModal />
 <GitPanel />
+<StatsHUD />
+<StatsModal />
+<ShipCelebration />
 <SettingsModal {info} />
 <TutorialModal />

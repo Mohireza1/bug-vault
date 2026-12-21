@@ -96,6 +96,7 @@ func main() {
 			application.NewService(services.NewRunnerService(dataDir)),
 			application.NewService(services.NewQaseService(dataDir)),
 			application.NewService(services.NewGitService(dataDir)),
+			application.NewService(services.NewStatsService(dataDir)),
 		},
 		Assets: application.AssetOptions{
 			Handler: services.PreviewHandler(vaultSvc, application.AssetFileServerFS(assets)),

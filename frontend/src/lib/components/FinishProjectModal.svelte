@@ -1,5 +1,6 @@
 <script lang="ts">
   import { standardsStore } from "../state/standards.svelte";
+  import { statsStore } from "../state/stats.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
   function close(): void {
@@ -18,7 +19,12 @@
   }
 
   async function confirmFinish(): Promise<void> {
+    const wasFinished = Boolean(standardsStore.readiness?.finishedAt);
     await standardsStore.finishProject();
+    if (!wasFinished && standardsStore.readiness?.finishedAt) {
+      close();
+      statsStore.triggerCelebration(vaultStore.activeVault?.name ?? "Release");
+    }
   }
 
   function handleKeydown(e: KeyboardEvent): void {

@@ -16,8 +16,13 @@
   import { buildCaseBugKey, createCaseFromBug, extractCaseRef } from "../editor/caseLinks";
   import { createSuite, nextCaseId, nextSuiteId, parseQase, serializeQase } from "../editor/qase";
   import { VaultService, call, type TreeNode } from "../ipc";
-  import { findCaseFilesForBug, syncCaseStatusFromBug } from "../plugins/runnerClient";
+  import {
+    findCaseFilesForBug,
+    isTestRunnerEnabled,
+    syncCaseStatusFromBug,
+  } from "../plugins/runnerClient";
   import { editorStore } from "../state/editor.svelte";
+  import { statsStore } from "../state/stats.svelte";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
@@ -351,6 +356,9 @@
     const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
     bugs = [createBug(title, newSeverity, newPriority, new Date(), newAttachments), ...bugs];
+    void statsStore.record("bug_logged");
+    if (extractCaseRef(title)) void statsStore.record("bug_linked");
+    if (newAttachments.length > 0) void statsStore.record("screenshot_added");
     if (statusFilter === "done") statusFilter = "open";
     newTitle = "";
     newAttachments = [];
@@ -380,18 +388,39 @@
     return collectCaseFiles(vaultStore.tree);
   }
 
+  let pendingCasePassIds = $state<number[]>([]);
+
   async function syncCasePassedIfNoOpenBugs(closedCaseIds: readonly number[]): Promise<void> {
     const bugPath = editorStore.file?.relPath ?? "";
-    if (!bugPath || closedCaseIds.length === 0) return;
+    if (!bugPath || closedCaseIds.length === 0 || !isTestRunnerEnabled()) return;
     const unique = [...new Set(closedCaseIds)];
+    const ready: number[] = [];
     for (const caseId of unique) {
       const stillOpen = bugs.some((b) => !b.done && extractCaseRef(b.title)?.caseId === caseId);
-      if (stillOpen) continue;
-      const updated = await syncCaseStatusFromBug(bugPath, caseId, "passed");
-      if (updated > 0) {
-        editorStore.runnerSyncVersion += 1;
-      }
+      if (!stillOpen) ready.push(caseId);
     }
+    if (ready.length === 0) return;
+    const linked = await findCaseFilesForBug(bugPath);
+    if (linked.length === 0) return;
+    const next = [...pendingCasePassIds];
+    for (const id of ready) {
+      if (!next.includes(id)) next.push(id);
+    }
+    pendingCasePassIds = next;
+  }
+
+  async function confirmMarkCasePassed(caseId: number): Promise<void> {
+    pendingCasePassIds = pendingCasePassIds.filter((id) => id !== caseId);
+    const bugPath = editorStore.file?.relPath ?? "";
+    if (!bugPath) return;
+    const updated = await syncCaseStatusFromBug(bugPath, caseId, "passed");
+    if (updated > 0) {
+      editorStore.runnerSyncVersion += 1;
+    }
+  }
+
+  function dismissMarkCasePassed(caseId: number): void {
+    pendingCasePassIds = pendingCasePassIds.filter((id) => id !== caseId);
   }
 
   async function openCaseFromBug(caseId: number): Promise<void> {
@@ -493,11 +522,22 @@
   function toggle(id: string): void {
     const before = bugs.find((b) => b.id === id);
     const willComplete = before && !before.done;
-    const ref = willComplete ? extractCaseRef(before.title) : null;
+    const ref = before ? extractCaseRef(before.title) : null;
     bugs = bugs.map((b) => (b.id === id ? toggleBugDone(b) : b));
     commit();
+    if (willComplete && before) {
+      void statsStore.record(
+        before.severity === "critical" || before.priority === "p0"
+          ? "critical_bug_closed"
+          : "bug_closed",
+      );
+    }
     if (ref) {
-      void syncCasePassedIfNoOpenBugs([ref.caseId]);
+      if (willComplete) {
+        void syncCasePassedIfNoOpenBugs([ref.caseId]);
+      } else {
+        pendingCasePassIds = pendingCasePassIds.filter((cid) => cid !== ref.caseId);
+      }
     }
   }
 
@@ -513,6 +553,7 @@
 
   function appendBugAttachments(id: string, added: string[]): void {
     if (added.length === 0) return;
+    void statsStore.record("screenshot_added");
     bugs = bugs.map((b) => {
       if (b.id !== id) return b;
       const merged = [...(b.attachments ?? [])];
@@ -1495,6 +1536,37 @@
 
     <!-- Bug entries -->
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      {#if pendingCasePassIds.length > 0}
+        <div class="mb-2 space-y-1.5">
+          {#each pendingCasePassIds as caseId (caseId)}
+            <div
+              class="flex items-center justify-between gap-2 rounded-md border border-h2/35 bg-h2/10 px-3 py-1.5 text-[11.5px] text-text"
+              role="status"
+            >
+              <span>
+                All bugs for <span class="font-mono text-h2">#{caseId}</span> are closed. Mark test case
+                as Passed?
+              </span>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick={() => void confirmMarkCasePassed(caseId)}
+                  class="rounded bg-h2 px-2 py-0.5 text-[11px] font-medium text-bg hover:opacity-90"
+                >
+                  Mark Passed
+                </button>
+                <button
+                  type="button"
+                  onclick={() => dismissMarkCasePassed(caseId)}
+                  class="rounded border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
       {#if visibleBugs.length === 0}
         <p class="py-10 text-center text-[12.5px] text-subtle">
           {hasDateFilter

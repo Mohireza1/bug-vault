@@ -11,8 +11,8 @@ func TestPluginRegistryAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 
 	initial := List(dir)
-	if len(initial) != 3 || initial[0].ID != IDTestRunner || initial[1].ID != IDQase || initial[2].ID != IDGit {
-		t.Fatalf("expected Test Runner, Qase, and Git plugins registered, got %+v", initial)
+	if len(initial) != 4 || initial[0].ID != IDTestRunner || initial[1].ID != IDQase || initial[2].ID != IDGit || initial[3].ID != IDStats {
+		t.Fatalf("expected Test Runner, Qase, Git, and QA Stats plugins registered, got %+v", initial)
 	}
 	if !initial[0].Enabled || !IsEnabled(dir, IDTestRunner) {
 		t.Fatal("expected Test Runner enabled by default")
@@ -22,6 +22,9 @@ func TestPluginRegistryAndPersistence(t *testing.T) {
 	}
 	if initial[2].Enabled {
 		t.Fatal("expected Git disabled by default")
+	}
+	if initial[3].Enabled {
+		t.Fatal("expected QA Stats disabled by default")
 	}
 
 	// Enabling Qase persists across reloads.

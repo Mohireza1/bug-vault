@@ -6,6 +6,7 @@ import * as GitService from "./gitservice.js";
 import * as PluginService from "./pluginservice.js";
 import * as QaseService from "./qaseservice.js";
 import * as RunnerService from "./runnerservice.js";
+import * as StatsService from "./statsservice.js";
 import * as VaultService from "./vaultservice.js";
 export {
     AppService,
@@ -13,6 +14,7 @@ export {
     PluginService,
     QaseService,
     RunnerService,
+    StatsService,
     VaultService
 };
 

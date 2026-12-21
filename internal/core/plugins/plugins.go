@@ -24,6 +24,8 @@ const (
 	IDTestRunner = "test-runner"
 	// IDGit is the identifier of the first-party Git sync plugin.
 	IDGit = "git"
+	// IDStats is the identifier of the first-party QA gamification stats plugin.
+	IDStats = "qa-stats"
 
 	stateFileName = "plugins.json"
 )
@@ -92,6 +94,17 @@ func Registry() []Descriptor {
 			Capabilities: []string{"status", "commit", "pull", "push", "sync", "shared-repo"},
 			BuiltIn:      true,
 			Configurable: true,
+		},
+		{
+			ID:           IDStats,
+			Name:         "QA Stats & Badges",
+			Description:  "Local-only QA streaks, XP levels, quiet badges, and a ship celebration when passing Finish Project.",
+			Version:      "1.0.0",
+			Author:       "Bug Vault",
+			Category:     "gamification",
+			Capabilities: []string{"streaks", "xp-levels", "badges", "ship-celebration"},
+			BuiltIn:      true,
+			Configurable: false,
 		},
 	}
 }

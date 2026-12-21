@@ -9,9 +9,18 @@ import {
   PluginService,
   QaseService,
   RunnerService,
+  StatsService,
   VaultService,
 } from "../../../bindings/bug-vault/internal/services";
-export { AppService, GitService, PluginService, QaseService, RunnerService, VaultService };
+export {
+  AppService,
+  GitService,
+  PluginService,
+  QaseService,
+  RunnerService,
+  StatsService,
+  VaultService,
+};
 
 export interface FileChangedEvent {
   relPath: string;
@@ -52,6 +61,11 @@ export type {
   Status as GitStatus,
   SyncResult as GitSyncResult,
 } from "../../../bindings/bug-vault/internal/core/git";
+export type {
+  Badge as StatsBadge,
+  LevelInfo as StatsLevelInfo,
+  Snapshot as StatsSnapshot,
+} from "../../../bindings/bug-vault/internal/core/stats";
 export type {
   ExternalRef as TestRunExternalRef,
   FileRunsState,
