@@ -44,7 +44,9 @@
     aria-modal="true"
     aria-labelledby="finish-project-title"
   >
-    <div class="w-full max-w-md rounded-lg border border-border bg-sidebar p-5 shadow-2xl">
+    <div
+      class="max-h-[min(580px,82vh)] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+    >
       <div class="mb-4 flex items-center justify-between">
         <h2 id="finish-project-title" class="text-[15px] font-semibold text-text">
           Finish project

@@ -60,14 +60,14 @@
   let bindingConflict = $state<string | null>(null);
 
   const TAB_META = {
-    general: { title: "General", subtitle: "Appearance, layout, and editor behavior" },
+    general: { title: "General", subtitle: "Appearance & editor" },
     keybindings: {
       title: "Keybindings",
       subtitle: "Click any shortcut to rebind it (works on non-Latin layouts)",
     },
     protocols: { title: "Protocols", subtitle: "Reusable release standards and sign-off rules" },
-    plugins: { title: "Plugins", subtitle: "Connect external services like Qase" },
-    logs: { title: "Logs", subtitle: "Recent diagnostic events from the app backend" },
+    plugins: { title: "Plugins", subtitle: "Optional integrations & extras" },
+    logs: { title: "Logs", subtitle: "App diagnostics" },
   } as const;
 
   const globalBindings = KEYBINDING_DEFS.filter((d) => d.scope === "global");
@@ -1165,14 +1165,30 @@
                         </div>
                         <p class="mt-0.5 text-[11.5px] text-subtle">{plugin.description}</p>
                       </div>
-                      <div class="flex shrink-0 items-center gap-1.5">
+                      <div class="flex shrink-0 items-center gap-2">
                         {#if plugin.configurable && plugin.enabled && PLUGIN_UI_REGISTRY[plugin.id]?.settingsForm}
                           <button
                             type="button"
                             onclick={() => (configuringPluginId = plugin.id)}
-                            class="h-7 rounded border border-border bg-surface px-2.5 text-[11.5px] text-text hover:bg-hover"
+                            title="Configure {plugin.name}"
+                            aria-label="Configure {plugin.name}"
+                            class="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-hover hover:text-text"
                           >
-                            Configure
+                            <svg
+                              class="h-3.5 w-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.75"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                            >
+                              <circle cx="12" cy="12" r="3" />
+                              <path
+                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+                              />
+                            </svg>
                           </button>
                         {/if}
                         <button
@@ -1180,12 +1196,17 @@
                           role="switch"
                           aria-checked={plugin.enabled}
                           aria-label="Toggle {plugin.name} plugin"
+                          title={plugin.enabled ? "Disable plugin" : "Enable plugin"}
                           onclick={() => void pluginsStore.setEnabled(plugin.id, !plugin.enabled)}
-                          class="h-7 rounded border px-2.5 text-[11.5px] font-medium transition-colors {plugin.enabled
-                            ? 'border-h2/40 bg-h2/15 text-h2 hover:bg-h2/25'
-                            : 'border-border bg-bg text-subtle hover:text-text'}"
+                          class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {plugin.enabled
+                            ? 'border-h2/50 bg-h2/25'
+                            : 'border-border bg-bg'}"
                         >
-                          {plugin.enabled ? "On" : "Off"}
+                          <span
+                            class="inline-block h-3.5 w-3.5 rounded-full transition-transform {plugin.enabled
+                              ? 'translate-x-4 bg-h2'
+                              : 'translate-x-0.5 bg-subtle'}"
+                          ></span>
                         </button>
                       </div>
                     </div>

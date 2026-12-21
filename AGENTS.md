@@ -6,7 +6,7 @@ structured `*.bugs.md` bug tracking, Qase-compatible test cases (`*.cases.json`)
 TS/Python & JMeter `.jmx` dashboard with `Rich`/`Source` toggle, and a release standards / finish-project gate.
 Speed, snappiness and small size are top priorities.
 
-> **Current version:** `v0.13.0` (bump both `internal/version/version.go` and `build/config.yml`, then run `wails3 task common:update:build-assets` when shipping a milestone).
+> **Current version:** `v0.13.1` (bump both `internal/version/version.go` and `build/config.yml`, then run `wails3 task common:update:build-assets` when shipping a milestone).
 
 ## Stack
 

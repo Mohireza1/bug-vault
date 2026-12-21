@@ -149,7 +149,7 @@
 >
   <form
     onsubmit={submit}
-    class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
+    class="flex max-h-[min(620px,84vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
   >
     <div class="mb-4 flex shrink-0 items-start justify-between">
       <div>

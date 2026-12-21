@@ -166,7 +166,7 @@
     aria-labelledby="stats-modal-title"
   >
     <div
-      class="modal-pop flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+      class="modal-pop flex h-[min(560px,82vh)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
     >
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <div class="flex items-center gap-2.5">
@@ -203,7 +203,7 @@
         </button>
       </div>
 
-      <div class="flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
         {#if statsStore.error}
           <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
             {statsStore.error}

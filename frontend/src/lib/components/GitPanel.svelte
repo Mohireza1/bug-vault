@@ -69,7 +69,7 @@
     aria-labelledby="git-panel-title"
   >
     <div
-      class="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+      class="flex max-h-[min(580px,82vh)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
     >
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <div class="min-w-0">
@@ -141,7 +141,7 @@
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-4 py-3">
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {#if gitStore.error}
           <div
             class="mb-3 rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger"
