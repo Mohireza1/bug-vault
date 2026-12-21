@@ -309,6 +309,9 @@ describe("EditorPane", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
     editorStore.file = {
       relPath: "bugs/qol.bugs.md",
       name: "qol.bugs.md",
@@ -317,7 +320,7 @@ describe("EditorPane", () => {
       text:
         "- [ ] **Crash** in `auth.ts` [severity:: high] [priority:: p1] [created:: 2026-12-19 10:00]\n" +
         "- [ ] Second bug [severity:: low] [priority:: p3] [created:: 2026-12-19 10:05]\n" +
-        "- [ ] Third bug [severity:: low] [priority:: p3] [created:: 2026-12-20 09:00]\n",
+        `- [ ] Third bug [severity:: low] [priority:: p3] [created:: ${todayStr} 09:00]\n`,
       dataUrl: "",
       mimeType: "",
     };

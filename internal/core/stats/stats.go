@@ -50,18 +50,18 @@ type LevelInfo struct {
 
 // State is the raw persisted stats stored in <dataDir>/stats.json.
 type State struct {
-	XP                 int      `json:"xp"`
-	BugsLogged         int      `json:"bugsLogged"`
-	BugsClosed         int      `json:"bugsClosed"`
-	CriticalBugsClosed int      `json:"criticalBugsClosed"`
-	BugsLinked         int      `json:"bugsLinked"`
-	ScreenshotsAdded   int      `json:"screenshotsAdded"`
-	CasesExecuted      int      `json:"casesExecuted"`
-	CleanSweeps        int      `json:"cleanSweeps"`
-	ReleasesShipped    int      `json:"releasesShipped"`
-	NightOwlActions    int      `json:"nightOwlActions"`
-	CurrentStreak      int      `json:"currentStreak"`
-	BestStreak         int      `json:"bestStreak"`
+	XP                 int            `json:"xp"`
+	BugsLogged         int            `json:"bugsLogged"`
+	BugsClosed         int            `json:"bugsClosed"`
+	CriticalBugsClosed int            `json:"criticalBugsClosed"`
+	BugsLinked         int            `json:"bugsLinked"`
+	ScreenshotsAdded   int            `json:"screenshotsAdded"`
+	CasesExecuted      int            `json:"casesExecuted"`
+	CleanSweeps        int            `json:"cleanSweeps"`
+	ReleasesShipped    int            `json:"releasesShipped"`
+	NightOwlActions    int            `json:"nightOwlActions"`
+	CurrentStreak      int            `json:"currentStreak"`
+	BestStreak         int            `json:"bestStreak"`
 	LastActiveDate     string         `json:"lastActiveDate"`
 	UnlockedBadges     []string       `json:"unlockedBadges"`
 	DailyDate          string         `json:"dailyDate,omitempty"`
