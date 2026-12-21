@@ -126,7 +126,17 @@
             title="Close (Esc)"
             aria-label="Close Git panel"
           >
-            ✕
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </div>
       </div>
@@ -276,23 +286,47 @@
                     type="button"
                     disabled={gitStore.busy || !status.hasUpstream}
                     onclick={() => void handlePull()}
-                    class="h-8 rounded border border-border px-2.5 text-[12px] text-muted hover:bg-hover hover:text-text disabled:opacity-40"
+                    class="flex h-8 w-8 items-center justify-center rounded border border-border text-muted hover:bg-hover hover:text-text disabled:opacity-40"
+                    aria-label="Pull"
                     title={status.hasUpstream
                       ? "Pull latest changes (rebase)"
                       : "No upstream branch configured yet"}
                   >
-                    Pull
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 5v14M5 12l7 7 7-7" />
+                    </svg>
                   </button>
                   <button
                     type="button"
                     disabled={gitStore.busy || !status.remoteName}
                     onclick={() => void gitStore.push()}
-                    class="h-8 rounded border border-border px-2.5 text-[12px] text-muted hover:bg-hover hover:text-text disabled:opacity-40"
+                    class="flex h-8 w-8 items-center justify-center rounded border border-border text-muted hover:bg-hover hover:text-text disabled:opacity-40"
+                    aria-label="Push"
                     title={status.remoteName
                       ? `Push to ${status.remoteName}`
                       : "Configure a remote in Settings → Plugins → Git"}
                   >
-                    Push
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 19V5M5 12l7-7 7 7" />
+                    </svg>
                   </button>
                 </div>
                 <div class="flex items-center gap-1.5">
@@ -300,16 +334,43 @@
                     type="button"
                     disabled={gitStore.busy || scopedCount === 0 || !message.trim()}
                     onclick={() => void handleCommit()}
-                    class="h-8 rounded border border-border px-3 text-[12px] text-text hover:bg-hover disabled:opacity-40"
+                    title="Commit staged changes"
+                    aria-label="Commit"
+                    class="flex h-8 w-8 items-center justify-center rounded border border-border text-text hover:bg-hover disabled:opacity-40"
                   >
-                    Commit
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M3 12h6M15 12h6" />
+                    </svg>
                   </button>
                   <button
                     type="button"
                     disabled={gitStore.busy}
                     onclick={() => void handleSync()}
-                    class="h-8 rounded bg-accent px-3.5 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+                    class="inline-flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
                   >
+                    <svg
+                      class="h-3.5 w-3.5 {gitStore.busy ? 'animate-spin' : ''}"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                    </svg>
                     {gitStore.busy ? "Syncing…" : "Sync"}
                   </button>
                 </div>

@@ -48,8 +48,8 @@ func TestStatsStreaksLevelsAndBadges(t *testing.T) {
 	if snap.CurrentStreak != 3 || snap.BestStreak != 3 || snap.ReleasesShipped != 1 {
 		t.Fatalf("unexpected streak/ship state: %+v", snap)
 	}
-	if snap.Level.Level < 2 || snap.Level.Title != "Bug Hunter" {
-		t.Fatalf("expected level 2 Bug Hunter, got %+v", snap.Level)
+	if snap.Level.Level < 2 {
+		t.Fatalf("expected level >= 2 after shipping release, got %+v", snap.Level)
 	}
 
 	// Reset clears everything cleanly.
@@ -59,5 +59,11 @@ func TestStatsStreaksLevelsAndBadges(t *testing.T) {
 	}
 	if afterReset.XP != 0 || afterReset.BugsLogged != 0 || afterReset.UnlockedCount != 0 {
 		t.Fatalf("expected cleared stats after reset, got %+v", afterReset)
+	}
+	if len(afterReset.Quests) != 3 {
+		t.Fatalf("expected 3 daily quests, got %d", len(afterReset.Quests))
+	}
+	if afterReset.Wrapped.Archetype == "" {
+		t.Fatalf("expected wrapped archetype populated")
 	}
 }

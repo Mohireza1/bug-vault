@@ -49,6 +49,34 @@ const sampleSnapshot: StatsSnapshot = {
   ],
   unlockedCount: 2,
   newBadges: [],
+  quests: [
+    {
+      id: "bug-spotter",
+      title: "Bug Spotter",
+      detail: "Log 2 bugs",
+      metric: "bug_logged",
+      progress: 1,
+      goal: 2,
+      bonusXp: 25,
+      done: false,
+    },
+  ],
+  wrapped: {
+    archetype: "The Precision Sniper",
+    tagline: "Low noise, high-impact catches only.",
+    sprite: "lvl-4",
+    level: 2,
+    title: "Bug Hunter",
+    xp: 160,
+    bugsLogged: 3,
+    bugsClosed: 10,
+    criticals: 2,
+    casesRun: 22,
+    cleanSweeps: 1,
+    bestStreak: 5,
+    releases: 1,
+    badgeCount: 2,
+  },
 };
 
 describe("StatsModal", () => {
@@ -75,14 +103,18 @@ describe("StatsModal", () => {
     statsStore.error = null;
   });
 
-  it("renders level, streak, counters, and badges", () => {
+  it("renders level, streak, counters, quests, badges, and wrapped tabs", async () => {
     render(StatsModal);
     expect(screen.getByText("Bug Hunter")).toBeTruthy();
     expect(screen.getByText("3d")).toBeTruthy();
     expect(screen.getByText("10")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("tab", { name: /Quests/i }));
+    expect(screen.getByText("Bug Spotter")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("tab", { name: /Badges/i }));
     expect(screen.getByText("First Blood")).toBeTruthy();
     expect(screen.getByText("Bug Squasher")).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("tab", { name: /Wrapped/i }));
+    expect(screen.getByText("The Precision Sniper")).toBeTruthy();
   });
 
   it("resets stats after confirmation", async () => {

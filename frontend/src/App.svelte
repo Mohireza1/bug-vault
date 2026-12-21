@@ -195,11 +195,25 @@
           <button
             type="button"
             onclick={() => (standardsStore.viewOpen = !standardsStore.viewOpen)}
-            class="flex h-7 min-w-0 flex-1 items-center justify-between gap-1.5 rounded px-2 text-[11.5px] transition-colors {standardsStore.viewOpen
+            title="Standards ({standardsStore.doneCount}/{standardsStore.totalCount})"
+            aria-label="Standards ({standardsStore.doneCount}/{standardsStore.totalCount})"
+            class="flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded px-2 text-[11.5px] transition-colors {standardsStore.viewOpen
               ? 'bg-surface text-text'
               : 'text-muted hover:bg-hover hover:text-text'}"
           >
-            <span class="truncate">Standards</span>
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
             <span class="shrink-0 font-mono text-[10.5px] text-subtle">
               {standardsStore.doneCount}/{standardsStore.totalCount}
             </span>
@@ -214,7 +228,21 @@
                 : "Git Sync"}
               aria-label="Open Git Sync"
             >
-              <span>Git</span>
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="12" r="3" />
+                <path d="M6 9v6M9 6h2a4 4 0 0 1 4 4" />
+              </svg>
               {#if gitStore.status?.isRepo && gitStore.status.vaultChangeCount > 0}
                 <span class="rounded bg-accent/20 px-1 font-mono text-[10px] text-accent">
                   {gitStore.status.vaultChangeCount}
@@ -225,14 +253,34 @@
           <button
             type="button"
             onclick={() => void standardsStore.openFinishModal()}
-            class="h-7 shrink-0 rounded px-2.5 text-[11.5px] font-medium transition-colors {standardsStore
+            title={standardsStore.readiness?.finishedAt ? "Project finished" : "Finish project"}
+            aria-label={standardsStore.readiness?.finishedAt
+              ? "Project finished"
+              : "Finish project"}
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors {standardsStore
               .readiness?.finishedAt
               ? 'bg-h2/20 text-h2'
               : standardsStore.readiness?.ready
                 ? 'bg-accent text-bg hover:opacity-90'
                 : 'bg-surface text-muted hover:bg-hover hover:text-text'}"
           >
-            {standardsStore.readiness?.finishedAt ? "Done" : "Finish"}
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              {#if standardsStore.readiness?.finishedAt}
+                <path d="M20 6 9 17l-5-5" />
+              {:else}
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                <path d="M4 22v-7" />
+              {/if}
+            </svg>
           </button>
         </div>
       {/if}
@@ -398,9 +446,21 @@
         <button
           type="button"
           onclick={() => vaultStore.clearError()}
-          class="shrink-0 opacity-80 hover:opacity-100"
+          title="Dismiss"
+          aria-label="Dismiss error"
+          class="flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-80 hover:bg-danger/15 hover:opacity-100"
         >
-          Dismiss
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
       </div>
     {/if}

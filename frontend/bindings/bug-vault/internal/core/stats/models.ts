@@ -16,6 +16,34 @@ export interface LevelInfo {
     "levelNext": number;
 }
 
+export interface Quest {
+    "id": string;
+    "title": string;
+    "detail": string;
+    "metric": string;
+    "progress": number;
+    "goal": number;
+    "bonusXp": number;
+    "done": boolean;
+}
+
+export interface WrappedCard {
+    "archetype": string;
+    "tagline": string;
+    "sprite": string;
+    "level": number;
+    "title": string;
+    "xp": number;
+    "bugsLogged": number;
+    "bugsClosed": number;
+    "criticals": number;
+    "casesRun": number;
+    "cleanSweeps": number;
+    "bestStreak": number;
+    "releases": number;
+    "badgeCount": number;
+}
+
 export interface Snapshot {
     "xp": number;
     "bugsLogged": number;
@@ -31,8 +59,13 @@ export interface Snapshot {
     "bestStreak": number;
     "lastActiveDate": string;
     "unlockedBadges": string[] | null;
+    "dailyDate"?: string;
+    "dailyCounts"?: Record<string, number> | null;
+    "dailyClaimed"?: string[] | null;
     "level": LevelInfo;
     "badges": Badge[] | null;
     "unlockedCount": number;
     "newBadges": string[] | null;
+    "quests": Quest[] | null;
+    "wrapped": WrappedCard;
 }

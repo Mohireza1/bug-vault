@@ -180,6 +180,88 @@
       "..111111..",
       "..........",
     ],
+    lightning: [
+      "....1111..",
+      "...1121...",
+      "..1121....",
+      ".1121111..",
+      ".111121...",
+      "....121...",
+      "...121....",
+      "..111.....",
+      ".11.......",
+      "..........",
+    ],
+    gem: [
+      "..111111..",
+      ".12111121.",
+      "1211221121",
+      "1111111111",
+      ".11122111.",
+      "..112211..",
+      "...1111...",
+      "....11....",
+      "..........",
+      "..........",
+    ],
+    check: [
+      "..........",
+      "........1.",
+      ".......12.",
+      "......121.",
+      ".1...121..",
+      ".12.121...",
+      "..1221....",
+      "...11.....",
+      "..........",
+      "..........",
+    ],
+    coffee: [
+      "..1..1..1.",
+      ".1..1..1..",
+      "..........",
+      ".1111111..",
+      ".11221111.",
+      ".1111111.1",
+      ".11111111.",
+      "..111111..",
+      ".11111111.",
+      "..........",
+    ],
+  };
+
+  const ALIASES: Record<string, string> = {
+    "lvl-6": "lvl-3",
+    "lvl-7": "lvl-4",
+    "lvl-8": "lightning",
+    "lvl-9": "gem",
+    "lvl-10": "lvl-4",
+    "lvl-11": "trophy",
+    "lvl-12": "lvl-4",
+    "lvl-13": "lvl-5",
+    "lvl-14": "gem",
+    "lvl-15": "lvl-5",
+    "bug-finder": "first-blood",
+    "bug-hunter-pro": "lvl-2",
+    "bug-encyclopedia": "gem",
+    "quick-fix": "check",
+    exterminator: "bug-squasher",
+    centurion: "lvl-5",
+    firefighter: "on-a-roll",
+    "crisis-manager": "lightning",
+    "disaster-averted": "lvl-4",
+    cartographer: "reproducible",
+    shutterbug: "screenshot-pro",
+    paparazzi: "screenshot-pro",
+    "first-check": "check",
+    "marathon-runner": "lightning",
+    "test-machine": "gem",
+    "flawless-streak": "trophy",
+    "weekly-warrior": "on-a-roll",
+    "iron-streak": "lvl-5",
+    insomniac: "coffee",
+    "serial-shipper": "ship-it",
+    "release-captain": "lvl-5",
   };
 
   interface Pixel {
@@ -189,7 +271,8 @@
   }
 
   let pixels = $derived.by<Pixel[]>(() => {
-    const grid = GRIDS[name] ?? GRIDS.trophy ?? [];
+    const resolved = GRIDS[name] ? name : (ALIASES[name] ?? "trophy");
+    const grid = GRIDS[resolved] ?? GRIDS.trophy ?? [];
     const out: Pixel[] = [];
     for (let y = 0; y < grid.length; y++) {
       const row = grid[y] ?? "";

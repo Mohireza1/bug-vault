@@ -64,7 +64,9 @@ export type {
 export type {
   Badge as StatsBadge,
   LevelInfo as StatsLevelInfo,
+  Quest as StatsQuest,
   Snapshot as StatsSnapshot,
+  WrappedCard as StatsWrappedCard,
 } from "../../../bindings/bug-vault/internal/core/stats";
 export type {
   ExternalRef as TestRunExternalRef,

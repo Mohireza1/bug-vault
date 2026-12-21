@@ -4,16 +4,51 @@
   import PixelSprite from "./PixelSprite.svelte";
 
   const RANKS = [
-    { level: 1, title: "Tester", minXP: 0 },
-    { level: 2, title: "Bug Hunter", minXP: 100 },
-    { level: 3, title: "QA Detective", minXP: 300 },
-    { level: 4, title: "Release Guardian", minXP: 700 },
-    { level: 5, title: "Zero-Bug Legend", minXP: 1400 },
+    { level: 1, title: "Intern", minXP: 0 },
+    { level: 2, title: "Tester", minXP: 50 },
+    { level: 3, title: "Bug Spotter", minXP: 120 },
+    { level: 4, title: "Bug Hunter", minXP: 220 },
+    { level: 5, title: "Issue Tracker", minXP: 350 },
+    { level: 6, title: "QA Detective", minXP: 520 },
+    { level: 7, title: "Regression Pro", minXP: 730 },
+    { level: 8, title: "Edge-Case Seeker", minXP: 990 },
+    { level: 9, title: "Test Architect", minXP: 1300 },
+    { level: 10, title: "Release Guardian", minXP: 1680 },
+    { level: 11, title: "Quality Champion", minXP: 2140 },
+    { level: 12, title: "Zero-Bug Sentinel", minXP: 2700 },
+    { level: 13, title: "Grand QA Master", minXP: 3400 },
+    { level: 14, title: "Defect Legend", minXP: 4250 },
+    { level: 15, title: "Mythic Shipper", minXP: 5300 },
   ] as const;
 
   let confirmingReset = $state(false);
+  let activeTab = $state<"overview" | "quests" | "badges" | "wrapped">("overview");
+  let wrappedCopied = $state(false);
   let snap = $derived(statsStore.snapshot);
   let badges = $derived(snap?.badges ?? []);
+  let quests = $derived(snap?.quests ?? []);
+  let doneQuests = $derived(quests.filter((q) => q.done).length);
+
+  async function copyWrapped(): Promise<void> {
+    if (!snap) return;
+    const w = snap.wrapped;
+    const md = [
+      `## QA Wrapped — ${w.archetype}`,
+      `> ${w.tagline}`,
+      "",
+      `- **Rank:** LVL ${w.level} · ${w.title} (${w.xp} XP)`,
+      `- **Bugs:** ${w.bugsLogged} logged · ${w.bugsClosed} squashed (${w.criticals} critical)`,
+      `- **Tests:** ${w.casesRun} executed · ${w.cleanSweeps} clean sweeps`,
+      `- **Streak:** ${w.bestStreak}d best · **Releases:** ${w.releases} · **Badges:** ${w.badgeCount}`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(md);
+      wrappedCopied = true;
+      setTimeout(() => (wrappedCopied = false), 1800);
+    } catch {
+      // Clipboard may be unavailable.
+    }
+  }
   let progressPct = $derived.by(() => {
     if (!snap) return 0;
     const { xp, levelMin, levelNext } = snap.level;
@@ -31,20 +66,62 @@
     switch (id) {
       case "first-blood":
         return { cur: Math.min(1, s.bugsLogged), goal: 1 };
+      case "bug-finder":
+        return { cur: Math.min(10, s.bugsLogged), goal: 10 };
+      case "bug-hunter-pro":
+        return { cur: Math.min(25, s.bugsLogged), goal: 25 };
+      case "bug-encyclopedia":
+        return { cur: Math.min(50, s.bugsLogged), goal: 50 };
+      case "quick-fix":
+        return { cur: Math.min(1, s.bugsClosed), goal: 1 };
       case "bug-squasher":
         return { cur: Math.min(10, s.bugsClosed), goal: 10 };
+      case "exterminator":
+        return { cur: Math.min(25, s.bugsClosed), goal: 25 };
+      case "centurion":
+        return { cur: Math.min(100, s.bugsClosed), goal: 100 };
+      case "firefighter":
+        return { cur: Math.min(1, s.criticalBugsClosed), goal: 1 };
+      case "crisis-manager":
+        return { cur: Math.min(5, s.criticalBugsClosed), goal: 5 };
+      case "disaster-averted":
+        return { cur: Math.min(15, s.criticalBugsClosed), goal: 15 };
       case "reproducible":
         return { cur: Math.min(1, s.bugsLinked), goal: 1 };
+      case "cartographer":
+        return { cur: Math.min(10, s.bugsLinked), goal: 10 };
+      case "shutterbug":
+        return { cur: Math.min(1, s.screenshotsAdded), goal: 1 };
       case "screenshot-pro":
         return { cur: Math.min(10, s.screenshotsAdded), goal: 10 };
+      case "paparazzi":
+        return { cur: Math.min(25, s.screenshotsAdded), goal: 25 };
+      case "first-check":
+        return { cur: Math.min(1, s.casesExecuted), goal: 1 };
+      case "marathon-runner":
+        return { cur: Math.min(50, s.casesExecuted), goal: 50 };
+      case "test-machine":
+        return { cur: Math.min(200, s.casesExecuted), goal: 200 };
       case "clean-sweep":
         return { cur: Math.min(1, s.cleanSweeps), goal: 1 };
+      case "flawless-streak":
+        return { cur: Math.min(5, s.cleanSweeps), goal: 5 };
       case "on-a-roll":
         return { cur: Math.min(3, s.bestStreak), goal: 3 };
+      case "weekly-warrior":
+        return { cur: Math.min(7, s.bestStreak), goal: 7 };
+      case "iron-streak":
+        return { cur: Math.min(30, s.bestStreak), goal: 30 };
       case "night-owl":
         return { cur: Math.min(1, s.nightOwlActions), goal: 1 };
+      case "insomniac":
+        return { cur: Math.min(10, s.nightOwlActions), goal: 10 };
       case "ship-it":
         return { cur: Math.min(1, s.releasesShipped), goal: 1 };
+      case "serial-shipper":
+        return { cur: Math.min(5, s.releasesShipped), goal: 5 };
+      case "release-captain":
+        return { cur: Math.min(10, s.releasesShipped), goal: 10 };
       default:
         return { cur: 0, goal: 1 };
     }
@@ -112,7 +189,17 @@
           title="Close (Esc)"
           aria-label="Close QA Stats"
         >
-          ✕
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
       </div>
 
@@ -126,173 +213,324 @@
         {#if statsStore.loading && !snap}
           <p class="py-8 text-center text-[12px] text-subtle">Loading stats…</p>
         {:else if snap}
-          <!-- Rank card with animated sprite & segmented XP bar -->
-          <div class="rounded-md border border-accent/25 bg-bg/60 px-3.5 py-3">
-            <div class="flex items-center gap-3">
-              <div
-                class="sprite-float flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-accent/40 bg-accent/10 text-accent"
-              >
-                <PixelSprite name="lvl-{snap.level.level}" size={30} />
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-baseline justify-between gap-2">
-                  <div class="truncate">
-                    <span class="font-mono text-[10.5px] font-semibold text-accent">
-                      LVL {snap.level.level}
-                    </span>
-                    <span class="ml-1.5 text-[14px] font-semibold text-text">
-                      {snap.level.title}
-                    </span>
-                  </div>
-                  <span class="shrink-0 font-mono text-[11px] text-muted">
-                    {snap.level.xp} XP
-                  </span>
-                </div>
-
-                <div
-                  class="mt-2 grid grid-cols-16 gap-0.5"
-                  role="progressbar"
-                  aria-valuenow={progressPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="XP progress to next level"
-                >
-                  {#each Array.from({ length: 16 }, (_, i) => i) as idx (idx)}
-                    <span
-                      class="xp-seg h-2 rounded-[1px] transition-all duration-300 {idx <
-                      filledSegments
-                        ? 'bg-accent'
-                        : 'bg-surface'}"
-                      style="transition-delay: {idx * 25}ms"
-                    ></span>
-                  {/each}
-                </div>
-
-                <div
-                  class="mt-1.5 flex items-center justify-between font-mono text-[10px] text-subtle"
-                >
-                  <span>{progressPct}%</span>
-                  <span>
-                    {#if xpRemaining > 0}
-                      {xpRemaining} XP to next rank
-                    {:else}
-                      Max rank reached
-                    {/if}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Rank ladder -->
-            <div class="mt-3 grid grid-cols-5 gap-1 border-t border-border/60 pt-2.5">
-              {#each RANKS as r (r.level)}
-                {@const reached = snap.level.level >= r.level}
-                <div
-                  class="flex flex-col items-center rounded px-1 py-1 text-center {reached
-                    ? 'text-accent'
-                    : 'text-subtle opacity-45'}"
-                  title="LVL {r.level} · {r.title} ({r.minXP} XP)"
-                >
-                  <PixelSprite name="lvl-{r.level}" size={16} />
-                  <span class="mt-0.5 font-mono text-[9px] text-muted">L{r.level}</span>
-                </div>
-              {/each}
-            </div>
-          </div>
-
-          <!-- Counters & streaks with pixel sprites -->
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
-              <div class="flex items-center justify-center gap-1 text-h3">
-                <PixelSprite name="on-a-roll" size={14} />
-                <span class="font-mono text-[15px] font-semibold text-text">
-                  {snap.currentStreak}d
-                </span>
-              </div>
-              <div class="mt-0.5 text-[10.5px] text-subtle">Streak · best {snap.bestStreak}</div>
-            </div>
-            <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
-              <div class="flex items-center justify-center gap-1 text-danger">
-                <PixelSprite name="first-blood" size={14} />
-                <span class="font-mono text-[15px] font-semibold text-text">
-                  {snap.bugsClosed}
-                </span>
-              </div>
-              <div class="mt-0.5 text-[10.5px] text-subtle">Bugs squashed</div>
-            </div>
-            <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
-              <div class="flex items-center justify-center gap-1 text-accent">
-                <PixelSprite name="clean-sweep" size={14} />
-                <span class="font-mono text-[15px] font-semibold text-text">
-                  {snap.casesExecuted}
-                </span>
-              </div>
-              <div class="mt-0.5 text-[10.5px] text-subtle">Cases run</div>
-            </div>
-            <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
-              <div class="flex items-center justify-center gap-1 text-h2">
-                <PixelSprite name="ship-it" size={14} />
-                <span class="font-mono text-[15px] font-semibold text-text">
-                  {snap.releasesShipped}
-                </span>
-              </div>
-              <div class="mt-0.5 text-[10.5px] text-subtle">Releases</div>
-            </div>
-          </div>
-
-          <!-- Badges grid with progress bars -->
-          <div>
-            <div class="mb-2 flex items-center justify-between">
-              <span class="text-[12px] font-medium text-text">Badges</span>
-              <span class="rounded bg-bg px-1.5 py-0.5 font-mono text-[10.5px] text-subtle">
+          <!-- Icon tab switcher -->
+          <div
+            class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+            role="tablist"
+            aria-label="Stats sections"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "overview"}
+              onclick={() => (activeTab = "overview")}
+              class="rounded-sm px-2 py-1 transition-colors {activeTab === 'overview'
+                ? 'bg-surface font-medium text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              Rank
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "quests"}
+              onclick={() => (activeTab = "quests")}
+              class="inline-flex items-center justify-center gap-1 rounded-sm px-2 py-1 transition-colors {activeTab ===
+              'quests'
+                ? 'bg-surface font-medium text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              <span>Quests</span>
+              <span class="font-mono text-[9.5px] text-h2">{doneQuests}/{quests.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "badges"}
+              onclick={() => (activeTab = "badges")}
+              class="inline-flex items-center justify-center gap-1 rounded-sm px-2 py-1 transition-colors {activeTab ===
+              'badges'
+                ? 'bg-surface font-medium text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              <span>Badges</span>
+              <span class="font-mono text-[9.5px] text-subtle">
                 {snap.unlockedCount}/{badges.length}
               </span>
-            </div>
-            <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {#each badges as badge (badge.id)}
-                {@const prog = badgeProgress(badge.id, snap)}
-                {@const bPct = Math.round((prog.cur / prog.goal) * 100)}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "wrapped"}
+              onclick={() => (activeTab = "wrapped")}
+              class="rounded-sm px-2 py-1 transition-colors {activeTab === 'wrapped'
+                ? 'bg-surface font-medium text-text'
+                : 'text-subtle hover:text-text'}"
+            >
+              Wrapped
+            </button>
+          </div>
+
+          {#if activeTab === "overview"}
+            <!-- Rank card with animated sprite & segmented XP bar -->
+            <div class="rounded-md border border-accent/25 bg-bg/60 px-3.5 py-3">
+              <div class="flex items-center gap-3">
                 <div
-                  class="flex items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
-                    ? 'border-h2/35 bg-h2/10 hover:bg-h2/15'
-                    : 'border-border bg-bg/30 opacity-75'}"
+                  class="sprite-float flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-accent/40 bg-accent/10 text-accent"
                 >
-                  <div
-                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
-                      ? 'border-border/80 bg-surface'
-                      : 'border-border/40 bg-bg/60'} {badgeColorClass(badge.id, badge.unlocked)}"
-                  >
-                    <PixelSprite name={badge.id} size={20} />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-1">
-                      <span
-                        class="truncate text-[12px] font-medium {badge.unlocked
-                          ? 'text-text'
-                          : 'text-muted'}"
-                      >
-                        {badge.name}
+                  <PixelSprite name="lvl-{snap.level.level}" size={30} />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <div class="truncate">
+                      <span class="font-mono text-[10.5px] font-semibold text-accent">
+                        LVL {snap.level.level}
                       </span>
-                      {#if !badge.unlocked && prog.goal > 1}
-                        <span class="shrink-0 font-mono text-[9.5px] text-subtle">
-                          {prog.cur}/{prog.goal}
-                        </span>
-                      {/if}
+                      <span class="ml-1.5 text-[14px] font-semibold text-text">
+                        {snap.level.title}
+                      </span>
                     </div>
-                    <div class="truncate text-[10.5px] text-subtle">{badge.description}</div>
-                    {#if !badge.unlocked && prog.goal > 1}
-                      <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
-                        <div
-                          class="h-full rounded-full bg-accent transition-all duration-500"
-                          style="width: {bPct}%"
-                        ></div>
+                    <span class="shrink-0 font-mono text-[11px] text-muted">
+                      {snap.level.xp} XP
+                    </span>
+                  </div>
+
+                  <div
+                    class="mt-2 grid grid-cols-16 gap-0.5"
+                    role="progressbar"
+                    aria-valuenow={progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="XP progress to next level"
+                  >
+                    {#each Array.from({ length: 16 }, (_, i) => i) as idx (idx)}
+                      <span
+                        class="xp-seg h-2 rounded-[1px] transition-all duration-300 {idx <
+                        filledSegments
+                          ? 'bg-accent'
+                          : 'bg-surface'}"
+                        style="transition-delay: {idx * 25}ms"
+                      ></span>
+                    {/each}
+                  </div>
+
+                  <div
+                    class="mt-1.5 flex items-center justify-between font-mono text-[10px] text-subtle"
+                  >
+                    <span>{progressPct}%</span>
+                    <span>
+                      {#if xpRemaining > 0}
+                        {xpRemaining} XP to next rank
+                      {:else}
+                        Max rank reached
+                      {/if}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Rank ladder (scrollable horizontal row for 15 ranks) -->
+              <div class="mt-3 flex gap-1 overflow-x-auto border-t border-border/60 pt-2.5 pb-1">
+                {#each RANKS as r (r.level)}
+                  {@const reached = snap.level.level >= r.level}
+                  <div
+                    class="flex min-w-[34px] shrink-0 flex-col items-center rounded px-1 py-1 text-center {reached
+                      ? 'text-accent'
+                      : 'text-subtle opacity-45'}"
+                    title="LVL {r.level} · {r.title} ({r.minXP} XP)"
+                  >
+                    <PixelSprite name="lvl-{r.level}" size={16} />
+                    <span class="mt-0.5 font-mono text-[9px] text-muted">L{r.level}</span>
+                  </div>
+                {/each}
+              </div>
+            </div>
+
+            <!-- Counters & streaks with pixel sprites -->
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
+                <div class="flex items-center justify-center gap-1 text-h3">
+                  <PixelSprite name="on-a-roll" size={14} />
+                  <span class="font-mono text-[15px] font-semibold text-text">
+                    {snap.currentStreak}d
+                  </span>
+                </div>
+                <div class="mt-0.5 text-[10.5px] text-subtle">Streak · best {snap.bestStreak}</div>
+              </div>
+              <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
+                <div class="flex items-center justify-center gap-1 text-danger">
+                  <PixelSprite name="first-blood" size={14} />
+                  <span class="font-mono text-[15px] font-semibold text-text">
+                    {snap.bugsClosed}
+                  </span>
+                </div>
+                <div class="mt-0.5 text-[10.5px] text-subtle">Bugs squashed</div>
+              </div>
+              <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
+                <div class="flex items-center justify-center gap-1 text-accent">
+                  <PixelSprite name="clean-sweep" size={14} />
+                  <span class="font-mono text-[15px] font-semibold text-text">
+                    {snap.casesExecuted}
+                  </span>
+                </div>
+                <div class="mt-0.5 text-[10.5px] text-subtle">Cases run</div>
+              </div>
+              <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
+                <div class="flex items-center justify-center gap-1 text-h2">
+                  <PixelSprite name="ship-it" size={14} />
+                  <span class="font-mono text-[15px] font-semibold text-text">
+                    {snap.releasesShipped}
+                  </span>
+                </div>
+                <div class="mt-0.5 text-[10.5px] text-subtle">Releases</div>
+              </div>
+            </div>
+
+            <!-- Quests tab -->
+          {:else if activeTab === "quests"}
+            <div class="space-y-2">
+              {#each quests as q (q.id)}
+                {@const qPct = Math.round((q.progress / Math.max(1, q.goal)) * 100)}
+                <div
+                  class="rounded-md border px-3 py-2.5 transition-colors {q.done
+                    ? 'border-h2/40 bg-h2/10'
+                    : 'border-border bg-bg/40'}"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class={q.done ? "text-h2" : "text-accent"}>
+                        <PixelSprite
+                          name={q.done
+                            ? "check"
+                            : q.metric === "night_owl"
+                              ? "night-owl"
+                              : "lightning"}
+                          size={16}
+                        />
+                      </span>
+                      <div class="min-w-0">
+                        <div class="truncate text-[12px] font-medium text-text">{q.title}</div>
+                        <div class="truncate text-[10.5px] text-subtle">{q.detail}</div>
                       </div>
-                    {/if}
+                    </div>
+                    <div class="shrink-0 text-right font-mono">
+                      <div class="text-[10.5px] font-semibold {q.done ? 'text-h2' : 'text-accent'}">
+                        +{q.bonusXp} XP
+                      </div>
+                      <div class="text-[9.5px] text-subtle">{q.progress}/{q.goal}</div>
+                    </div>
+                  </div>
+                  <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-surface">
+                    <div
+                      class="h-full rounded-full transition-all duration-500 {q.done
+                        ? 'bg-h2'
+                        : 'bg-accent'}"
+                      style="width: {qPct}%"
+                    ></div>
                   </div>
                 </div>
               {/each}
             </div>
-          </div>
+
+            <!-- Badges tab -->
+          {:else if activeTab === "badges"}
+            <!-- Badges grid with progress bars -->
+            <div>
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-[12px] font-medium text-text">Badges</span>
+                <span class="rounded bg-bg px-1.5 py-0.5 font-mono text-[10.5px] text-subtle">
+                  {snap.unlockedCount}/{badges.length}
+                </span>
+              </div>
+              <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {#each badges as badge (badge.id)}
+                  {@const prog = badgeProgress(badge.id, snap)}
+                  {@const bPct = Math.round((prog.cur / prog.goal) * 100)}
+                  <div
+                    class="flex items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
+                      ? 'border-h2/35 bg-h2/10 hover:bg-h2/15'
+                      : 'border-border bg-bg/30 opacity-75'}"
+                  >
+                    <div
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
+                        ? 'border-border/80 bg-surface'
+                        : 'border-border/40 bg-bg/60'} {badgeColorClass(badge.id, badge.unlocked)}"
+                    >
+                      <PixelSprite name={badge.id} size={20} />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-1">
+                        <span
+                          class="truncate text-[12px] font-medium {badge.unlocked
+                            ? 'text-text'
+                            : 'text-muted'}"
+                        >
+                          {badge.name}
+                        </span>
+                        {#if !badge.unlocked && prog.goal > 1}
+                          <span class="shrink-0 font-mono text-[9.5px] text-subtle">
+                            {prog.cur}/{prog.goal}
+                          </span>
+                        {/if}
+                      </div>
+                      <div class="truncate text-[10.5px] text-subtle">{badge.description}</div>
+                      {#if !badge.unlocked && prog.goal > 1}
+                        <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
+                          <div
+                            class="h-full rounded-full bg-accent transition-all duration-500"
+                            style="width: {bPct}%"
+                          ></div>
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            </div>
+
+            <!-- Wrapped tab -->
+          {:else if activeTab === "wrapped"}
+            {@const w = snap.wrapped}
+            <div class="rounded-lg border border-accent/35 bg-bg/60 p-4 text-center">
+              <div
+                class="sprite-float mx-auto flex h-14 w-14 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent"
+              >
+                <PixelSprite name={w.sprite} size={32} />
+              </div>
+              <div class="mt-2 font-mono text-[10px] tracking-wider text-accent uppercase">
+                QA Archetype
+              </div>
+              <h3 class="mt-0.5 text-[16px] font-semibold text-text">{w.archetype}</h3>
+              <p class="mt-1 text-[11.5px] text-muted">{w.tagline}</p>
+
+              <div class="mt-3 grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+                <div class="rounded border border-border bg-surface/60 px-2 py-1.5">
+                  <div class="font-semibold text-text">{w.bugsClosed}</div>
+                  <div class="text-[9.5px] text-subtle">Squashed</div>
+                </div>
+                <div class="rounded border border-border bg-surface/60 px-2 py-1.5">
+                  <div class="font-semibold text-h3">{w.criticals}</div>
+                  <div class="text-[9.5px] text-subtle">Criticals</div>
+                </div>
+                <div class="rounded border border-border bg-surface/60 px-2 py-1.5">
+                  <div class="font-semibold text-h2">{w.cleanSweeps}</div>
+                  <div class="text-[9.5px] text-subtle">Sweeps</div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onclick={() => void copyWrapped()}
+                class="mt-3 inline-flex h-7 items-center gap-1.5 rounded border border-border bg-surface px-3 text-[11.5px] {wrappedCopied
+                  ? 'text-h2'
+                  : 'text-text hover:bg-hover'}"
+                title="Copy Wrapped card as Markdown"
+              >
+                <PixelSprite name={wrappedCopied ? "check" : "reproducible"} size={12} />
+                {wrappedCopied ? "Copied" : "Copy Card"}
+              </button>
+            </div>
+          {/if}
 
           <!-- Reset footer -->
           <div class="flex items-center justify-end gap-2 border-t border-border pt-3">
@@ -319,9 +557,22 @@
               <button
                 type="button"
                 onclick={() => (confirmingReset = true)}
-                class="h-7 rounded border border-border px-2.5 text-[11.5px] text-subtle hover:bg-hover hover:text-danger"
+                title="Reset stats"
+                aria-label="Reset stats"
+                class="flex h-7 w-7 items-center justify-center rounded border border-border text-subtle hover:bg-hover hover:text-danger"
               >
-                Reset stats
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                </svg>
               </button>
             {/if}
           </div>

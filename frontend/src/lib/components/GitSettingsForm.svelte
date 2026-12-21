@@ -74,9 +74,22 @@
     <button
       type="button"
       onclick={onBack}
-      class="h-7 rounded border border-border px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+      title="Back to plugins"
+      aria-label="Back to plugins"
+      class="flex h-7 w-7 items-center justify-center rounded border border-border text-muted hover:bg-hover hover:text-text"
     >
-      Back
+      <svg
+        class="h-3.5 w-3.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
     </button>
   </div>
 
@@ -151,13 +164,6 @@
   {/if}
 
   <div class="flex justify-end gap-1.5 pt-2">
-    <button
-      type="button"
-      onclick={onBack}
-      class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
-    >
-      Back
-    </button>
     <button
       type="submit"
       disabled={gitBusy}

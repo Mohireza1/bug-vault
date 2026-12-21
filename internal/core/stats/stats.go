@@ -62,17 +62,22 @@ type State struct {
 	NightOwlActions    int      `json:"nightOwlActions"`
 	CurrentStreak      int      `json:"currentStreak"`
 	BestStreak         int      `json:"bestStreak"`
-	LastActiveDate     string   `json:"lastActiveDate"`
-	UnlockedBadges     []string `json:"unlockedBadges"`
+	LastActiveDate     string         `json:"lastActiveDate"`
+	UnlockedBadges     []string       `json:"unlockedBadges"`
+	DailyDate          string         `json:"dailyDate,omitempty"`
+	DailyCounts        map[string]int `json:"dailyCounts,omitempty"`
+	DailyClaimed       []string       `json:"dailyClaimed,omitempty"`
 }
 
 // Snapshot is the derived UI view returned to the frontend.
 type Snapshot struct {
 	State
-	Level         LevelInfo `json:"level"`
-	Badges        []Badge   `json:"badges"`
-	UnlockedCount int       `json:"unlockedCount"`
-	NewBadges     []string  `json:"newBadges"`
+	Level         LevelInfo   `json:"level"`
+	Badges        []Badge     `json:"badges"`
+	UnlockedCount int         `json:"unlockedCount"`
+	NewBadges     []string    `json:"newBadges"`
+	Quests        []Quest     `json:"quests"`
+	Wrapped       WrappedCard `json:"wrapped"`
 }
 
 type levelThreshold struct {
@@ -82,11 +87,21 @@ type levelThreshold struct {
 }
 
 var levels = []levelThreshold{
-	{1, 0, "Tester"},
-	{2, 100, "Bug Hunter"},
-	{3, 300, "QA Detective"},
-	{4, 700, "Release Guardian"},
-	{5, 1400, "Zero-Bug Legend"},
+	{1, 0, "Intern"},
+	{2, 50, "Tester"},
+	{3, 120, "Bug Spotter"},
+	{4, 220, "Bug Hunter"},
+	{5, 350, "Issue Tracker"},
+	{6, 520, "QA Detective"},
+	{7, 730, "Regression Pro"},
+	{8, 990, "Edge-Case Seeker"},
+	{9, 1300, "Test Architect"},
+	{10, 1680, "Release Guardian"},
+	{11, 2140, "Quality Champion"},
+	{12, 2700, "Zero-Bug Sentinel"},
+	{13, 3400, "Grand QA Master"},
+	{14, 4250, "Defect Legend"},
+	{15, 5300, "Mythic Shipper"},
 }
 
 func computeLevel(xp int) LevelInfo {
@@ -113,18 +128,48 @@ func computeLevel(xp int) LevelInfo {
 
 func computeBadges(st State) []Badge {
 	return []Badge{
+		// Bug logging
 		{ID: "first-blood", Name: "First Blood", Description: "Log your first bug", Unlocked: st.BugsLogged >= 1},
+		{ID: "bug-finder", Name: "Bug Finder", Description: "Log 10 bugs", Unlocked: st.BugsLogged >= 10},
+		{ID: "bug-hunter-pro", Name: "Bug Hunter Pro", Description: "Log 25 bugs", Unlocked: st.BugsLogged >= 25},
+		{ID: "bug-encyclopedia", Name: "Bug Encyclopedia", Description: "Log 50 bugs", Unlocked: st.BugsLogged >= 50},
+		// Bug squashing
+		{ID: "quick-fix", Name: "Quick Fix", Description: "Close your first bug", Unlocked: st.BugsClosed >= 1},
 		{ID: "bug-squasher", Name: "Bug Squasher", Description: "Close 10 bugs", Unlocked: st.BugsClosed >= 10},
+		{ID: "exterminator", Name: "Exterminator", Description: "Close 25 bugs", Unlocked: st.BugsClosed >= 25},
+		{ID: "centurion", Name: "Centurion", Description: "Close 100 bugs", Unlocked: st.BugsClosed >= 100},
+		// Critical bugs
+		{ID: "firefighter", Name: "Firefighter", Description: "Close a critical or P0 bug", Unlocked: st.CriticalBugsClosed >= 1},
+		{ID: "crisis-manager", Name: "Crisis Manager", Description: "Close 5 critical/P0 bugs", Unlocked: st.CriticalBugsClosed >= 5},
+		{ID: "disaster-averted", Name: "Disaster Averted", Description: "Close 15 critical/P0 bugs", Unlocked: st.CriticalBugsClosed >= 15},
+		// Case linking
 		{ID: "reproducible", Name: "Reproducible", Description: "Link a bug to a test case", Unlocked: st.BugsLinked >= 1},
+		{ID: "cartographer", Name: "Cartographer", Description: "Link 10 bugs to test cases", Unlocked: st.BugsLinked >= 10},
+		// Screenshots
+		{ID: "shutterbug", Name: "Shutterbug", Description: "Attach your first screenshot", Unlocked: st.ScreenshotsAdded >= 1},
 		{ID: "screenshot-pro", Name: "Screenshot Pro", Description: "Attach 10 screenshots", Unlocked: st.ScreenshotsAdded >= 10},
+		{ID: "paparazzi", Name: "Paparazzi", Description: "Attach 25 screenshots", Unlocked: st.ScreenshotsAdded >= 25},
+		// Test runs
+		{ID: "first-check", Name: "First Check", Description: "Execute your first test case", Unlocked: st.CasesExecuted >= 1},
+		{ID: "marathon-runner", Name: "Marathon Runner", Description: "Execute 50 test cases", Unlocked: st.CasesExecuted >= 50},
+		{ID: "test-machine", Name: "Test Machine", Description: "Execute 200 test cases", Unlocked: st.CasesExecuted >= 200},
+		// Clean sweeps
 		{ID: "clean-sweep", Name: "Clean Sweep", Description: "Finish a run with 100% pass rate", Unlocked: st.CleanSweeps >= 1},
+		{ID: "flawless-streak", Name: "Flawless Run", Description: "Achieve 5 clean sweeps", Unlocked: st.CleanSweeps >= 5},
+		// Streaks & Night Owl
 		{ID: "on-a-roll", Name: "On a Roll", Description: "Reach a 3-day QA streak", Unlocked: st.BestStreak >= 3},
+		{ID: "weekly-warrior", Name: "Weekly Warrior", Description: "Reach a 7-day QA streak", Unlocked: st.BestStreak >= 7},
+		{ID: "iron-streak", Name: "Iron Streak", Description: "Reach a 30-day QA streak", Unlocked: st.BestStreak >= 30},
 		{ID: "night-owl", Name: "Night Owl", Description: "Log or close work after midnight", Unlocked: st.NightOwlActions >= 1},
+		{ID: "insomniac", Name: "Insomniac", Description: "Complete 10 late-night actions", Unlocked: st.NightOwlActions >= 10},
+		// Releases
 		{ID: "ship-it", Name: "Ship It", Description: "Ship a release via Finish Project", Unlocked: st.ReleasesShipped >= 1},
+		{ID: "serial-shipper", Name: "Serial Shipper", Description: "Ship 5 releases", Unlocked: st.ReleasesShipped >= 5},
+		{ID: "release-captain", Name: "Release Captain", Description: "Ship 10 releases", Unlocked: st.ReleasesShipped >= 10},
 	}
 }
 
-func toSnapshot(st State, newBadges []string) Snapshot {
+func toSnapshot(st State, newBadges []string, now time.Time) Snapshot {
 	badges := computeBadges(st)
 	unlocked := 0
 	for _, b := range badges {
@@ -138,12 +183,15 @@ func toSnapshot(st State, newBadges []string) Snapshot {
 	if newBadges == nil {
 		newBadges = []string{}
 	}
+	lv := computeLevel(st.XP)
 	return Snapshot{
 		State:         st,
-		Level:         computeLevel(st.XP),
+		Level:         lv,
 		Badges:        badges,
 		UnlockedCount: unlocked,
 		NewBadges:     newBadges,
+		Quests:        buildDailyQuests(st, now),
+		Wrapped:       computeWrapped(st, lv, unlocked),
 	}
 }
 
@@ -167,7 +215,7 @@ func loadRaw(dataDir string) State {
 func Load(dataDir string) Snapshot {
 	mu.Lock()
 	defer mu.Unlock()
-	return toSnapshot(loadRaw(dataDir), nil)
+	return toSnapshot(loadRaw(dataDir), nil, time.Now())
 }
 
 // Reset clears <dataDir>/stats.json and returns an empty Snapshot.
@@ -178,7 +226,7 @@ func Reset(dataDir string) (Snapshot, error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Snapshot{}, fmt.Errorf("reset stats: %w", err)
 	}
-	return toSnapshot(State{UnlockedBadges: []string{}}, nil), nil
+	return toSnapshot(State{UnlockedBadges: []string{}}, nil, time.Now()), nil
 }
 
 // RecordEvent applies a QA action event, updates streaks/XP/badges atomically,
@@ -216,14 +264,27 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 		st.ReleasesShipped++
 		xpGain = 100
 	default:
-		return toSnapshot(st, nil), fmt.Errorf("unknown stats event: %q", event)
+		return toSnapshot(st, nil, now), fmt.Errorf("unknown stats event: %q", event)
 	}
 
 	st.XP += xpGain
 
-	// Local-time streak tracking.
+	// Local-time streak & daily quest tracking.
 	local := now.Local()
 	today := local.Format("2006-01-02")
+	if st.DailyDate != today {
+		st.DailyDate = today
+		st.DailyCounts = map[string]int{}
+		st.DailyClaimed = []string{}
+	}
+	if st.DailyCounts == nil {
+		st.DailyCounts = map[string]int{}
+	}
+	st.DailyCounts[event]++
+	if event == EventCriticalBugClosed {
+		st.DailyCounts[EventBugClosed]++
+	}
+
 	if st.LastActiveDate != today {
 		yesterday := local.AddDate(0, 0, -1).Format("2006-01-02")
 		if st.LastActiveDate == yesterday {
@@ -240,6 +301,19 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 	// Quiet "Night Owl" credit between 00:00 and 04:59 local time.
 	if h := local.Hour(); h >= 0 && h < 5 {
 		st.NightOwlActions++
+		st.DailyCounts["night_owl"]++
+	}
+
+	// Award bonus XP once per completed daily quest.
+	claimed := make(map[string]bool, len(st.DailyClaimed))
+	for _, id := range st.DailyClaimed {
+		claimed[id] = true
+	}
+	for _, q := range buildDailyQuests(st, now) {
+		if q.Done && !claimed[q.ID] {
+			st.DailyClaimed = append(st.DailyClaimed, q.ID)
+			st.XP += q.BonusXP
+		}
 	}
 
 	// Detect newly unlocked badges.
@@ -259,5 +333,5 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 	if err := platform.WriteJSONAtomic(target, st, 0o644); err != nil {
 		return Snapshot{}, fmt.Errorf("save stats: %w", err)
 	}
-	return toSnapshot(st, newBadges), nil
+	return toSnapshot(st, newBadges, now), nil
 }

@@ -1418,7 +1418,9 @@
         <button
           type="button"
           onclick={addSuite}
-          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-text hover:bg-hover"
+          title="New suite"
+          aria-label="New suite"
+          class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-text hover:bg-hover"
         >
           <svg
             class="h-3 w-3"
@@ -1431,16 +1433,16 @@
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
-          Suite
         </button>
       {/if}
       <button
         type="button"
         onclick={() => void copyJson()}
-        class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] hover:bg-hover {copied
+        class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface hover:bg-hover {copied
           ? 'text-h2'
           : 'text-muted hover:text-text'}"
-        title="Copy Qase JSON"
+        title={copied ? "Copied JSON" : "Copy Qase JSON"}
+        aria-label={copied ? "Copied JSON" : "Copy Qase JSON"}
       >
         <svg
           class="h-3 w-3"
@@ -1459,7 +1461,6 @@
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
           {/if}
         </svg>
-        {copied ? "Copied" : "Copy"}
       </button>
       <div
         class="flex shrink-0 items-center rounded border border-border bg-bg p-0.5 text-[11px]"
@@ -1550,24 +1551,50 @@
       role="status"
     >
       <span>
-        Case <span class="font-mono text-h2">#{pendingBugClose.caseId}</span> passed — close
-        {pendingBugClose.count} linked bug{pendingBugClose.count === 1 ? "" : "s"} in
-        <span class="font-mono text-muted">{pendingBugClose.bugPath}</span>?
+        <span class="font-mono text-h2">#{pendingBugClose.caseId}</span> passed ·
+        {pendingBugClose.count} open
       </span>
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="flex shrink-0 items-center gap-1">
         <button
           type="button"
           onclick={() => void confirmCloseBugsForCase()}
-          class="rounded bg-h2 px-2 py-0.5 text-[11px] font-medium text-bg hover:opacity-90"
+          title="Close {pendingBugClose.count} linked bug{pendingBugClose.count === 1
+            ? ''
+            : 's'} in {pendingBugClose.bugPath}"
+          aria-label="Close linked bugs"
+          class="flex h-6 w-6 items-center justify-center rounded bg-h2 text-bg hover:opacity-90"
         >
-          Close bug{pendingBugClose.count === 1 ? "" : "s"}
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
         </button>
         <button
           type="button"
           onclick={() => (pendingBugClose = null)}
-          class="rounded border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text"
+          title="Dismiss"
+          aria-label="Dismiss"
+          class="flex h-6 w-6 items-center justify-center rounded border border-border text-muted hover:text-text"
         >
-          Dismiss
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
       </div>
     </div>

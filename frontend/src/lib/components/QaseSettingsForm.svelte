@@ -81,10 +81,22 @@
       <button
         type="button"
         onclick={onBack}
-        class="rounded px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-hover hover:text-text"
+        title="Back to plugins"
         aria-label="Back to plugins"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
       >
-        ← Back
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6" />
+        </svg>
       </button>
       <span class="text-[13px] font-semibold text-text">Qase</span>
     </div>
@@ -214,13 +226,6 @@
       <span></span>
     {/if}
     <div class="flex gap-1.5">
-      <button
-        type="button"
-        onclick={onBack}
-        class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
-      >
-        Back
-      </button>
       <button
         type="submit"
         disabled={qaseBusy}

@@ -1544,23 +1544,47 @@
               role="status"
             >
               <span>
-                All bugs for <span class="font-mono text-h2">#{caseId}</span> are closed. Mark test case
-                as Passed?
+                <span class="font-mono text-h2">#{caseId}</span> · all bugs closed
               </span>
-              <div class="flex shrink-0 items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onclick={() => void confirmMarkCasePassed(caseId)}
-                  class="rounded bg-h2 px-2 py-0.5 text-[11px] font-medium text-bg hover:opacity-90"
+                  title="Mark test case #{caseId} as Passed"
+                  aria-label="Mark test case #{caseId} as Passed"
+                  class="flex h-6 w-6 items-center justify-center rounded bg-h2 text-bg hover:opacity-90"
                 >
-                  Mark Passed
+                  <svg
+                    class="h-3.5 w-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
                 </button>
                 <button
                   type="button"
                   onclick={() => dismissMarkCasePassed(caseId)}
-                  class="rounded border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text"
+                  title="Dismiss"
+                  aria-label="Dismiss"
+                  class="flex h-6 w-6 items-center justify-center rounded border border-border text-muted hover:text-text"
                 >
-                  Dismiss
+                  <svg
+                    class="h-3 w-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
                 </button>
               </div>
             </div>
