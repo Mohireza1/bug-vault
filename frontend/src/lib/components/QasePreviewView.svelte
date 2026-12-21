@@ -80,7 +80,9 @@
 
   let confirmingDeleteRun = $state(false);
   const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
-  const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
+  const pushedExternalRefs = $derived(
+    Object.entries(activeRun?.externalRefs ?? {}).filter(([, ref]) => Boolean(ref?.pushedAt)),
+  );
 
   let expandedPreview = $state<Record<number, boolean>>({});
   let autoAdvance = $state(true);
@@ -540,16 +542,16 @@
                 </option>
               {/each}
             </select>
-            {#if activeRunPushed}
+            {#each pushedExternalRefs as [provider, ref] (provider)}
               <span
                 class="inline-flex h-5 items-center rounded border border-h2/35 bg-h2/10 px-1.5 text-[10px] font-medium text-h2"
-                title={activeRun?.externalRefs?.qase?.runId
-                  ? `Pushed to Qase run #${activeRun.externalRefs.qase.runId}`
-                  : "Pushed to Qase"}
+                title={ref?.runId
+                  ? `Pushed to ${provider} run #${ref.runId}`
+                  : `Pushed to ${provider}`}
               >
                 Pushed
               </span>
-            {/if}
+            {/each}
             {#if runs.length > 1 && onDeleteRun && activeRunId}
               {#if confirmingDeleteRun}
                 <button

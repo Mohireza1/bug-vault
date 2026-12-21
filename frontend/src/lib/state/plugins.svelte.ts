@@ -1,12 +1,11 @@
 import { PluginService, call, type PluginInfo } from "../ipc";
+import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
 
 /**
  * Reactive registry of Bug Vault plugins and their enabled/disabled state.
  * New first-party plugins are registered in Go (internal/core/plugins) and
  * surfaced automatically in Settings → Plugins.
  */
-const DEFAULT_ENABLED_BEFORE_LOAD = new Set(["test-runner"]);
-
 class PluginsStore {
   plugins = $state<PluginInfo[]>([]);
   loaded = $state(false);
@@ -15,7 +14,7 @@ class PluginsStore {
   isEnabled(id: string): boolean {
     const found = this.plugins.find((p) => p.id === id);
     if (found) return found.enabled;
-    return !this.loaded && DEFAULT_ENABLED_BEFORE_LOAD.has(id);
+    return !this.loaded && Boolean(PLUGIN_UI_REGISTRY[id]?.defaultEnabled);
   }
 
   async load(): Promise<void> {

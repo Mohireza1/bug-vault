@@ -15,7 +15,8 @@
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
   import { buildCaseBugKey, createCaseFromBug, extractCaseRef } from "../editor/caseLinks";
   import { createSuite, nextCaseId, nextSuiteId, parseQase, serializeQase } from "../editor/qase";
-  import { RunnerService, VaultService, call, type TreeNode } from "../ipc";
+  import { VaultService, call, type TreeNode } from "../ipc";
+  import { findCaseFilesForBug, syncCaseStatusFromBug } from "../plugins/runnerClient";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
@@ -373,12 +374,8 @@
   async function resolveCaseFilesForThisBug(): Promise<string[]> {
     const bugPath = editorStore.file?.relPath ?? "";
     if (bugPath) {
-      try {
-        const linked = await call(RunnerService.FindCaseFilesForBug(bugPath));
-        if (linked && linked.length > 0) return linked;
-      } catch {
-        // Runner plugin may be disabled or unavailable in preview/tests.
-      }
+      const linked = await findCaseFilesForBug(bugPath);
+      if (linked.length > 0) return linked;
     }
     return collectCaseFiles(vaultStore.tree);
   }
@@ -390,13 +387,9 @@
     for (const caseId of unique) {
       const stillOpen = bugs.some((b) => !b.done && extractCaseRef(b.title)?.caseId === caseId);
       if (stillOpen) continue;
-      try {
-        const updated = await call(RunnerService.SyncCaseStatusFromBug(bugPath, caseId, "passed"));
-        if (updated > 0) {
-          editorStore.runnerSyncVersion += 1;
-        }
-      } catch {
-        // Non-fatal: runner plugin may be disabled or no linked cases file exists.
+      const updated = await syncCaseStatusFromBug(bugPath, caseId, "passed");
+      if (updated > 0) {
+        editorStore.runnerSyncVersion += 1;
       }
     }
   }
@@ -432,11 +425,7 @@
     const bugPath = editorStore.file?.relPath ?? "";
     let linkedFiles: string[] = [];
     if (bugPath) {
-      try {
-        linkedFiles = (await call(RunnerService.FindCaseFilesForBug(bugPath))) ?? [];
-      } catch {
-        linkedFiles = [];
-      }
+      linkedFiles = await findCaseFilesForBug(bugPath);
     }
     const files = linkedFiles.length > 0 ? linkedFiles : collectCaseFiles(vaultStore.tree);
     if (files.length === 0) {

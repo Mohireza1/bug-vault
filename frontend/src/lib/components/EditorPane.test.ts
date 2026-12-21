@@ -459,7 +459,7 @@ describe("EditorPane", () => {
     render(EditorPane);
     expect(screen.getByText("Qase · 2")).toBeTruthy();
     expect(screen.getByText("Google SSO")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Rich" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Cases" }));
     await fireEvent.click(screen.getByRole("button", { name: /#101\s+Login works/ }));
     await fireEvent.click(screen.getByRole("button", { name: "+ Step" }));
     expect(editorStore.draftText).toContain('"position": 2');
@@ -471,7 +471,7 @@ describe("EditorPane", () => {
     });
     expect(editorStore.draftText).toContain('"position": 3');
 
-    await fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    await fireEvent.click(screen.getByRole("button", { name: "JSON" }));
     expect(screen.getByLabelText("Text editor")).toBeTruthy();
   });
 
@@ -555,7 +555,7 @@ describe("EditorPane", () => {
     editorStore.draftText = qaseDoc;
 
     render(EditorPane);
-    await fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     // Collapsed by default: step action not visible yet.
     expect(screen.queryByText("Enter test card")).toBeNull();

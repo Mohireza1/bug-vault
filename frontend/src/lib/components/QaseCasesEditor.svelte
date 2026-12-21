@@ -35,7 +35,6 @@
   import { extractCaseRef } from "../editor/caseLinks";
   import {
     QaseService,
-    RunnerService,
     VaultService,
     call,
     type QaseResultInput,
@@ -43,6 +42,9 @@
     type TestRunRecordDTO,
     type TreeNode,
   } from "../ipc";
+  import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
+  import { isTestRunnerEnabled, loadRunsState, saveRunsState } from "../plugins/runnerClient";
+  import type { NewRunMode } from "./NewRunModal.svelte";
   import {
     cloneTestRun,
     createEmptyRun,
@@ -56,9 +58,7 @@
   import { pluginsStore } from "../state/plugins.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import FilterPopover from "./FilterPopover.svelte";
-  import NewRunModal, { type NewRunMode } from "./NewRunModal.svelte";
   import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
-  import QasePreviewView from "./QasePreviewView.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
   import QaseSyncModal from "./QaseSyncModal.svelte";
   import TextEditor from "./TextEditor.svelte";
@@ -146,21 +146,19 @@
       runnerTimer = null;
     }
     if (!runnerDirty || !runnerLoaded || !fileRelPath) return;
-    if (!pluginsStore.isEnabled("test-runner")) return;
+    if (!isTestRunnerEnabled()) return;
     runnerDirty = false;
-    try {
-      void call(
-        RunnerService.SaveRunsState(fileRelPath, {
-          activeRunId: activeRunId ?? "",
-          linkedBugFile: linkedBugFile.trim(),
-          runs: serializeRunsForBackend(runs),
-        }),
-      ).catch(() => {
+    void saveRunsState(fileRelPath, {
+      activeRunId: activeRunId ?? "",
+      linkedBugFile: linkedBugFile.trim(),
+      runs: serializeRunsForBackend(runs),
+    })
+      .then((ok) => {
+        if (!ok) runnerDirty = true;
+      })
+      .catch(() => {
         runnerDirty = true;
       });
-    } catch {
-      runnerDirty = true;
-    }
   }
 
   function scheduleRunnerSave(): void {
@@ -222,41 +220,38 @@
       runnerLoaded = true;
       return;
     }
-    if (pluginsStore.isEnabled("test-runner")) {
-      try {
-        void call(RunnerService.GetRunsState(fileRelPath))
-          .then((st) => {
-            runnerLoaded = true;
-            if (!runnerDirty) {
-              const hydrated = hydrateRunsFromBackend(st.runs);
-              if (hydrated.length > 0) {
-                runnerHydrated = true;
-                runs = hydrated;
-                const nextActiveId =
-                  st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
-                    ? st.activeRunId
-                    : hydrated[0]!.id;
-                activeRunId = nextActiveId;
-                const active = hydrated.find((r) => r.id === nextActiveId);
-                if (active) {
-                  runMap = active.results;
-                }
-              } else {
-                runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
-              }
-              if (st.linkedBugFile && !linkDirty) {
-                linkedBugFile = st.linkedBugFile;
+    if (isTestRunnerEnabled()) {
+      void loadRunsState(fileRelPath)
+        .then((st) => {
+          runnerLoaded = true;
+          if (!st) return;
+          if (!runnerDirty) {
+            const hydrated = hydrateRunsFromBackend(st.runs);
+            if (hydrated.length > 0) {
+              runnerHydrated = true;
+              runs = hydrated;
+              const nextActiveId =
+                st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
+                  ? st.activeRunId
+                  : hydrated[0]!.id;
+              activeRunId = nextActiveId;
+              const active = hydrated.find((r) => r.id === nextActiveId);
+              if (active) {
+                runMap = active.results;
               }
             } else {
-              flushRunnerState();
+              runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
             }
-          })
-          .catch(() => {
-            runnerLoaded = true;
-          });
-      } catch {
-        runnerLoaded = true;
-      }
+            if (st.linkedBugFile && !linkDirty) {
+              linkedBugFile = st.linkedBugFile;
+            }
+          } else {
+            flushRunnerState();
+          }
+        })
+        .catch(() => {
+          runnerLoaded = true;
+        });
     } else {
       runnerLoaded = true;
     }
@@ -400,10 +395,10 @@
     const version = editorStore.runnerSyncVersion;
     if (version === lastRunnerSyncVersion) return;
     lastRunnerSyncVersion = version;
-    if (!fileRelPath || !pluginsStore.isEnabled("test-runner") || runnerDirty) return;
-    void call(RunnerService.GetRunsState(fileRelPath))
+    if (!fileRelPath || !isTestRunnerEnabled() || runnerDirty) return;
+    void loadRunsState(fileRelPath)
       .then((st) => {
-        if (runnerDirty) return;
+        if (!st || runnerDirty) return;
         const hydrated = hydrateRunsFromBackend(st.runs);
         if (hydrated.length === 0) return;
         runs = hydrated;
@@ -665,6 +660,12 @@
   let activeRunId = $state<string | null>("initial-run");
   let newRunModalOpen = $state(false);
   const runnerEnabled = $derived(pluginsStore.isEnabled("test-runner"));
+  const RunnerView = $derived(
+    runnerEnabled ? (PLUGIN_UI_REGISTRY["test-runner"]?.runnerView ?? null) : null,
+  );
+  const RunnerNewRunModal = $derived(
+    runnerEnabled ? (PLUGIN_UI_REGISTRY["test-runner"]?.newRunModal ?? null) : null,
+  );
   const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
   const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
 
@@ -683,6 +684,8 @@
   );
   let syncModal = $state<"pull" | "push" | null>(null);
   let diffSyncOpen = $state(false);
+  let qaseMenuOpen = $state(false);
+  let qaseMenuEl = $state<HTMLDivElement | null>(null);
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -798,10 +801,31 @@
   }
 
   $effect(() => {
-    if ((syncModal || diffSyncOpen) && !pluginsStore.isEnabled("qase")) {
+    if ((syncModal || diffSyncOpen || qaseMenuOpen) && !pluginsStore.isEnabled("qase")) {
       syncModal = null;
       diffSyncOpen = false;
+      qaseMenuOpen = false;
     }
+  });
+
+  $effect(() => {
+    if (!qaseMenuOpen) return;
+    function onPointerDown(e: MouseEvent): void {
+      if (qaseMenuEl && !qaseMenuEl.contains(e.target as Node)) {
+        qaseMenuOpen = false;
+      }
+    }
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.key === "Escape") {
+        qaseMenuOpen = false;
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   });
 
   // Non-serialized stable identity per step object (auto-GC'd when removed).
@@ -1281,80 +1305,62 @@
 
     <div class="flex shrink-0 items-center gap-1.5">
       {#if pluginsStore.isEnabled("qase")}
-        <button
-          type="button"
-          onclick={() => (syncModal = "pull")}
-          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-muted hover:bg-hover hover:text-text"
-          title="Pull suites & cases from Qase API"
-        >
-          <svg
-            class="h-3 w-3"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <path d="m7 10 5 5 5-5M12 15V3" />
-          </svg>
-          Pull
-        </button>
-        <button
-          type="button"
-          onclick={() => (diffSyncOpen = true)}
-          class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-accent hover:bg-hover"
-          title="Diff & sync added/modified/removed cases to Qase"
-        >
-          <svg
-            class="h-3 w-3"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-            <path d="M16 16h5v5" />
-          </svg>
-          Sync
-        </button>
-        {#if pushResults.length > 0}
+        <div class="relative" bind:this={qaseMenuEl}>
           <button
             type="button"
-            onclick={() => (syncModal = "push")}
-            class="inline-flex h-6 items-center gap-1 rounded border px-2 text-[11.5px] font-medium transition-colors {activeRunPushed
-              ? 'border-h2/30 bg-h2/10 text-h2/90 hover:bg-h2/20'
-              : 'border-h2/40 bg-h2/15 text-h2 hover:bg-h2/25'}"
-            title={activeRunPushed
-              ? `Already pushed to Qase run #${activeRun?.externalRefs?.qase?.runId ?? ""} — click to push again`
-              : `Push ${pushResults.length} executed result(s) to Qase`}
+            onclick={() => (qaseMenuOpen = !qaseMenuOpen)}
+            aria-expanded={qaseMenuOpen}
+            aria-haspopup="menu"
+            class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-accent hover:bg-hover"
+            title="Qase sync actions"
           >
+            Qase
             <svg
-              class="h-3 w-3"
+              class="h-3 w-3 opacity-70"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="1.75"
+              stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
               aria-hidden="true"
             >
-              {#if activeRunPushed}
-                <path d="M20 6 9 17l-5-5" />
-              {:else}
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <path d="m17 8-5-5-5 5M12 3v12" />
-              {/if}
+              <path d="m6 9 6 6 6-6" />
             </svg>
-            {activeRunPushed ? "Pushed" : `Push (${pushResults.length})`}
           </button>
-        {/if}
+          {#if qaseMenuOpen}
+            <div
+              role="menu"
+              class="absolute right-0 z-30 mt-1 w-44 rounded-md border border-border bg-surface p-1 shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onclick={() => {
+                  qaseMenuOpen = false;
+                  diffSyncOpen = true;
+                }}
+                class="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] text-text hover:bg-hover"
+              >
+                <span>Sync Cases</span>
+              </button>
+              {#if runnerEnabled && pushResults.length > 0}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onclick={() => {
+                    qaseMenuOpen = false;
+                    syncModal = "push";
+                  }}
+                  class="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] text-h2 hover:bg-hover"
+                >
+                  <span>{activeRunPushed ? "Push Run Again" : "Push Run"}</span>
+                  <span class="font-mono text-[10px] opacity-80">{pushResults.length}</span>
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
       {/if}
       {#if mode === "rich" && totalCases > 0 && !parseError && runSummary.executed > 0}
         <button
@@ -1416,7 +1422,7 @@
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
           {/if}
         </svg>
-        {copied ? "Copied" : "JSON"}
+        {copied ? "Copied" : "Copy"}
       </button>
       <div
         class="flex shrink-0 items-center rounded border border-border bg-bg p-0.5 text-[11px]"
@@ -1446,7 +1452,7 @@
               <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
-            Preview
+            Run
           </button>
         {/if}
         <button
@@ -1472,7 +1478,7 @@
             <rect x="3" y="14" width="7" height="7" rx="1" />
             <rect x="14" y="14" width="7" height="7" rx="1" />
           </svg>
-          Rich
+          Cases
         </button>
         <button
           type="button"
@@ -1495,7 +1501,7 @@
           >
             <path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" />
           </svg>
-          Source
+          JSON
         </button>
       </div>
     </div>
@@ -1525,8 +1531,8 @@
         New suite
       </button>
     </div>
-  {:else if mode === "preview"}
-    <QasePreviewView
+  {:else if mode === "preview" && RunnerView}
+    <RunnerView
       flatCases={scopeCasesForRun(flatCases, activeRun)}
       {runMap}
       {runs}
@@ -1575,8 +1581,8 @@
   {/if}
 </div>
 
-{#if newRunModalOpen && activeRun}
-  <NewRunModal
+{#if newRunModalOpen && activeRun && RunnerNewRunModal}
+  <RunnerNewRunModal
     {flatCases}
     sourceRun={activeRun}
     suggestedNumber={nextRunNumber(runs)}
