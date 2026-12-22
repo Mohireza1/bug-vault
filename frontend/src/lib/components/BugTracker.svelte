@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import {
     PRIORITIES,
     SEVERITIES,
@@ -405,7 +405,8 @@
     if (attaching) return;
     const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
-    bugs = [createBug(title, newSeverity, newPriority, new Date(), newAttachments), ...bugs];
+    const entry = createBug(title, newSeverity, newPriority, new Date(), newAttachments);
+    bugs = [entry, ...bugs];
     emitPluginEvent({ type: "bug:logged" });
     if (extractCaseRef(title)) emitPluginEvent({ type: "bug:linked" });
     if (newAttachments.length > 0) emitPluginEvent({ type: "screenshot:added" });
@@ -416,6 +417,10 @@
       newTitleEl.style.height = "auto";
     }
     commit();
+    void tick().then(() => {
+      const card = bugListEl?.querySelector<HTMLElement>(`[data-bug-id="${entry.id}"]`);
+      card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    });
   }
 
   function collectCaseFiles(nodes: readonly TreeNode[], out: string[] = []): string[] {

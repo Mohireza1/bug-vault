@@ -41,12 +41,17 @@
     void standardsStore.load();
   });
 
+  let lastSelectedKey = "";
   $effect(() => {
+    const active = vaultStore.activePath;
     const selected = vaultStore.selectedPath;
-    if (!vaultStore.activePath || !selected) {
+    if (!active || !selected) {
+      lastSelectedKey = "";
       untrack(() => editorStore.close());
       return;
     }
+    const key = `${active}::${selected}`;
+    if (key === lastSelectedKey) return;
     const isFileSource = vaultStore.sources.some(
       (s) => !s.isDir && !s.missing && `@src/${s.id}` === selected,
     );
@@ -57,6 +62,7 @@
         null,
       );
     if (isFileSource || (node && !node.isDir)) {
+      lastSelectedKey = key;
       untrack(() => {
         standardsStore.viewOpen = false;
         void editorStore.open(selected);
@@ -182,7 +188,11 @@
         <div class="flex items-center gap-1 border-t border-border px-2 py-1.5">
           <button
             type="button"
-            onclick={() => (standardsStore.viewOpen = !standardsStore.viewOpen)}
+            onclick={() => {
+              const opening = !standardsStore.viewOpen;
+              standardsStore.viewOpen = opening;
+              if (opening) void standardsStore.load();
+            }}
             title="Standards ({standardsStore.doneCount}/{standardsStore.totalCount})"
             aria-label="Standards ({standardsStore.doneCount}/{standardsStore.totalCount})"
             class="flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded px-2 text-[11.5px] transition-colors {standardsStore.viewOpen
