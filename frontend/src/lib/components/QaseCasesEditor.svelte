@@ -403,15 +403,12 @@
       try {
         const fc = await call(VaultService.ReadFile(target));
         const parsed = parseBugFile(fc.text);
-        const matchPrefix = `${bugKey} `;
-        const existingIdx = parsed.bugs.findIndex(
-          (b) => b.title === bugKey || b.title.startsWith(matchPrefix),
-        );
+        const existingIdx = parsed.bugs.findIndex((b) => b.title === cleanTitle);
 
         let nextBugs = parsed.bugs;
         if (existingIdx !== -1) {
-          // Update the existing entry in place while preserving manual triage edits
-          // (created timestamp, severity, priority, done state, completed, extras).
+          // Exact same bug already exists — merge any new attachments without overwriting
+          // or duplicating it, preserving manual triage edits (severity, priority, done, etc.).
           const existing = parsed.bugs[existingIdx]!;
           const mergedAtts = [...(existing.attachments ?? [])];
           for (const a of attachments ?? []) {
@@ -421,12 +418,12 @@
             i === existingIdx
               ? {
                   ...existing,
-                  title: cleanTitle,
                   ...(mergedAtts.length > 0 ? { attachments: mergedAtts } : {}),
                 }
               : b,
           );
         } else {
+          // Allow multiple distinct bugs per test case/step instead of overwriting prior ones.
           nextBugs = [
             createBug(
               cleanTitle,
