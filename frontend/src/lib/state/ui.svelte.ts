@@ -5,6 +5,7 @@ const SOURCES_KEY = "bugvault:sources-height";
 const SOURCES_COLLAPSED_KEY = "bugvault:sources-collapsed";
 const AUTOSAVE_KEY = "bugvault:autosave-ms";
 const FONT_KEY = "bugvault:ui-font";
+const FONT_SIZE_KEY = "bugvault:ui-font-size";
 const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
@@ -53,9 +54,13 @@ function readBugAddPosition(): BugAddPosition {
   return "top";
 }
 
-const MIN_SCALE = 0.8;
-const MAX_SCALE = 1.6;
+export const MIN_SCALE = 0.8;
+export const MAX_SCALE = 2.0;
 const SCALE_STEP = 0.1;
+
+export const MIN_FONT_SIZE = 11;
+export const MAX_FONT_SIZE = 18;
+export const DEFAULT_FONT_SIZE = 13;
 
 export const MIN_SIDEBAR_WIDTH = 180;
 export const MAX_SIDEBAR_WIDTH = 480;
@@ -141,6 +146,9 @@ class UiStore {
   );
 
   font = $state<UiFont>(readFont());
+  fontSize = $state(
+    clamp(Math.round(readNumber(FONT_SIZE_KEY, DEFAULT_FONT_SIZE)), MIN_FONT_SIZE, MAX_FONT_SIZE),
+  );
   bugAddPosition = $state<BugAddPosition>(readBugAddPosition());
 
   settingsOpen = $state(false);
@@ -163,7 +171,21 @@ class UiStore {
       document.documentElement.style.zoom = String(this.scale);
       const opt = FONT_OPTIONS.find((f) => f.id === this.font) ?? FONT_OPTIONS[0]!;
       document.documentElement.style.setProperty("--font-sans", opt.css);
+      document.documentElement.style.setProperty(
+        "--font-scale",
+        String(this.fontSize / DEFAULT_FONT_SIZE),
+      );
     }
+  }
+
+  setFontSize(px: number): void {
+    this.fontSize = clamp(Math.round(px), MIN_FONT_SIZE, MAX_FONT_SIZE);
+    writeNumber(FONT_SIZE_KEY, this.fontSize);
+    this.apply();
+  }
+
+  resetFontSize(): void {
+    this.setFontSize(DEFAULT_FONT_SIZE);
   }
 
   setFont(next: UiFont): void {

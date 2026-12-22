@@ -50,6 +50,8 @@ export interface Status {
     "changes": Change[] | null;
     "vaultChangeCount": number;
     "repoChangeCount": number;
+    "suggestedVaultMsg": string;
+    "suggestedRepoMsg": string;
 }
 
 /**

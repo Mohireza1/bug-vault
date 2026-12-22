@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"bug-vault/internal/core/qase"
 )
 
 func TestFileRunsSaveLoadDeleteAndCorruptionGuard(t *testing.T) {
@@ -82,11 +80,21 @@ func TestFileRunsSaveLoadDeleteAndCorruptionGuard(t *testing.T) {
 func TestFileRunsMigratesLegacyQaseSidecar(t *testing.T) {
 	dir := t.TempDir()
 	rel := "cases/legacy.cases.json"
-	if err := qase.SaveRunState(dir, rel, qase.RunSidecarEntry{
-		RunMapJSON:    `{"10":{"status":"passed","steps":{}}}`,
-		LinkedBugFile: "bugs/legacy.bugs.md",
-		HistoryJSON:   `[{"id":"old-1","label":"Run #1","createdAt":"2026-12-19T12:00:00Z","results":{"10":{"status":"failed","steps":{}}}}]`,
-	}); err != nil {
+	legacyDir := filepath.Join(dir, ".bugvault")
+	if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacyBytes, err := json.Marshal(map[string]legacyRunSidecarEntry{
+		rel: {
+			RunMapJSON:    `{"10":{"status":"passed","steps":{}}}`,
+			LinkedBugFile: "bugs/legacy.bugs.md",
+			HistoryJSON:   `[{"id":"old-1","label":"Run #1","createdAt":"2026-12-19T12:00:00Z","results":{"10":{"status":"failed","steps":{}}}}]`,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, legacyRunsFileName), legacyBytes, 0o644); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { uiStore } from "../state/ui.svelte";
 
   interface Props {
     activeCount?: number;
@@ -69,10 +70,11 @@
     <div
       role="dialog"
       aria-label="Filters"
-      class="absolute top-full z-40 mt-1.5 w-[272px] space-y-3 rounded-lg border border-border bg-sidebar p-3 shadow-2xl {align ===
+      class="absolute top-full z-40 mt-1.5 w-[272px] space-y-3 overflow-y-auto rounded-lg border border-border bg-sidebar p-3 shadow-2xl {align ===
       'end'
         ? 'right-0'
         : 'left-0'}"
+      style="max-width: calc(100vw / {uiStore.scale} - 2rem); max-height: calc(70vh / {uiStore.scale});"
     >
       <div class="flex items-center justify-between border-b border-border/70 pb-2">
         <span class="text-[11.5px] font-semibold text-text">Filters</span>

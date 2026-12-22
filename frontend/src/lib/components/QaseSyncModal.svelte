@@ -274,7 +274,7 @@
   aria-labelledby="qase-sync-title"
 >
   <div
-    class="max-h-[min(640px,84vh)] w-full overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl {mode ===
+    class="max-h-[min(640px,100%)] w-full overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl {mode ===
     'pull'
       ? 'max-w-lg'
       : 'max-w-md'}"

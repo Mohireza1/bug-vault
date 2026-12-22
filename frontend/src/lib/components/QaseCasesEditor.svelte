@@ -34,7 +34,6 @@
   } from "../editor/bugs";
   import { extractCaseRef } from "../editor/caseLinks";
   import {
-    QaseService,
     VaultService,
     call,
     type QaseResultInput,
@@ -42,9 +41,9 @@
     type TestRunRecordDTO,
     type TreeNode,
   } from "../ipc";
-  import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
+  import { emitPluginEvent } from "../plugins/events";
+  import { PLUGIN_UI_REGISTRY, type NewRunMode } from "../plugins/registry";
   import { isTestRunnerEnabled, loadRunsState, saveRunsState } from "../plugins/runnerClient";
-  import type { NewRunMode } from "./NewRunModal.svelte";
   import {
     cloneTestRun,
     createEmptyRun,
@@ -56,18 +55,16 @@
   } from "../editor/runs";
   import { editorStore } from "../state/editor.svelte";
   import { pluginsStore } from "../state/plugins.svelte";
-  import { statsStore } from "../state/stats.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import FilterPopover from "./FilterPopover.svelte";
-  import QaseCaseSyncModal from "./QaseCaseSyncModal.svelte";
   import QaseSuiteBlock from "./QaseSuiteBlock.svelte";
-  import QaseSyncModal from "./QaseSyncModal.svelte";
   import TextEditor from "./TextEditor.svelte";
 
   const initial = parseQase(editorStore.draftText);
-  const runStorageKey = `bugvault:qase-run:${editorStore.file?.relPath ?? "default"}`;
-  const historyStorageKey = `bugvault:qase-run-history:${editorStore.file?.relPath ?? "default"}`;
-  const bugLinkStorageKey = `bugvault:qase-bug-link:${editorStore.file?.relPath ?? "default"}`;
+  const storageScope = `${vaultStore.activePath ?? "default"}::${editorStore.file?.relPath ?? "default"}`;
+  const runStorageKey = `bugvault:qase-run:${storageScope}`;
+  const historyStorageKey = `bugvault:qase-run-history:${storageScope}`;
+  const bugLinkStorageKey = `bugvault:qase-bug-link:${storageScope}`;
   const MAX_ARCHIVED_RUNS = 50;
 
   function loadBugLink(): string {
@@ -79,14 +76,7 @@
   }
 
   const fileRelPath = editorStore.file?.relPath ?? "";
-  let sidecarDirty = false;
-  let sidecarLoaded = false;
-  let runMapDirty = false;
   let linkDirty = false;
-  let historyDirty = false;
-  let cachedHistoryJson = "";
-  let sidecarTimer: ReturnType<typeof setTimeout> | null = null;
-  let sidecarSaveSeq = 0;
 
   function serializeRunsForBackend(list: readonly TestRun[]): TestRunRecordDTO[] {
     return list.map((r) => ({
@@ -137,7 +127,6 @@
   }
 
   let runnerLoaded = false;
-  let runnerHydrated = false;
   let runnerDirty = false;
   let runnerTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -171,166 +160,59 @@
     }, 250);
   }
 
-  function flushSidecar(): void {
-    flushRunnerState();
-    if (sidecarTimer) {
-      clearTimeout(sidecarTimer);
-      sidecarTimer = null;
-    }
-    if (!sidecarDirty || !fileRelPath) return;
-    // Wait until initial GetRunState resolves so we never overwrite untouched sidecar fields.
-    if (!sidecarLoaded) return;
-    sidecarDirty = false;
-    const seq = ++sidecarSaveSeq;
-    try {
-      void call(
-        QaseService.SaveRunState(fileRelPath, {
-          runMapJson: Object.keys(runMap).length > 0 ? JSON.stringify(runMap) : "",
-          linkedBugFile: "",
-          historyJson: cachedHistoryJson,
-        }),
-      ).catch(() => {
-        // Restore dirty flag so unmount or the next edit retries the save.
-        if (seq === sidecarSaveSeq) {
-          sidecarDirty = true;
-        }
-      });
-    } catch {
-      if (seq === sidecarSaveSeq) {
-        sidecarDirty = true;
-      }
-    }
-  }
-
-  function scheduleSidecarSave(field: "run" | "link" | "history"): void {
-    if (!fileRelPath) return;
-    if (field === "run") runMapDirty = true;
-    else if (field === "link") linkDirty = true;
-    else historyDirty = true;
-    sidecarDirty = true;
-    if (sidecarTimer) clearTimeout(sidecarTimer);
-    sidecarTimer = setTimeout(() => {
-      flushSidecar();
-    }, 250);
-  }
-
-  onMount(() => {
-    cachedHistoryJson = runHistory.length > 0 ? JSON.stringify(runHistory) : "";
+  $effect(() => {
     if (!fileRelPath) {
-      sidecarLoaded = true;
       runnerLoaded = true;
       return;
     }
-    if (isTestRunnerEnabled()) {
-      void loadRunsState(fileRelPath)
-        .then((st) => {
-          runnerLoaded = true;
-          if (!st) return;
-          if (!runnerDirty) {
-            const hydrated = hydrateRunsFromBackend(st.runs);
-            if (hydrated.length > 0) {
-              runnerHydrated = true;
-              runs = hydrated;
-              const nextActiveId =
-                st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
-                  ? st.activeRunId
-                  : hydrated[0]!.id;
-              activeRunId = nextActiveId;
-              const active = hydrated.find((r) => r.id === nextActiveId);
-              if (active) {
-                runMap = active.results;
-              }
-            } else {
-              runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
-            }
-            if (st.linkedBugFile && !linkDirty) {
-              linkedBugFile = st.linkedBugFile;
+    if (!runnerEnabled) {
+      runnerLoaded = false;
+      return;
+    }
+    if (runnerLoaded) return;
+    let cancelled = false;
+    void loadRunsState(fileRelPath)
+      .then((st) => {
+        if (cancelled) return;
+        runnerLoaded = true;
+        if (!st) return;
+        if (!runnerDirty) {
+          const hydrated = hydrateRunsFromBackend(st.runs);
+          if (hydrated.length > 0) {
+            runs = hydrated;
+            const nextActiveId =
+              st.activeRunId && hydrated.some((r) => r.id === st.activeRunId)
+                ? st.activeRunId
+                : hydrated[0]!.id;
+            activeRunId = nextActiveId;
+            const active = hydrated.find((r) => r.id === nextActiveId);
+            if (active) {
+              runMap = active.results;
             }
           } else {
-            flushRunnerState();
-          }
-        })
-        .catch(() => {
-          runnerLoaded = true;
-        });
-    } else {
-      runnerLoaded = true;
-    }
-    try {
-      void call(QaseService.GetRunState(fileRelPath))
-        .then((entry) => {
-          sidecarLoaded = true;
-          let needsMigration = false;
-
-          const hasSidecarRun = !!entry.runMapJson && entry.runMapJson !== "{}";
-          const hasSidecarLink = !!entry.linkedBugFile;
-          const hasSidecarHistory = !!entry.historyJson && entry.historyJson !== "[]";
-
-          if (!runMapDirty && !runnerHydrated) {
-            if (hasSidecarRun && entry.runMapJson) {
-              try {
-                const parsed: unknown = JSON.parse(entry.runMapJson);
-                if (typeof parsed === "object" && parsed !== null) {
-                  runMap = parsed as QaseRunMap;
-                  runs = runs.map((r) => (r.id === activeRunId ? { ...r, results: runMap } : r));
-                  try {
-                    localStorage.setItem(runStorageKey, entry.runMapJson);
-                  } catch {
-                    // Ignore storage quota errors.
-                  }
-                }
-              } catch {
-                // Keep localStorage copy if sidecar JSON is invalid.
-              }
-            } else if (Object.keys(runMap).length > 0) {
-              needsMigration = true;
-            }
-          }
-
-          if (!linkDirty && !runnerHydrated) {
-            if (hasSidecarLink && entry.linkedBugFile) {
-              linkedBugFile = entry.linkedBugFile;
-              scheduleRunnerSave();
-            } else if (linkedBugFile.trim() !== "") {
+            runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
+            if (Object.keys(runMap).length > 0 || linkedBugFile.trim() !== "") {
               scheduleRunnerSave();
             }
           }
-
-          if (!historyDirty) {
-            if (hasSidecarHistory && entry.historyJson) {
-              try {
-                const parsed: unknown = JSON.parse(entry.historyJson);
-                if (Array.isArray(parsed)) {
-                  runHistory = parsed as QaseArchivedRun[];
-                  cachedHistoryJson = entry.historyJson;
-                  try {
-                    localStorage.setItem(historyStorageKey, entry.historyJson);
-                  } catch {
-                    // Ignore storage quota errors.
-                  }
-                }
-              } catch {
-                // Keep localStorage copy if sidecar JSON is invalid.
-              }
-            } else if (runHistory.length > 0) {
-              needsMigration = true;
-            }
+          if (st.linkedBugFile && !linkDirty) {
+            linkedBugFile = st.linkedBugFile;
           }
-
-          if (needsMigration || sidecarDirty) {
-            sidecarDirty = true;
-            flushSidecar();
-          }
-        })
-        .catch(() => {
-          // Backend unavailable (browser preview / tests); allow local-only session.
-          sidecarLoaded = true;
-        });
-    } catch {
-      sidecarLoaded = true;
-    }
+        } else {
+          flushRunnerState();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) runnerLoaded = true;
+      });
     return () => {
-      flushSidecar();
+      cancelled = true;
+    };
+  });
+
+  onMount(() => {
+    return () => {
+      flushRunnerState();
     };
   });
 
@@ -639,7 +521,6 @@
     } catch {
       // Storage may be unavailable or full.
     }
-    scheduleSidecarSave("run");
   }
 
   function loadRunHistory(): QaseArchivedRun[] {
@@ -655,14 +536,12 @@
 
   function saveRunHistory(list: QaseArchivedRun[]): void {
     const json = list.length > 0 ? JSON.stringify(list) : "";
-    cachedHistoryJson = json;
     try {
       if (json) localStorage.setItem(historyStorageKey, json);
       else localStorage.removeItem(historyStorageKey);
     } catch {
-      // Storage may be unavailable or full; sidecar remains authoritative.
+      // Storage may be unavailable or full.
     }
-    scheduleSidecarSave("history");
   }
 
   let mode = $state<"rich" | "preview" | "source">(
@@ -692,7 +571,6 @@
     runnerEnabled ? (PLUGIN_UI_REGISTRY["test-runner"]?.newRunModal ?? null) : null,
   );
   const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
-  const activeRunPushed = $derived(!!activeRun?.externalRefs?.qase?.pushedAt);
 
   $effect(() => {
     if (!runnerEnabled && mode === "preview") {
@@ -707,10 +585,6 @@
   const effectiveLinkedBugFile = $derived(
     availableBugFiles.includes(linkedBugFile) ? linkedBugFile : "",
   );
-  let syncModal = $state<"pull" | "push" | null>(null);
-  let diffSyncOpen = $state(false);
-  let qaseMenuOpen = $state(false);
-  let qaseMenuEl = $state<HTMLDivElement | null>(null);
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -825,34 +699,6 @@
     if (mode === "source") mode = "rich";
   }
 
-  $effect(() => {
-    if ((syncModal || diffSyncOpen || qaseMenuOpen) && !pluginsStore.isEnabled("qase")) {
-      syncModal = null;
-      diffSyncOpen = false;
-      qaseMenuOpen = false;
-    }
-  });
-
-  $effect(() => {
-    if (!qaseMenuOpen) return;
-    function onPointerDown(e: MouseEvent): void {
-      if (qaseMenuEl && !qaseMenuEl.contains(e.target as Node)) {
-        qaseMenuOpen = false;
-      }
-    }
-    function onKeyDown(e: KeyboardEvent): void {
-      if (e.key === "Escape") {
-        qaseMenuOpen = false;
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  });
-
   // Non-serialized stable identity per step object (auto-GC'd when removed).
   let nextStepKey = 0;
   const stepKeyMap = new WeakMap<QaseStep, number>();
@@ -907,11 +753,21 @@
     runs = runs.map((r) => {
       if (r.id !== activeRunId) return r;
       let nextRefs = r.externalRefs;
-      // Clear stale Qase pushedAt once results are modified after pushing.
-      if (nextRefs?.qase?.pushedAt) {
-        const { pushedAt: _dropped, ...rest } = nextRefs.qase;
-        void _dropped;
-        nextRefs = { ...nextRefs, qase: rest };
+      // Clear stale pushedAt across all sync plugins once results are modified.
+      if (nextRefs) {
+        let changed = false;
+        const cleaned: typeof nextRefs = {};
+        for (const [pluginId, ref] of Object.entries(nextRefs)) {
+          if (ref.pushedAt) {
+            const { pushedAt: _dropped, ...rest } = ref;
+            void _dropped;
+            cleaned[pluginId] = rest;
+            changed = true;
+          } else {
+            cleaned[pluginId] = ref;
+          }
+        }
+        if (changed) nextRefs = cleaned;
       }
       return {
         ...r,
@@ -929,14 +785,14 @@
     saveRunMap(next);
     syncActiveRunResults(next);
     if (nextSummary.executed > prevSummary.executed) {
-      void statsStore.record("case_executed");
+      emitPluginEvent({ type: "case:executed" });
     }
     if (
       flatCases.length > 0 &&
       nextSummary.passed === flatCases.length &&
       prevSummary.passed < flatCases.length
     ) {
-      void statsStore.record("clean_sweep");
+      emitPluginEvent({ type: "run:clean_sweep" });
     }
   }
 
@@ -989,7 +845,7 @@
     scheduleRunnerSave();
   }
 
-  function handleQasePushed(runId: number, pushedAt: string): void {
+  function handleRunPushed(pluginId: string, runId: number, pushedAt: string): void {
     if (!activeRunId) return;
     runs = runs.map((r) =>
       r.id === activeRunId
@@ -997,7 +853,7 @@
             ...r,
             externalRefs: {
               ...(r.externalRefs ?? {}),
-              qase: { runId, pushedAt },
+              [pluginId]: { runId, pushedAt },
             },
           }
         : r,
@@ -1328,7 +1184,7 @@
               value={effectiveLinkedBugFile}
               onchange={(e) => saveBugLink((e.currentTarget as HTMLSelectElement).value)}
               aria-label="Linked bug file"
-              class="max-w-[140px] bg-transparent text-[11px] text-text focus:outline-none"
+              class="max-w-[140px] bg-transparent pr-5 text-[11px] text-text focus:outline-none"
             >
               <option value="" class="bg-sidebar text-subtle">No bug file</option>
               {#each availableBugFiles as bf (bf)}
@@ -1341,65 +1197,22 @@
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5">
-      {#if pluginsStore.isEnabled("qase")}
-        <div class="relative" bind:this={qaseMenuEl}>
-          <button
-            type="button"
-            onclick={() => (qaseMenuOpen = !qaseMenuOpen)}
-            aria-expanded={qaseMenuOpen}
-            aria-haspopup="menu"
-            class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11.5px] text-accent hover:bg-hover"
-            title="Qase sync actions"
-          >
-            Qase
-            <svg
-              class="h-3 w-3 opacity-70"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-          {#if qaseMenuOpen}
-            <div
-              role="menu"
-              class="absolute right-0 z-30 mt-1 w-44 rounded-md border border-border bg-surface p-1 shadow-xl"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onclick={() => {
-                  qaseMenuOpen = false;
-                  diffSyncOpen = true;
-                }}
-                class="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] text-text hover:bg-hover"
-              >
-                <span>Sync Cases</span>
-              </button>
-              {#if runnerEnabled && pushResults.length > 0}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onclick={() => {
-                    qaseMenuOpen = false;
-                    syncModal = "push";
-                  }}
-                  class="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] text-h2 hover:bg-hover"
-                >
-                  <span>{activeRunPushed ? "Push Run Again" : "Push Run"}</span>
-                  <span class="font-mono text-[10px] opacity-80">{pushResults.length}</span>
-                </button>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/if}
-      {#if mode === "rich" && totalCases > 0 && !parseError && runSummary.executed > 0}
+      {#each Object.entries(PLUGIN_UI_REGISTRY) as [id, entry] (id)}
+        {#if entry.caseSyncAction && pluginsStore.isEnabled(id)}
+          {@const CaseSyncAction = entry.caseSyncAction}
+          <CaseSyncAction
+            relPath={editorStore.file?.relPath ?? ""}
+            getLocalJSON={() => (doc ? serializeQase(doc) : editorStore.draftText)}
+            canPushRun={runnerEnabled}
+            {pushResults}
+            defaultRunTitle={activeRun?.name ?? ""}
+            activeRunPushed={!!activeRun?.externalRefs?.[id]?.pushedAt}
+            onPulled={handlePulled}
+            onPushed={(runId, pushedAt) => handleRunPushed(id, runId, pushedAt)}
+          />
+        {/if}
+      {/each}
+      {#if runnerEnabled && mode === "rich" && totalCases > 0 && !parseError && runSummary.executed > 0}
         <button
           type="button"
           onclick={() => (mode = "preview")}
@@ -1681,27 +1494,5 @@
     suggestedNumber={nextRunNumber(runs)}
     onCreate={createIsolatedRun}
     onClose={() => (newRunModalOpen = false)}
-  />
-{/if}
-
-{#if syncModal}
-  <QaseSyncModal
-    mode={syncModal}
-    relPath={editorStore.file?.relPath ?? ""}
-    results={pushResults}
-    defaultRunTitle={activeRun?.name ?? ""}
-    onPulled={handlePulled}
-    onPushed={handleQasePushed}
-    onClose={() => (syncModal = null)}
-  />
-{/if}
-
-{#if diffSyncOpen}
-  <QaseCaseSyncModal
-    relPath={editorStore.file?.relPath ?? ""}
-    localJSON={doc ? serializeQase(doc) : editorStore.draftText}
-    onSynced={handlePulled}
-    onOpenPull={() => (syncModal = "pull")}
-    onClose={() => (diffSyncOpen = false)}
   />
 {/if}

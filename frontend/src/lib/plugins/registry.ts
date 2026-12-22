@@ -1,17 +1,32 @@
 import type { Component } from "svelte";
 import type { QaseArchivedRun, QaseFlatCase, QaseRunMap, QaseRunStatus } from "../editor/qase";
 import type { RetestStatus, TestRun } from "../editor/runs";
+import type { QaseResultInput } from "../ipc";
 import QaseSettingsForm from "../components/QaseSettingsForm.svelte";
+import QaseToolbarMenu from "../components/QaseToolbarMenu.svelte";
 import GitSettingsForm from "../components/GitSettingsForm.svelte";
 import GitToolbarButton from "../components/GitToolbarButton.svelte";
+import GitWelcomeButton from "../components/GitWelcomeButton.svelte";
 import GitPanel from "../components/GitPanel.svelte";
 import StatsToolbarButton from "../components/StatsToolbarButton.svelte";
 import StatsOverlays from "../components/StatsOverlays.svelte";
 import QasePreviewView from "../components/QasePreviewView.svelte";
 import NewRunModal, { type NewRunMode } from "../components/NewRunModal.svelte";
+export type { NewRunMode };
 
 export interface PluginSettingsProps {
   onBack: () => void;
+}
+
+export interface CaseSyncActionProps {
+  relPath: string;
+  getLocalJSON: () => string;
+  canPushRun: boolean;
+  pushResults: QaseResultInput[];
+  defaultRunTitle: string;
+  activeRunPushed: boolean;
+  onPulled: (content: string) => void;
+  onPushed: (runId: number, pushedAt: string) => void;
 }
 
 export interface RunnerViewProps {
@@ -64,6 +79,8 @@ export interface PluginUIEntry {
   settingsForm?: Component<PluginSettingsProps>;
   toolbarAction?: Component;
   sidebarFooterAction?: Component;
+  welcomeAction?: Component;
+  caseSyncAction?: Component<CaseSyncActionProps>;
   overlay?: Component;
   runnerView?: Component<RunnerViewProps>;
   newRunModal?: Component<NewRunModalProps>;
@@ -79,10 +96,14 @@ export const PLUGIN_UI_REGISTRY: Record<string, PluginUIEntry> = {
     runnerView: QasePreviewView,
     newRunModal: NewRunModal,
   },
-  qase: { settingsForm: QaseSettingsForm },
+  qase: {
+    settingsForm: QaseSettingsForm,
+    caseSyncAction: QaseToolbarMenu,
+  },
   git: {
     settingsForm: GitSettingsForm,
     toolbarAction: GitToolbarButton,
+    welcomeAction: GitWelcomeButton,
     overlay: GitPanel,
   },
   "qa-stats": {

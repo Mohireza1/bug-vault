@@ -178,7 +178,7 @@
     <form
       bind:this={dialogEl}
       onsubmit={submit}
-      class="w-full max-w-md rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+      class="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
     >
       <div class="mb-4 flex items-center justify-between">
         <div>

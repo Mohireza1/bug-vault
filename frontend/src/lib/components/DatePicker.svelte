@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { uiStore } from "../state/ui.svelte";
+
   interface Props {
     value?: string;
     placeholder?: string;
@@ -170,10 +172,11 @@
     <div
       role="dialog"
       aria-label="{ariaLabel} calendar"
-      class="absolute top-full z-50 mt-1.5 w-[236px] rounded-lg border border-border bg-sidebar p-2.5 shadow-2xl {align ===
+      class="absolute top-full z-50 mt-1.5 w-[236px] overflow-y-auto rounded-lg border border-border bg-sidebar p-2.5 shadow-2xl {align ===
       'end'
         ? 'right-0'
         : 'left-0'}"
+      style="max-width: calc(100vw / {uiStore.scale} - 2rem); max-height: calc(70vh / {uiStore.scale});"
     >
       <div class="mb-2 flex items-center justify-between">
         <button

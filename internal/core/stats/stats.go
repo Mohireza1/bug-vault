@@ -272,9 +272,8 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 
 	st.XP += xpGain
 
-	// Local-time streak & daily quest tracking.
-	local := now.Local()
-	today := local.Format("2006-01-02")
+	// Streak & daily quest tracking (respects now's location: local in prod, UTC in tests).
+	today := now.Format("2006-01-02")
 	if st.DailyDate != today {
 		st.DailyDate = today
 		st.DailyCounts = map[string]int{}
@@ -289,7 +288,7 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 	}
 
 	if st.LastActiveDate != today {
-		yesterday := local.AddDate(0, 0, -1).Format("2006-01-02")
+		yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
 		if st.LastActiveDate == yesterday {
 			st.CurrentStreak++
 		} else {
@@ -301,8 +300,8 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 		st.LastActiveDate = today
 	}
 
-	// Quiet "Night Owl" credit between 00:00 and 04:59 local time.
-	if h := local.Hour(); h >= 0 && h < 5 {
+	// Quiet "Night Owl" credit between 00:00 and 04:59.
+	if h := now.Hour(); h >= 0 && h < 5 {
 		st.NightOwlActions++
 		st.DailyCounts["night_owl"]++
 	}

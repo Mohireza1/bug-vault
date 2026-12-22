@@ -206,7 +206,7 @@ func TestConnectOneStep(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 	st := DetectRepo(ctx, vaultDir, "origin")
-	if !st.IsRepo || st.RemoteURL != bareDir {
+	if !st.IsRepo || filepath.Clean(st.RemoteURL) != filepath.Clean(bareDir) {
 		t.Fatalf("expected connected repo with remote %q, got %+v", bareDir, st)
 	}
 }

@@ -45,10 +45,11 @@ func (c Config) View() ConfigView {
 	tok := strings.TrimSpace(c.Token)
 	masked := ""
 	if tok != "" {
-		if len(tok) <= 8 {
+		runes := []rune(tok)
+		if len(runes) <= 12 {
 			masked = "••••"
 		} else {
-			masked = tok[:4] + "••••" + tok[len(tok)-4:]
+			masked = string(runes[:4]) + "••••" + string(runes[len(runes)-4:])
 		}
 	}
 	return ConfigView{

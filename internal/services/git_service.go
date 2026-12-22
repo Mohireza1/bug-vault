@@ -82,41 +82,55 @@ func (s *GitService) Clone(url, targetDir, token string) (git.CloneResult, error
 	s.mu.Lock()
 	enabled := plugins.IsEnabled(s.dataDir, plugins.IDGit)
 	cfg := git.LoadConfig(s.dataDir)
-	if trimmed := strings.TrimSpace(token); trimmed != "" {
-		cfg.Token = trimmed
-		_ = git.SaveConfig(s.dataDir, cfg)
-	}
 	s.mu.Unlock()
 	if !enabled {
 		return git.CloneResult{}, apperr.New(apperr.KindInvalid, "Git plugin is disabled (enable it in Settings → Plugins)")
 	}
-	res, err := git.CloneAndDiscover(context.Background(), url, targetDir, cfg.Token)
+	trimmed := strings.TrimSpace(token)
+	effectiveToken := cfg.Token
+	if trimmed != "" {
+		effectiveToken = trimmed
+	}
+	res, err := git.CloneAndDiscover(context.Background(), url, targetDir, effectiveToken)
 	if err != nil {
 		return git.CloneResult{}, mapGitError(err)
+	}
+	if trimmed != "" {
+		s.mu.Lock()
+		latest := git.LoadConfig(s.dataDir)
+		latest.Token = trimmed
+		_ = git.SaveConfig(s.dataDir, latest)
+		s.mu.Unlock()
 	}
 	return res, nil
 }
 
 // Connect initializes a Git repo in the active vault ("vault") or its parent
-// folder ("parent"), optionally sets the remote URL (and saves token if given),
-// and fetches remote refs.
+// folder ("parent"), optionally sets the remote URL (and saves token if given
+// once Connect succeeds), and fetches remote refs.
 func (s *GitService) Connect(target, remoteURL, token string, createGitignore bool) (git.Status, error) {
 	active, cfg, err := s.requireEnabledAndVault()
 	if err != nil {
 		return git.Status{}, err
 	}
-	if trimmed := strings.TrimSpace(token); trimmed != "" {
-		s.mu.Lock()
-		cfg.Token = trimmed
-		_ = git.SaveConfig(s.dataDir, cfg)
-		s.mu.Unlock()
+	trimmed := strings.TrimSpace(token)
+	effectiveToken := cfg.Token
+	if trimmed != "" {
+		effectiveToken = trimmed
 	}
 	dir := active
 	if target == "parent" {
 		dir = filepath.Dir(active)
 	}
-	if err := git.Connect(context.Background(), dir, cfg.RemoteName, remoteURL, cfg.Token, createGitignore); err != nil {
+	if err := git.Connect(context.Background(), dir, cfg.RemoteName, remoteURL, effectiveToken, createGitignore); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
+	}
+	if trimmed != "" {
+		s.mu.Lock()
+		latest := git.LoadConfig(s.dataDir)
+		latest.Token = trimmed
+		_ = git.SaveConfig(s.dataDir, latest)
+		s.mu.Unlock()
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
 }

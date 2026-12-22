@@ -40,7 +40,7 @@ func TestStatsStreaksLevelsAndBadges(t *testing.T) {
 		t.Fatalf("expected streak=2 on day2, got %+v", snap)
 	}
 
-	// Day 3 + release shipped reaches level 2 (Bug Hunter) and unlocks On a Roll + Ship It.
+	// Day 3 + release shipped reaches level 2 (Tester) and unlocks On a Roll + Ship It.
 	snap, err = RecordEvent(dir, EventReleaseShipped, day3)
 	if err != nil {
 		t.Fatal(err)

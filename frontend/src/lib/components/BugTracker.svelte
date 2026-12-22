@@ -22,7 +22,7 @@
     syncCaseStatusFromBug,
   } from "../plugins/runnerClient";
   import { editorStore } from "../state/editor.svelte";
-  import { statsStore } from "../state/stats.svelte";
+  import { emitPluginEvent } from "../plugins/events";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
@@ -138,7 +138,9 @@
     if (!newTitleEl) return;
     newTitleEl.style.height = "auto";
     const borderY = newTitleEl.offsetHeight - newTitleEl.clientHeight;
-    newTitleEl.style.height = `${Math.min(newTitleEl.scrollHeight + borderY, 160)}px`;
+    const nextH = newTitleEl.scrollHeight + borderY;
+    newTitleEl.style.height = `${Math.min(nextH, 160)}px`;
+    newTitleEl.style.overflowY = nextH > 160 ? "auto" : "hidden";
   }
 
   let editingId = $state<string | null>(null);
@@ -356,9 +358,9 @@
     const title = newTitle.replace(/\s*\n+\s*/g, " ").trim();
     if (!title) return;
     bugs = [createBug(title, newSeverity, newPriority, new Date(), newAttachments), ...bugs];
-    void statsStore.record("bug_logged");
-    if (extractCaseRef(title)) void statsStore.record("bug_linked");
-    if (newAttachments.length > 0) void statsStore.record("screenshot_added");
+    emitPluginEvent({ type: "bug:logged" });
+    if (extractCaseRef(title)) emitPluginEvent({ type: "bug:linked" });
+    if (newAttachments.length > 0) emitPluginEvent({ type: "screenshot:added" });
     if (statusFilter === "done") statusFilter = "open";
     newTitle = "";
     newAttachments = [];
@@ -526,11 +528,12 @@
     bugs = bugs.map((b) => (b.id === id ? toggleBugDone(b) : b));
     commit();
     if (willComplete && before) {
-      void statsStore.record(
-        before.severity === "critical" || before.priority === "p0"
-          ? "critical_bug_closed"
-          : "bug_closed",
-      );
+      emitPluginEvent({
+        type:
+          before.severity === "critical" || before.priority === "p0"
+            ? "bug:critical_closed"
+            : "bug:closed",
+      });
     }
     if (ref) {
       if (willComplete) {
@@ -553,7 +556,7 @@
 
   function appendBugAttachments(id: string, added: string[]): void {
     if (added.length === 0) return;
-    void statsStore.record("screenshot_added");
+    emitPluginEvent({ type: "screenshot:added" });
     bugs = bugs.map((b) => {
       if (b.id !== id) return b;
       const merged = [...(b.attachments ?? [])];
@@ -1254,7 +1257,7 @@
               }}
               placeholder="Add a bug… (paste screenshot or attach)"
               aria-label="New bug title"
-              class="max-h-[160px] min-h-[36px] min-w-0 flex-1 resize-none overflow-y-auto rounded-md border border-border bg-bg px-3 py-2 text-[13.5px] leading-snug text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+              class="max-h-[160px] min-h-[38px] min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-hidden rounded-md border border-border bg-bg px-3 py-2 text-[13.5px] leading-snug text-text placeholder:text-subtle focus:border-accent focus:outline-none"
             ></textarea>
             <input
               bind:this={attachInputEl}
@@ -1667,7 +1670,7 @@
                   class="h-3.5 w-3.5 shrink-0 accent-h2"
                 />
 
-                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pr-2">
                   {#if editingId === bug.id}
                     <input
                       bind:this={editInput}
@@ -1869,33 +1872,6 @@
                   </div>
                 {:else}
                   <div class="flex shrink-0 items-center gap-0.5">
-                    {#if !extractCaseRef(bug.title)}
-                      <button
-                        type="button"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          void createTestCaseFromBug(bug);
-                        }}
-                        onmousedown={(e) => e.stopPropagation()}
-                        class="cursor-pointer rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-accent"
-                        title="Create test case from this bug"
-                        aria-label="Create test case from {bug.title}"
-                      >
-                        <svg
-                          class="h-3.5 w-3.5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.7"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="m9 11 3 3L22 4" />
-                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                        </svg>
-                      </button>
-                    {/if}
                     <input
                       id="bug-attach-{bug.id}"
                       type="file"
@@ -1930,6 +1906,35 @@
                         />
                       </svg>
                     </button>
+                    {#if !extractCaseRef(bug.title)}
+                      <button
+                        type="button"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          void createTestCaseFromBug(bug);
+                        }}
+                        onmousedown={(e) => e.stopPropagation()}
+                        class="cursor-pointer rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-accent"
+                        title="Create test case from this bug"
+                        aria-label="Create test case from {bug.title}"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 11 3 3L22 4" />
+                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                        </svg>
+                      </button>
+                    {:else}
+                      <span class="h-5.5 w-5.5 shrink-0" aria-hidden="true"></span>
+                    {/if}
                     <button
                       type="button"
                       onclick={() => (confirmingDeleteId = bug.id)}

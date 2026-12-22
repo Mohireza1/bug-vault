@@ -85,7 +85,7 @@
   aria-labelledby="qase-diff-title"
 >
   <div
-    class="flex max-h-[min(640px,82vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
+    class="flex max-h-[min(640px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"
   >
     <div class="mb-3 flex shrink-0 items-center justify-between">
       <div>
@@ -122,7 +122,7 @@
     {#if loading}
       <p class="py-8 text-center text-[12px] text-subtle">Computing local diff…</p>
     {:else if result}
-      <div class="space-y-3 py-2">
+      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
         <div class="rounded-md border border-h2/30 bg-h2/10 px-3 py-2.5 text-[12.5px] text-h2">
           Synced cleanly — +{result.suitesCreated} suite(s), ~{result.suitesUpdated} updated, -{result.suitesDeleted}
           deleted · +{result.casesCreated} case(s), ~{result.casesUpdated}
@@ -143,7 +143,7 @@
         </div>
       </div>
     {:else if !plan?.hasBaseline}
-      <div class="space-y-3 py-2">
+      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
         <p class="text-[12.5px] text-muted">
           No sync baseline yet for <span class="font-mono text-text">{relPath}</span>. Pull from
           Qase first so Bug Vault knows which parent suite and existing case IDs to diff against.

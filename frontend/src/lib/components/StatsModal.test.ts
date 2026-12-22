@@ -37,10 +37,10 @@ const sampleSnapshot: StatsSnapshot = {
   unlockedBadges: ["first-blood", "bug-squasher", "clean-sweep"],
   level: {
     level: 2,
-    title: "Bug Hunter",
+    title: "Tester",
     xp: 160,
-    levelMin: 100,
-    levelNext: 300,
+    levelMin: 150,
+    levelNext: 400,
   },
   badges: [
     { id: "first-blood", name: "First Blood", description: "Log your first bug", unlocked: true },
@@ -88,7 +88,7 @@ const sampleSnapshot: StatsSnapshot = {
     tagline: "Low noise, high-impact catches only.",
     sprite: "lvl-4",
     level: 2,
-    title: "Bug Hunter",
+    title: "Tester",
     xp: 160,
     bugsLogged: 3,
     bugsClosed: 10,
@@ -127,7 +127,7 @@ describe("StatsModal", () => {
 
   it("renders level, streak, counters, quests, badges, and wrapped tabs", async () => {
     render(StatsModal);
-    expect(screen.getByText("Bug Hunter")).toBeTruthy();
+    expect(screen.getByText("Tester")).toBeTruthy();
     expect(screen.getByText("3d")).toBeTruthy();
     expect(screen.getByText("10")).toBeTruthy();
     await fireEvent.click(screen.getByRole("tab", { name: /Quests/i }));

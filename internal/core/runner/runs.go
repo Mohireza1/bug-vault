@@ -12,11 +12,32 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"bug-vault/internal/core/qase"
 )
 
-const runsFileName = "test-runs.json"
+const (
+	runsFileName       = "test-runs.json"
+	legacyRunsFileName = "qase-runs.json"
+)
+
+type legacyRunSidecarEntry struct {
+	RunMapJSON    string `json:"runMapJson,omitempty"`
+	LinkedBugFile string `json:"linkedBugFile,omitempty"`
+	HistoryJSON   string `json:"historyJson,omitempty"`
+}
+
+func loadLegacyRunState(vaultPath, key string) (legacyRunSidecarEntry, bool) {
+	p := filepath.Join(filepath.Clean(vaultPath), ".bugvault", legacyRunsFileName)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return legacyRunSidecarEntry{}, false
+	}
+	var store map[string]legacyRunSidecarEntry
+	if err := json.Unmarshal(b, &store); err != nil {
+		return legacyRunSidecarEntry{}, false
+	}
+	entry, ok := store[key]
+	return entry, ok
+}
 
 // ErrInvalidRelPath is returned when a vault-relative file key is empty or escapes the vault.
 var ErrInvalidRelPath = errors.New("invalid relative path")
@@ -144,7 +165,7 @@ func LoadFileRuns(vaultPath, relPath string) (FileRunsState, bool, error) {
 		return entry, true, nil
 	}
 	// Seamless one-time read fallback from legacy qase-runs.json.
-	legacy, ok := qase.LoadRunState(vaultPath, key)
+	legacy, ok := loadLegacyRunState(vaultPath, key)
 	if !ok {
 		return FileRunsState{}, false, nil
 	}
@@ -166,7 +187,7 @@ func SaveFileRuns(vaultPath, relPath string, state FileRunsState) error {
 	}
 	if len(state.Runs) == 0 && state.LinkedBugFile == "" {
 		// If a legacy entry exists, keep an empty tombstone so deleted runs never resurrect.
-		if _, hasLegacy := qase.LoadRunState(vaultPath, key); hasLegacy {
+		if _, hasLegacy := loadLegacyRunState(vaultPath, key); hasLegacy {
 			store[key] = FileRunsState{}
 		} else {
 			delete(store, key)
@@ -303,9 +324,11 @@ func UpdateCaseStatusForLinkedBug(vaultPath, bugRelPath string, caseID int, stat
 		}
 		run.ResultsJSON = string(b)
 		if run.ExternalRefs != nil {
-			if ref, ok := run.ExternalRefs["qase"]; ok && ref.PushedAt != "" {
-				ref.PushedAt = ""
-				run.ExternalRefs["qase"] = ref
+			for pluginID, ref := range run.ExternalRefs {
+				if ref.PushedAt != "" {
+					ref.PushedAt = ""
+					run.ExternalRefs[pluginID] = ref
+				}
 			}
 		}
 		state.Runs[idx] = run
@@ -343,7 +366,7 @@ func uniqueRunID(base string, seen map[string]bool) string {
 	}
 }
 
-func migrateLegacy(legacy qase.RunSidecarEntry) FileRunsState {
+func migrateLegacy(legacy legacyRunSidecarEntry) FileRunsState {
 	out := FileRunsState{
 		LinkedBugFile: legacy.LinkedBugFile,
 	}

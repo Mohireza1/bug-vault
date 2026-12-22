@@ -98,7 +98,7 @@ func dailyQuestTemplates(today string) []questTemplate {
 }
 
 func buildDailyQuests(st State, now time.Time) []Quest {
-	today := now.Local().Format("2006-01-02")
+	today := now.Format("2006-01-02")
 	templates := dailyQuestTemplates(today)
 	counts := st.DailyCounts
 	if st.DailyDate != today || counts == nil {

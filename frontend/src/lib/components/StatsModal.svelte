@@ -208,7 +208,7 @@
     aria-labelledby="stats-modal-title"
   >
     <div
-      class="modal-pop flex h-[min(560px,82vh)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+      class="modal-pop @container flex h-[min(560px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
     >
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <div class="flex items-center gap-2.5">
@@ -275,7 +275,9 @@
                 : 'text-subtle hover:text-text'}"
             >
               <span>Quests</span>
-              <span class="font-mono text-[9.5px] text-h2">{doneQuests}/{quests.length}</span>
+              <span class="hidden font-mono text-[9.5px] text-h2 @[380px]:inline">
+                {doneQuests}/{quests.length}
+              </span>
             </button>
             <button
               type="button"
@@ -288,7 +290,7 @@
                 : 'text-subtle hover:text-text'}"
             >
               <span>Badges</span>
-              <span class="font-mono text-[9.5px] text-subtle">
+              <span class="hidden font-mono text-[9.5px] text-subtle @[380px]:inline">
                 {snap.unlockedCount}/{badges.length}
               </span>
             </button>
@@ -396,7 +398,7 @@
             </div>
 
             <!-- Counters & streaks with pixel sprites -->
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div class="grid grid-cols-2 gap-2 @[440px]:grid-cols-4">
               <div class="rounded-md border border-border bg-bg/50 px-2.5 py-2 text-center">
                 <div class="flex items-center justify-center gap-1 text-h3">
                   <PixelSprite name="on-a-roll" size={14} />
@@ -594,7 +596,7 @@
                   {snap.unlockedCount}/{badges.length}
                 </span>
               </div>
-              <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              <div class="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-2">
                 {#each badges as badge (badge.id)}
                   {@const prog = badgeProgress(badge.id, snap)}
                   {@const bPct = Math.round((prog.cur / prog.goal) * 100)}

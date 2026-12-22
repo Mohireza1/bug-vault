@@ -60,6 +60,8 @@ const sharedStatus: GitStatus = {
   ],
   vaultChangeCount: 1,
   repoChangeCount: 2,
+  suggestedVaultMsg: "project-a: Update bugs.bugs.md",
+  suggestedRepoMsg: "project-a, project-b: Update 2 bug lists",
 };
 
 describe("GitPanel", () => {

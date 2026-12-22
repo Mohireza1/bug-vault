@@ -1,6 +1,6 @@
 <script lang="ts">
   import { standardsStore } from "../state/standards.svelte";
-  import { statsStore } from "../state/stats.svelte";
+  import { emitPluginEvent } from "../plugins/events";
   import { vaultStore } from "../state/vault.svelte";
 
   function close(): void {
@@ -23,7 +23,10 @@
     await standardsStore.finishProject();
     if (!wasFinished && standardsStore.readiness?.finishedAt) {
       close();
-      statsStore.triggerCelebration(vaultStore.activeVault?.name ?? "Release");
+      emitPluginEvent({
+        type: "release:shipped",
+        title: vaultStore.activeVault?.name ?? "Release",
+      });
     }
   }
 
@@ -45,7 +48,7 @@
     aria-labelledby="finish-project-title"
   >
     <div
-      class="max-h-[min(580px,82vh)] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+      class="max-h-[min(580px,100%)] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
     >
       <div class="mb-4 flex items-center justify-between">
         <h2 id="finish-project-title" class="text-[15px] font-semibold text-text">

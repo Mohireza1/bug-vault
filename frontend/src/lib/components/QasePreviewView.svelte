@@ -532,7 +532,7 @@
                 onSelectRun((e.currentTarget as HTMLSelectElement).value);
               }}
               aria-label="Active test run"
-              class="h-6 max-w-[170px] rounded border border-border bg-surface px-2 text-[11px] font-medium text-text focus:border-accent focus:outline-none"
+              class="h-6 max-w-[170px] rounded border border-border bg-surface pr-6 pl-2 text-[11px] font-medium text-text focus:border-accent focus:outline-none"
             >
               {#each runs as r (r.id)}
                 <option value={r.id}>

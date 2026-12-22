@@ -16,7 +16,7 @@
 >
   <PixelSprite name="trophy" size={14} class="text-accent" />
   {#if statsStore.snapshot && statsStore.snapshot.currentStreak > 0}
-    <span class="inline-flex items-center gap-0.5 font-mono text-[10px] text-h3">
+    <span class="hidden items-center gap-0.5 font-mono text-[10px] text-h3 @[200px]:inline-flex">
       <PixelSprite name="on-a-roll" size={10} />
       {statsStore.snapshot.currentStreak}d
     </span>

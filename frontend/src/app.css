@@ -28,6 +28,17 @@
   --font-mono:
     "JetBrains Mono", "JetBrainsMono NF", "JetBrainsMonoNL NFM", "Ubuntu Sans Mono", "Fira Code",
     "SF Mono", Consolas, "Vazirmatn Variable", "Vazirmatn", ui-monospace, monospace;
+  --text-xs: calc(0.75rem * var(--font-scale, 1));
+  --text-sm: calc(0.875rem * var(--font-scale, 1));
+  --text-base: calc(1rem * var(--font-scale, 1));
+  --text-lg: calc(1.125rem * var(--font-scale, 1));
+  --text-xl: calc(1.25rem * var(--font-scale, 1));
+  --text-2xl: calc(1.5rem * var(--font-scale, 1));
+}
+
+:root {
+  color-scheme: dark;
+  --font-scale: 1;
 }
 
 @layer base {
@@ -41,7 +52,7 @@
     @apply bg-bg font-sans text-text antialiased;
     margin: 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale, 1));
     line-height: 1.5;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
@@ -68,6 +79,23 @@
     color-scheme: dark;
   }
 
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    color-scheme: dark;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239e9ea6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.45rem center;
+    padding-right: 1.5rem;
+  }
+
+  select option {
+    background-color: var(--color-sidebar);
+    color: var(--color-text);
+  }
+
   button {
     cursor: default;
     line-height: 1.2;
@@ -85,6 +113,10 @@
   }
 
   ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
@@ -117,11 +149,54 @@
   }
 }
 
+/* Proportional scaling for explicit px text utilities so relative typography hierarchy stays intact */
+@layer utilities {
+  .text-\[9px\] {
+    font-size: calc(9px * var(--font-scale, 1));
+  }
+  .text-\[9\.5px\] {
+    font-size: calc(9.5px * var(--font-scale, 1));
+  }
+  .text-\[10px\] {
+    font-size: calc(10px * var(--font-scale, 1));
+  }
+  .text-\[10\.5px\] {
+    font-size: calc(10.5px * var(--font-scale, 1));
+  }
+  .text-\[11px\] {
+    font-size: calc(11px * var(--font-scale, 1));
+  }
+  .text-\[11\.5px\] {
+    font-size: calc(11.5px * var(--font-scale, 1));
+  }
+  .text-\[12px\] {
+    font-size: calc(12px * var(--font-scale, 1));
+  }
+  .text-\[12\.5px\] {
+    font-size: calc(12.5px * var(--font-scale, 1));
+  }
+  .text-\[13px\] {
+    font-size: calc(13px * var(--font-scale, 1));
+  }
+  .text-\[13\.5px\] {
+    font-size: calc(13.5px * var(--font-scale, 1));
+  }
+  .text-\[14px\] {
+    font-size: calc(14px * var(--font-scale, 1));
+  }
+  .text-\[15px\] {
+    font-size: calc(15px * var(--font-scale, 1));
+  }
+  .text-\[16px\] {
+    font-size: calc(16px * var(--font-scale, 1));
+  }
+}
+
 /* Rich markdown editor typography (TipTap / ProseMirror) */
 .bv-editor {
   outline: none;
   user-select: text;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale, 1));
   line-height: 1.7;
   color: var(--color-text);
   width: 100%;

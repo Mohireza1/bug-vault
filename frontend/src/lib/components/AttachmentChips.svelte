@@ -136,9 +136,9 @@
       class="absolute inset-0 cursor-default bg-transparent"
     ></button>
     <div
-      class="relative z-10 flex max-h-[90vh] max-w-[90vw] flex-col gap-2 rounded-lg border border-border bg-sidebar p-3 shadow-2xl"
+      class="relative z-10 flex max-h-full max-w-full flex-col gap-2 overflow-hidden rounded-lg border border-border bg-sidebar p-3 shadow-2xl"
     >
-      <div class="flex items-center justify-between gap-4">
+      <div class="flex shrink-0 items-center justify-between gap-4">
         <span class="truncate font-mono text-[11.5px] text-muted">{previewPath}</span>
         <button
           type="button"
@@ -153,7 +153,7 @@
         <img
           src={previewUrl}
           alt={shortName(previewPath)}
-          class="max-h-[78vh] max-w-[84vw] rounded border border-border object-contain"
+          class="max-h-full min-h-0 max-w-full shrink rounded border border-border object-contain"
         />
       {:else if failed[previewPath]}
         <p class="px-8 py-6 text-[12px] text-danger">Image unavailable or removed from disk.</p>

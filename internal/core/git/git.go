@@ -6,9 +6,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,23 +51,25 @@ type Change struct {
 
 // Status is the full Git snapshot for a vault and its enclosing repository.
 type Status struct {
-	Available        bool     `json:"available"`
-	IsRepo           bool     `json:"isRepo"`
-	VaultPath        string   `json:"vaultPath"`
-	ParentDir        string   `json:"parentDir"`
-	RepoRoot         string   `json:"repoRoot"`
-	RepoName         string   `json:"repoName"`
-	VaultRelPath     string   `json:"vaultRelPath"`
-	IsSharedRepo     bool     `json:"isSharedRepo"`
-	Branch           string   `json:"branch"`
-	RemoteName       string   `json:"remoteName"`
-	RemoteURL        string   `json:"remoteUrl"`
-	HasUpstream      bool     `json:"hasUpstream"`
-	Ahead            int      `json:"ahead"`
-	Behind           int      `json:"behind"`
-	Changes          []Change `json:"changes"`
-	VaultChangeCount int      `json:"vaultChangeCount"`
-	RepoChangeCount  int      `json:"repoChangeCount"`
+	Available         bool     `json:"available"`
+	IsRepo            bool     `json:"isRepo"`
+	VaultPath         string   `json:"vaultPath"`
+	ParentDir         string   `json:"parentDir"`
+	RepoRoot          string   `json:"repoRoot"`
+	RepoName          string   `json:"repoName"`
+	VaultRelPath      string   `json:"vaultRelPath"`
+	IsSharedRepo      bool     `json:"isSharedRepo"`
+	Branch            string   `json:"branch"`
+	RemoteName        string   `json:"remoteName"`
+	RemoteURL         string   `json:"remoteUrl"`
+	HasUpstream       bool     `json:"hasUpstream"`
+	Ahead             int      `json:"ahead"`
+	Behind            int      `json:"behind"`
+	Changes           []Change `json:"changes"`
+	VaultChangeCount  int      `json:"vaultChangeCount"`
+	RepoChangeCount   int      `json:"repoChangeCount"`
+	SuggestedVaultMsg string   `json:"suggestedVaultMsg"`
+	SuggestedRepoMsg  string   `json:"suggestedRepoMsg"`
 }
 
 // SyncResult summarizes the actions performed by Sync.
@@ -112,7 +116,28 @@ func Available() bool {
 	return err == nil
 }
 
-func runGit(ctx context.Context, dir string, args ...string) (string, string, error) {
+var urlCredsRe = regexp.MustCompile(`(https?://)[^@\s/]+@`)
+
+func sanitizedGitEnv(extra ...string) []string {
+	base := os.Environ()
+	env := make([]string, 0, len(base)+len(extra)+2)
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(k) {
+		case "GIT_CURL_VERBOSE", "GIT_TRACE_CURL", "GIT_TRACE", "GIT_CONFIG_COUNT":
+			continue
+		}
+		if strings.HasPrefix(strings.ToUpper(k), "GIT_CONFIG_KEY_") || strings.HasPrefix(strings.ToUpper(k), "GIT_CONFIG_VALUE_") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	env = append(env, extra...)
+	return env
+}
+
+func runGitEnv(ctx context.Context, dir string, extraEnv []string, args ...string) (string, string, error) {
 	gitBin, err := resolveGitPath()
 	if err != nil {
 		return "", "", ErrGitUnavailable
@@ -125,7 +150,7 @@ func runGit(ctx context.Context, dir string, args ...string) (string, string, er
 	cmd := exec.CommandContext(ctx, gitBin, args...)
 	hideWindow(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	cmd.Env = sanitizedGitEnv(extraEnv...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -133,33 +158,89 @@ func runGit(ctx context.Context, dir string, args ...string) (string, string, er
 	return stdout.String(), stderr.String(), err
 }
 
-func authArgs(token string) []string {
+func runGit(ctx context.Context, dir string, args ...string) (string, string, error) {
+	return runGitEnv(ctx, dir, nil, args...)
+}
+
+// authEnv builds scoped Git config environment variables (never CLI argv) so the
+// PAT is hidden from process lists and sent ONLY to the matching HTTPS host.
+func authEnv(remoteURL, token string) []string {
 	tok := strings.TrimSpace(token)
 	if tok == "" {
 		return nil
 	}
+	u, err := url.Parse(strings.TrimSpace(remoteURL))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+		return nil
+	}
 	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
-	return []string{"-c", "http.extraheader=AUTHORIZATION: basic " + encoded}
+	key := fmt.Sprintf("http.https://%s/.extraheader", u.Host)
+	return []string{
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=" + key,
+		"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic " + encoded,
+	}
 }
 
-func runGitWithAuth(ctx context.Context, dir, token string, args ...string) (string, string, error) {
-	prefix := authArgs(token)
-	if len(prefix) == 0 {
-		return runGit(ctx, dir, args...)
+func redactSecrets(msg, token string) string {
+	out := urlCredsRe.ReplaceAllString(msg, "${1}***@")
+	tok := strings.TrimSpace(token)
+	if tok != "" {
+		out = strings.ReplaceAll(out, tok, "***")
+		encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
+		out = strings.ReplaceAll(out, encoded, "***")
 	}
-	full := make([]string, 0, len(prefix)+len(args))
-	full = append(full, prefix...)
-	full = append(full, args...)
-	return runGit(ctx, dir, full...)
+	return out
+}
+
+func resolveRemoteURL(ctx context.Context, dir, preferredRemote string) string {
+	remote := strings.TrimSpace(preferredRemote)
+	if remote == "" {
+		remote = defaultRemoteName
+	}
+	if _, cfgURL, ok := readRemoteFromConfig(dir, remote); ok {
+		return cfgURL
+	}
+	if u, _, err := runGit(ctx, dir, "remote", "get-url", "--", remote); err == nil {
+		if trimmed := strings.TrimSpace(u); trimmed != "" {
+			return trimmed
+		}
+	}
+	if listOut, _, err := runGit(ctx, dir, "remote"); err == nil {
+		for _, line := range strings.Split(listOut, "\n") {
+			first := strings.TrimSpace(line)
+			if first == "" {
+				continue
+			}
+			if u, _, fErr := runGit(ctx, dir, "remote", "get-url", "--", first); fErr == nil {
+				return strings.TrimSpace(u)
+			}
+			break
+		}
+	}
+	return ""
+}
+
+func runGitWithAuth(ctx context.Context, dir, remoteURL, token string, args ...string) (string, string, error) {
+	targetURL := strings.TrimSpace(remoteURL)
+	if targetURL == "" {
+		targetURL = resolveRemoteURL(ctx, dir, defaultRemoteName)
+	}
+	extra := authEnv(targetURL, token)
+	stdout, stderr, err := runGitEnv(ctx, dir, extra, args...)
+	if stderr != "" {
+		stderr = redactSecrets(stderr, token)
+	}
+	return stdout, stderr, err
 }
 
 func gitErr(action, stderr string, err error) error {
 	if errors.Is(err, ErrGitUnavailable) {
 		return err
 	}
-	msg := strings.TrimSpace(stderr)
+	msg := strings.TrimSpace(redactSecrets(stderr, ""))
 	if msg == "" {
-		msg = err.Error()
+		msg = redactSecrets(err.Error(), "")
 	}
 	if strings.Contains(msg, "could not read Username") || strings.Contains(msg, "Authentication failed") {
 		return fmt.Errorf("%s: private HTTPS repo requires a GitHub Personal Access Token (or use the SSH URL git@github.com:...)", action)
@@ -207,7 +288,16 @@ func FindRepoRoot(ctx context.Context, vaultPath string) (string, string, bool, 
 
 	var vaultRel string
 	var shared bool
-	if rel, relErr := filepath.Rel(repoRoot, cleanVault); relErr == nil {
+	rel, relErr := filepath.Rel(repoRoot, cleanVault)
+	if relErr != nil || strings.HasPrefix(filepath.ToSlash(filepath.Clean(rel)), "..") {
+		// Retry after resolving symlinks (e.g., git rev-parse returns canonical paths on macOS/worktrees).
+		realRoot, rErr := filepath.EvalSymlinks(repoRoot)
+		realVault, vErr := filepath.EvalSymlinks(cleanVault)
+		if rErr == nil && vErr == nil {
+			rel, relErr = filepath.Rel(realRoot, realVault)
+		}
+	}
+	if relErr == nil {
 		slash := filepath.ToSlash(filepath.Clean(rel))
 		if slash != "." && slash != "" && !strings.HasPrefix(slash, "..") {
 			vaultRel = slash
@@ -215,6 +305,39 @@ func FindRepoRoot(ctx context.Context, vaultPath string) (string, string, bool, 
 		}
 	}
 	return repoRoot, vaultRel, shared, true
+}
+
+func unescapeGitConfigValue(raw string) string {
+	val := strings.TrimSpace(raw)
+	if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
+		val = val[1 : len(val)-1]
+	}
+	if !strings.ContainsRune(val, '\\') {
+		return val
+	}
+	var b strings.Builder
+	b.Grow(len(val))
+	for i := 0; i < len(val); i++ {
+		if val[i] == '\\' && i+1 < len(val) {
+			i++
+			switch val[i] {
+			case '\\':
+				b.WriteByte('\\')
+			case '"':
+				b.WriteByte('"')
+			case 'n':
+				b.WriteByte('\n')
+			case 't':
+				b.WriteByte('\t')
+			default:
+				b.WriteByte('\\')
+				b.WriteByte(val[i])
+			}
+			continue
+		}
+		b.WriteByte(val[i])
+	}
+	return b.String()
 }
 
 func readRemoteFromConfig(repoRoot, preferredRemote string) (string, string, bool) {
@@ -246,7 +369,7 @@ func readRemoteFromConfig(repoRoot, preferredRemote string) (string, string, boo
 		if current != "" {
 			if eq := strings.IndexByte(line, '='); eq > 0 {
 				key := strings.TrimSpace(strings.ToLower(line[:eq]))
-				val := strings.TrimSpace(line[eq+1:])
+				val := unescapeGitConfigValue(line[eq+1:])
 				if key == "url" && val != "" {
 					if _, exists := remotes[current]; !exists {
 						remotes[current] = val
@@ -308,8 +431,22 @@ func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 	} else if url, _, uErr := runGit(ctx, repoRoot, "remote", "get-url", "--", remote); uErr == nil {
 		st.RemoteName = remote
 		st.RemoteURL = strings.TrimSpace(url)
+	} else if listOut, _, lErr := runGit(ctx, repoRoot, "remote"); lErr == nil {
+		for _, line := range strings.Split(listOut, "\n") {
+			first := strings.TrimSpace(line)
+			if first == "" {
+				continue
+			}
+			if url, _, fErr := runGit(ctx, repoRoot, "remote", "get-url", "--", first); fErr == nil {
+				st.RemoteName = first
+				st.RemoteURL = strings.TrimSpace(url)
+			}
+			break
+		}
 	}
 
+	st.SuggestedVaultMsg = SuggestCommitMessage(st, ScopeVault)
+	st.SuggestedRepoMsg = SuggestCommitMessage(st, ScopeRepo)
 	return st
 }
 
@@ -478,7 +615,7 @@ func CloneAndDiscover(ctx context.Context, repoURL, targetDir, token string) (Cl
 	}
 	cloneCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	if _, stderr, err := runGitWithAuth(cloneCtx, filepath.Dir(dest), token, "clone", "--", url, dest); err != nil {
+	if _, stderr, err := runGitWithAuth(cloneCtx, filepath.Dir(dest), url, token, "clone", "--", url, dest); err != nil {
 		return CloneResult{}, gitErr("git clone failed", stderr, err)
 	}
 
@@ -552,7 +689,7 @@ func Connect(ctx context.Context, targetDir, remoteName, remoteURL, token string
 		return err
 	}
 	// Best-effort fetch so an existing non-empty remote is known before first sync.
-	_, _, _ = runGitWithAuth(ctx, repoRoot, token, "fetch", "--", remote)
+	_, _, _ = runGitWithAuth(ctx, repoRoot, remoteURL, token, "fetch", "--", remote)
 	return nil
 }
 
@@ -662,7 +799,7 @@ func Commit(ctx context.Context, repoRoot, scopeRelPath, message string) (bool, 
 
 // Pull fetches and rebases the current branch on top of its upstream.
 func Pull(ctx context.Context, repoRoot, token string) error {
-	if _, stderr, err := runGitWithAuth(ctx, repoRoot, token, "pull", "--rebase", "--autostash"); err != nil {
+	if _, stderr, err := runGitWithAuth(ctx, repoRoot, "", token, "pull", "--rebase", "--autostash"); err != nil {
 		return gitErr("git pull failed", stderr, err)
 	}
 	return nil
@@ -681,17 +818,18 @@ func Push(ctx context.Context, repoRoot, remoteName, token string) error {
 }
 
 func pushKnown(ctx context.Context, repoRoot, remoteName, branch, token string, hasUpstream bool) error {
-	if hasUpstream {
-		if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, token, "push"); pErr != nil {
-			return gitErr("git push failed", stderr, pErr)
-		}
-		return nil
-	}
 	remote := strings.TrimSpace(remoteName)
 	if remote == "" {
 		remote = defaultRemoteName
 	}
-	if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, token, "push", "-u", "--", remote, branch); pErr != nil {
+	targetURL := resolveRemoteURL(ctx, repoRoot, remote)
+	if hasUpstream {
+		if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, targetURL, token, "push"); pErr != nil {
+			return gitErr("git push failed", stderr, pErr)
+		}
+		return nil
+	}
+	if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, targetURL, token, "push", "-u", "--", remote, branch); pErr != nil {
 		return gitErr("git push failed", stderr, pErr)
 	}
 	return nil
@@ -724,11 +862,7 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message
 	if hasChanges {
 		msg := strings.TrimSpace(message)
 		if msg == "" {
-			if scopeRel != "" {
-				msg = "Sync " + filepath.Base(st.VaultPath)
-			} else {
-				msg = "Sync " + st.RepoName
-			}
+			msg = SuggestCommitMessage(st, scope)
 		}
 		committed, err := Commit(ctx, st.RepoRoot, scopeRel, msg)
 		if err != nil {
@@ -751,10 +885,10 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message
 	} else if st.RemoteName != "" && st.Branch != "" {
 		// If connecting to an existing non-empty remote (e.g. GitHub repo with README),
 		// fetch and integrate its matching branch before pushing.
-		_, _, _ = runGitWithAuth(ctx, st.RepoRoot, token, "fetch", "--", st.RemoteName)
+		_, _, _ = runGitWithAuth(ctx, st.RepoRoot, st.RemoteURL, token, "fetch", "--", st.RemoteName)
 		remoteRef := "refs/remotes/" + st.RemoteName + "/" + st.Branch
 		if _, _, refErr := runGit(ctx, st.RepoRoot, "show-ref", "--verify", "--quiet", remoteRef); refErr == nil {
-			if _, stderr, pErr := runGitWithAuth(ctx, st.RepoRoot, token, "pull", "--rebase", "--autostash", "--allow-unrelated-histories", "--", st.RemoteName, st.Branch); pErr != nil {
+			if _, stderr, pErr := runGitWithAuth(ctx, st.RepoRoot, st.RemoteURL, token, "pull", "--rebase", "--autostash", "--allow-unrelated-histories", "--", st.RemoteName, st.Branch); pErr != nil {
 				res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 				return res, gitErr("git pull failed", stderr, pErr)
 			}

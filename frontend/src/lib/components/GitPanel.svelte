@@ -49,6 +49,8 @@
 
   function close(): void {
     editingRemote = false;
+    backupToken = "";
+    cloneToken = "";
     gitStore.closePanel();
   }
 
@@ -112,9 +114,17 @@
     if (ok) editingRemote = false;
   }
 
+  const suggestedMsg = $derived(
+    status
+      ? gitStore.scope === "vault"
+        ? status.suggestedVaultMsg || `Sync ${vaultStore.activeVault?.name ?? "vault"}`
+        : status.suggestedRepoMsg || `Sync ${status.repoName}`
+      : "",
+  );
+
   async function handleCommit(): Promise<void> {
     await editorStore.saveNow();
-    const ok = await gitStore.commit(message);
+    const ok = await gitStore.commit(message.trim() || suggestedMsg);
     if (ok) message = "";
   }
 
@@ -151,7 +161,7 @@
     aria-labelledby="git-panel-title"
   >
     <div
-      class="flex max-h-[min(600px,84vh)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+      class="flex max-h-[min(600px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
     >
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
@@ -620,9 +630,7 @@
             <input
               type="text"
               bind:value={message}
-              placeholder={status.isSharedRepo && gitStore.scope === "vault"
-                ? `Sync ${vaultStore.activeVault?.name ?? "vault"}`
-                : `Sync ${status.repoName}`}
+              placeholder={suggestedMsg}
               class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
               dir="auto"
             />
@@ -672,9 +680,9 @@
                 </button>
                 <button
                   type="button"
-                  disabled={gitStore.busy || scopedCount === 0 || !message.trim()}
+                  disabled={gitStore.busy || scopedCount === 0}
                   onclick={() => void handleCommit()}
-                  title="Commit only"
+                  title={message.trim() ? "Commit only" : `Commit as "${suggestedMsg}"`}
                   aria-label="Commit"
                   class="flex h-8 w-8 items-center justify-center rounded border border-border text-muted hover:bg-hover hover:text-text disabled:opacity-40"
                 >

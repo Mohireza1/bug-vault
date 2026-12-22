@@ -148,7 +148,7 @@
 <div class="flex h-full bg-bg text-text {resizing ? 'cursor-col-resize' : ''}">
   {#if !uiStore.sidebarHidden}
     <aside
-      class="flex shrink-0 flex-col border-r border-border bg-sidebar"
+      class="@container flex max-w-[42%] shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar"
       style="width: {uiStore.sidebarWidth}px"
     >
       <div class="flex items-center">
@@ -247,9 +247,9 @@
         </div>
       {/if}
       <div
-        class="flex items-center justify-between border-t border-border px-2.5 py-1 font-mono text-[10.5px] text-subtle"
+        class="flex items-center justify-between gap-1 border-t border-border px-2 py-1 font-mono text-[10.5px] text-subtle"
       >
-        <div class="flex items-center gap-1">
+        <div class="flex min-w-0 items-center gap-0.5">
           <button
             type="button"
             onclick={() => (uiStore.settingsOpen = true)}
@@ -301,9 +301,11 @@
               <SidebarFooterAction />
             {/if}
           {/each}
-          <span>{info ? `v${info.version}` : ""}</span>
+          <span class="hidden truncate pl-0.5 @[220px]:inline">
+            {info ? `v${info.version}` : ""}
+          </span>
         </div>
-        <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
+        <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="UI scale">
           <button
             type="button"
             onclick={() => uiStore.zoomOut()}
