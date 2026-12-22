@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
+  import type { BugEntry } from "../editor/bugs";
+  import { extractCaseRef, findBugsForCase, stripCaseRef } from "../editor/caseLinks";
   import {
     QASE_RUN_STATUSES,
     QASE_STEP_STATUSES,
@@ -24,6 +26,7 @@
     autoAdvance: boolean;
     hasNextUntested: boolean;
     linkedBugFile?: string;
+    linkedBugs?: BugEntry[];
     onSetCaseStatus: (status: QaseRunResult, advance?: boolean) => void;
     onSetStepStatus: (stepIndex: number, status: Exclude<QaseStepStatus, "untested">) => void;
     onSetStepNote: (stepIndex: number, note: string) => void;
@@ -57,6 +60,7 @@
     autoAdvance,
     hasNextUntested,
     linkedBugFile = "",
+    linkedBugs = [],
     onSetCaseStatus,
     onSetStepStatus,
     onSetStepNote,
@@ -173,6 +177,8 @@
   }
 
   const tc = $derived(flatCase.tc);
+  const caseLinkedBugs = $derived(findBugsForCase(linkedBugs, tc.id));
+  const openLinkedBugCount = $derived(caseLinkedBugs.filter((b) => !b.done).length);
   const steps = $derived(tc.steps ?? []);
   const caseKey = $derived(`case-${tc.id}`);
   const caseLogState = $derived(logStatus[caseKey]);
@@ -398,32 +404,6 @@
           </svg>
           Edit case
         </button>
-        {#if linkedBugFile && onOpenLinkedBug}
-          <button
-            type="button"
-            onclick={() => onOpenLinkedBug(tc.id)}
-            title="Open linked bug(s) in {linkedBugFile}"
-            aria-label="Open linked bug"
-            class="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-danger/80 hover:bg-hover hover:text-danger"
-          >
-            <svg
-              class="h-3.5 w-3.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m8 2 1.88 1.88M14.12 3.88 16 2" />
-              <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
-              <path
-                d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
-              />
-            </svg>
-          </button>
-        {/if}
         <button
           type="button"
           onclick={onToggleAutoAdvance}
@@ -595,6 +575,96 @@
         </div>
       {/if}
     {:else}
+      <!-- Linked bugs -->
+      {#if caseLinkedBugs.length > 0}
+        <section
+          aria-label="Linked bugs"
+          class="rounded-md border border-border/80 bg-bg/50 px-3 py-2"
+        >
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <svg
+                class="h-3.5 w-3.5 shrink-0 {openLinkedBugCount > 0
+                  ? 'text-danger'
+                  : 'text-success'}"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m8 2 1.88 1.88M14.12 3.88 16 2" />
+                <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+                <path
+                  d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
+                />
+              </svg>
+              <span class="text-[11px] font-semibold text-text">Linked bugs</span>
+              <span
+                class="rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums {openLinkedBugCount >
+                0
+                  ? 'bg-danger/15 text-danger'
+                  : 'bg-success/15 text-success'}"
+              >
+                {openLinkedBugCount}/{caseLinkedBugs.length}
+              </span>
+            </div>
+            {#if linkedBugFile && onOpenLinkedBug}
+              <button
+                type="button"
+                onclick={() => onOpenLinkedBug(tc.id)}
+                title="Open {linkedBugFile} filtered to this case"
+                class="truncate font-mono text-[10.5px] text-accent hover:underline"
+              >
+                {linkedBugFile}
+              </button>
+            {/if}
+          </div>
+          <ul class="space-y-1">
+            {#each caseLinkedBugs as bug (bug.id)}
+              {@const ref = extractCaseRef(bug.title)}
+              {@const displayTitle = stripCaseRef(bug.title) || bug.title}
+              <li>
+                <button
+                  type="button"
+                  onclick={() => onOpenLinkedBug?.(tc.id)}
+                  disabled={!onOpenLinkedBug || !linkedBugFile}
+                  title={linkedBugFile ? `Open in ${linkedBugFile}` : displayTitle}
+                  class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/60 px-2 py-1 text-left text-[11.5px] transition-colors enabled:hover:border-accent/40 enabled:hover:bg-hover disabled:cursor-default"
+                >
+                  <span
+                    class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done
+                      ? 'bg-success'
+                      : 'bg-danger'}"
+                    aria-label={bug.done ? "Closed" : "Open"}
+                  ></span>
+                  {#if ref?.stepPos !== undefined}
+                    <span
+                      class="shrink-0 rounded border border-border bg-bg px-1 py-0.5 font-mono text-[9.5px] text-muted"
+                    >
+                      S{ref.stepPos}
+                    </span>
+                  {/if}
+                  <span
+                    dir="auto"
+                    class="min-w-0 flex-1 truncate {bug.done
+                      ? 'text-subtle line-through'
+                      : 'text-text'}"
+                  >
+                    {displayTitle}
+                  </span>
+                  <span class="shrink-0 font-mono text-[10px] text-subtle uppercase">
+                    {bug.priority}
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
       <!-- Overall Case Status Buttons -->
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Case run status">
         {#each QASE_RUN_STATUSES as status (status)}

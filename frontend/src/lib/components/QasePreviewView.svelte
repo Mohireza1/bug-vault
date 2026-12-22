@@ -16,6 +16,8 @@
     type QaseRunStatus,
     type QaseStepStatus,
   } from "../editor/qase";
+  import type { BugEntry } from "../editor/bugs";
+  import { findBugsForCase } from "../editor/caseLinks";
   import { uiStore } from "../state/ui.svelte";
   import { getCaseHistoryAcrossRuns, type TestRun } from "../editor/runs";
   import QaseRunnerPanel from "./QaseRunnerPanel.svelte";
@@ -29,6 +31,7 @@
     statusFilter?: QaseRunStatus | "all";
     runnerCaseId: number | null;
     linkedBugFile?: string;
+    linkedBugs?: BugEntry[];
     matchesCase: (item: QaseFlatCase) => boolean;
     matchesScopeCase?: (item: QaseFlatCase) => boolean;
     onOpenRunner: (caseId: number) => void;
@@ -61,6 +64,7 @@
     statusFilter = "all",
     runnerCaseId,
     linkedBugFile = "",
+    linkedBugs = [],
     matchesCase,
     matchesScopeCase,
     onOpenRunner,
@@ -736,6 +740,38 @@
                     </button>
 
                     <div class="flex shrink-0 items-center gap-1.5">
+                      {#if linkedBugFile}
+                        {@const rowBugs = findBugsForCase(linkedBugs, tc.id)}
+                        {#if rowBugs.length > 0}
+                          {@const openRowBugs = rowBugs.filter((b) => !b.done).length}
+                          <button
+                            type="button"
+                            onclick={(e) => {
+                              e.stopPropagation();
+                              onOpenLinkedBug?.(tc.id);
+                            }}
+                            title="{openRowBugs > 0
+                              ? `${openRowBugs} open`
+                              : `All ${rowBugs.length} closed`} linked bug{rowBugs.length === 1
+                              ? ''
+                              : 's'} in {linkedBugFile}"
+                            aria-label="{rowBugs.length} linked bug{rowBugs.length === 1
+                              ? ''
+                              : 's'}"
+                            class="inline-flex h-5 items-center gap-1 rounded border px-1.5 font-mono text-[10px] transition-colors {openRowBugs >
+                            0
+                              ? 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'
+                              : 'border-h2/35 bg-h2/10 text-h2 hover:bg-h2/20'}"
+                          >
+                            <span
+                              class="h-1.5 w-1.5 rounded-full {openRowBugs > 0
+                                ? 'bg-danger'
+                                : 'bg-h2'}"
+                            ></span>
+                            {openRowBugs > 0 ? openRowBugs : rowBugs.length}
+                          </button>
+                        {/if}
+                      {/if}
                       {#if st !== "untested"}
                         <span
                           class="hidden rounded border px-1.5 py-0.5 text-[10px] font-medium sm:inline {runStatusPillClass(
@@ -967,6 +1003,7 @@
         {autoAdvance}
         hasNextUntested={nextUntestedCase !== null}
         {linkedBugFile}
+        {linkedBugs}
         onSetCaseStatus={setCaseStatus}
         onSetStepStatus={setStepStatus}
         onSetStepNote={setStepNote}

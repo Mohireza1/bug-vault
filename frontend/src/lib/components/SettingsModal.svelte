@@ -782,28 +782,48 @@
                   class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
                 >
                   <div class="min-w-0">
-                    <label for="setting-scale" class="block text-[12.5px] font-medium text-text">
+                    <span
+                      id="setting-scale-label"
+                      class="block text-[12.5px] font-medium text-text"
+                    >
                       UI scale
-                    </label>
+                    </span>
                     <span class="text-[11.5px] text-subtle">
                       Adjust interface zoom across the app
                     </span>
                   </div>
-                  <div class="flex shrink-0 items-center gap-2.5">
-                    <input
-                      id="setting-scale"
-                      type="range"
-                      min={MIN_SCALE}
-                      max={MAX_SCALE}
-                      step="0.1"
-                      value={uiStore.scale}
-                      oninput={(e) =>
-                        uiStore.setScale(Number((e.currentTarget as HTMLInputElement).value))}
-                      class="w-28 accent-accent"
-                    />
-                    <span class="w-10 text-right font-mono text-[11.5px] text-text tabular-nums">
-                      {uiStore.percent}%
-                    </span>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <div
+                      role="group"
+                      aria-labelledby="setting-scale-label"
+                      class="inline-flex items-center rounded-md border border-border/80 bg-bg/60"
+                    >
+                      <button
+                        type="button"
+                        onclick={() => uiStore.zoomOut()}
+                        disabled={uiStore.scale <= MIN_SCALE}
+                        title="Zoom out"
+                        aria-label="Zoom out"
+                        class="flex h-7 w-7 items-center justify-center rounded-l-md text-muted transition-colors hover:bg-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        −
+                      </button>
+                      <span
+                        class="min-w-[3.25rem] border-x border-border/80 px-2 text-center font-mono text-[11.5px] text-text tabular-nums"
+                      >
+                        {uiStore.percent}%
+                      </span>
+                      <button
+                        type="button"
+                        onclick={() => uiStore.zoomIn()}
+                        disabled={uiStore.scale >= MAX_SCALE}
+                        title="Zoom in"
+                        aria-label="Zoom in"
+                        class="flex h-7 w-7 items-center justify-center rounded-r-md text-muted transition-colors hover:bg-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        +
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onclick={() => uiStore.resetZoom()}
@@ -1289,15 +1309,6 @@
                       {pluginsStore.error}
                     </p>
                   {/if}
-                </div>
-                <div class="mt-5 flex justify-end">
-                  <button
-                    type="button"
-                    onclick={close}
-                    class="h-8 rounded border border-border bg-surface px-3.5 text-[12.5px] font-medium text-text hover:bg-hover"
-                  >
-                    Done
-                  </button>
                 </div>
               {/if}
             {:else if !editing}

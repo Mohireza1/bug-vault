@@ -29,6 +29,7 @@
     parseBugFile,
     serializeBugFile,
     toggleBugDone,
+    type BugEntry,
     type BugPriority,
     type BugSeverity,
   } from "../editor/bugs";
@@ -443,6 +444,7 @@
           if (latestTab && !latestTab.dirty) {
             editorStore.setLoadedText(target, nextText);
           }
+          linkedBugs = nextBugs;
         }
         result = { ok: true };
       } catch (e) {
@@ -597,6 +599,39 @@
   const effectiveLinkedBugFile = $derived(
     availableBugFiles.includes(linkedBugFile) ? linkedBugFile : "",
   );
+  let linkedBugs = $state<BugEntry[]>([]);
+
+  $effect(() => {
+    const target = effectiveLinkedBugFile.trim();
+    const extVer = editorStore.externalVersion;
+    const syncVer = editorStore.runnerSyncVersion;
+    void extVer;
+    void syncVer;
+    if (!target) {
+      linkedBugs = [];
+      return;
+    }
+    const openTab = editorStore.tabs.find((t) => t.relPath === target);
+    if (openTab) {
+      linkedBugs = parseBugFile(
+        editorStore.file?.relPath === target ? editorStore.draftText : openTab.draftText,
+      ).bugs;
+      return;
+    }
+    let cancelled = false;
+    void call(VaultService.ReadFile(target))
+      .then((fc) => {
+        if (!cancelled) {
+          linkedBugs = parseBugFile(fc.text).bugs;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) linkedBugs = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -1448,6 +1483,7 @@
       {statusFilter}
       {runnerCaseId}
       linkedBugFile={effectiveLinkedBugFile}
+      {linkedBugs}
       matchesCase={matchesFlatCase}
       matchesScopeCase={matchesScopeFlatCase}
       onOpenRunner={(id) => (runnerCaseId = id)}

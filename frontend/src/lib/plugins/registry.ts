@@ -1,4 +1,5 @@
 import type { Component } from "svelte";
+import type { BugEntry } from "../editor/bugs";
 import type { QaseArchivedRun, QaseFlatCase, QaseRunMap, QaseRunStatus } from "../editor/qase";
 import type { RetestStatus, TestRun } from "../editor/runs";
 import type { QaseResultInput } from "../ipc";
@@ -38,6 +39,7 @@ export interface RunnerViewProps {
   statusFilter?: QaseRunStatus | "all";
   runnerCaseId: number | null;
   linkedBugFile?: string;
+  linkedBugs?: BugEntry[];
   matchesCase: (item: QaseFlatCase) => boolean;
   matchesScopeCase?: (item: QaseFlatCase) => boolean;
   onOpenRunner: (caseId: number) => void;

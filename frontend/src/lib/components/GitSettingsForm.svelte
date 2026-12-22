@@ -86,35 +86,37 @@
   }
 </script>
 
-<form class="space-y-4" onsubmit={saveGitSettings}>
-  <div class="flex items-center justify-between gap-2">
-    <div>
-      <div class="text-[13px] font-medium text-text">Git configuration</div>
-      <p class="text-[11.5px] text-subtle">
-        Works with both per-vault repos and a shared parent repo containing multiple vaults.
-      </p>
-    </div>
-    <button
-      type="button"
-      onclick={onBack}
-      title="Back to plugins"
-      aria-label="Back to plugins"
-      class="flex h-7 w-7 items-center justify-center rounded border border-border text-muted hover:bg-hover hover:text-text"
-    >
-      <svg
-        class="h-3.5 w-3.5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
+<form class="space-y-3.5" onsubmit={saveGitSettings}>
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        onclick={onBack}
+        title="Back to plugins"
+        aria-label="Back to plugins"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
       >
-        <path d="m15 18-6-6 6-6" />
-      </svg>
-    </button>
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      </button>
+      <span class="text-[13px] font-semibold text-text">Git</span>
+    </div>
+    <span class="font-mono text-[10.5px] text-subtle">v1.0.0</span>
   </div>
+
+  <p class="text-[11.5px] text-subtle">
+    Works with both per-vault repos and a shared parent repo containing multiple vaults.
+  </p>
 
   {#if gitError}
     <p class="rounded border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger">
