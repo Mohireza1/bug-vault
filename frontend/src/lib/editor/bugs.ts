@@ -40,10 +40,23 @@ function decodeAttachmentPath(p: string): string {
   return p.replaceAll("%5D", "]").replaceAll("%2C", ",").replaceAll("%25", "%");
 }
 
-/** Format a local Date as `YYYY-MM-DD HH:mm`. */
+/** Format a local Date as `YYYY-MM-DD HH:mm:ss` (second-precision for exact ordering). */
 export function formatTimestamp(date: Date = new Date()): string {
   const pad = (n: number): string => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/**
+ * Compare two bug timestamps (`YYYY-MM-DD HH:mm` or `YYYY-MM-DD HH:mm:ss`) chronologically.
+ * Returns negative if `a < b`, positive if `a > b`, 0 if equal.
+ */
+export function compareTimestamps(a: string, b: string): number {
+  const norm = (s: string): string => {
+    const t = s.trim();
+    // Normalize legacy minute-only timestamps to `:00` seconds so they compare cleanly.
+    return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(t) ? `${t}:00` : t;
+  };
+  return norm(a).localeCompare(norm(b));
 }
 
 function normalizeSeverity(raw: string | undefined): BugSeverity {

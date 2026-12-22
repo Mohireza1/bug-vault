@@ -7,7 +7,7 @@
 **Local-first desktop workspace for QA engineers.**  
 Plain files. Native speed. Zero cloud lock-in.
 
-[![Release](https://img.shields.io/badge/release-v0.13.5-7da2f7?style=flat-square)](https://github.com/Mohireza1/bug-vault/releases)
+[![Release](https://img.shields.io/badge/release-v0.13.6-7da2f7?style=flat-square)](https://github.com/Mohireza1/bug-vault/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2e2e33?style=flat-square)
 ![Stack](https://img.shields.io/badge/Wails%20v3%20%C2%B7%20Go%20%C2%B7%20Svelte%205-7ee7a8?style=flat-square)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-f5c97a?style=flat-square)](LICENSE)

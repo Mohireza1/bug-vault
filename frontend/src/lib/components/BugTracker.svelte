@@ -3,6 +3,7 @@
   import {
     PRIORITIES,
     SEVERITIES,
+    compareTimestamps,
     createBug,
     formatBugLine,
     parseBugFile,
@@ -150,11 +151,15 @@
   let editingMeta = $state<{ id: string; kind: "severity" | "priority" } | null>(null);
 
   let selectedIds = $state<Record<string, boolean>>({});
+  let bugListEl = $state<HTMLDivElement | null>(null);
   let dragSelecting = false;
   let dragMode: "select" | "deselect" = "select";
   let dragAnchorIndex = -1;
   let dragBaseSelected: Record<string, boolean> = {};
   let dragStartY = 0;
+  let dragLastClientX = 0;
+  let dragLastClientY = 0;
+  let dragScrollRaf: number | null = null;
 
   let dragBugId = $state<string | null>(null);
   let dropBugId = $state<string | null>(null);
@@ -238,12 +243,15 @@
   let exportedTimer: ReturnType<typeof setTimeout> | null = null;
 
   onDestroy(() => {
+    stopDragAutoScroll();
     if (copiedTimer) clearTimeout(copiedTimer);
     if (exportedTimer) clearTimeout(exportedTimer);
   });
 
-  type BugSort = "manual" | "severity" | "priority" | "newest" | "oldest";
+  type BugSort = "manual" | "severity" | "priority" | "created";
+  type SortDir = "desc" | "asc";
   const SORT_STORAGE_KEY = "bugvault:bug-sort";
+  const SORT_DIR_STORAGE_KEY = "bugvault:bug-sort-dir";
   const SEVERITY_RANK: Record<BugSeverity, number> = {
     critical: 0,
     high: 1,
@@ -257,25 +265,33 @@
     p3: 3,
   };
 
-  function loadBugSort(): BugSort {
+  function loadBugSort(): { sort: BugSort; dir: SortDir } {
+    let sort: BugSort = "manual";
+    let dir: SortDir = "desc";
     try {
       const raw = localStorage.getItem(SORT_STORAGE_KEY);
-      if (
-        raw === "manual" ||
-        raw === "severity" ||
-        raw === "priority" ||
-        raw === "newest" ||
-        raw === "oldest"
-      ) {
-        return raw;
+      if (raw === "manual" || raw === "severity" || raw === "priority" || raw === "created") {
+        sort = raw;
+      } else if (raw === "newest") {
+        sort = "created";
+        dir = "desc";
+      } else if (raw === "oldest") {
+        sort = "created";
+        dir = "asc";
+      }
+      const rawDir = localStorage.getItem(SORT_DIR_STORAGE_KEY);
+      if (rawDir === "asc" || rawDir === "desc") {
+        dir = rawDir;
       }
     } catch {
       // Storage may be unavailable.
     }
-    return "manual";
+    return { sort, dir };
   }
 
-  let sortBy = $state<BugSort>(loadBugSort());
+  const initialSort = loadBugSort();
+  let sortBy = $state<BugSort>(initialSort.sort);
+  let sortDir = $state<SortDir>(initialSort.dir);
 
   function setSortBy(next: BugSort): void {
     sortBy = next;
@@ -284,6 +300,19 @@
     } catch {
       // Storage may be unavailable.
     }
+  }
+
+  function setSortDir(next: SortDir): void {
+    sortDir = next;
+    try {
+      localStorage.setItem(SORT_DIR_STORAGE_KEY, next);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+
+  function toggleSortDir(): void {
+    setSortDir(sortDir === "desc" ? "asc" : "desc");
   }
 
   const openCount = $derived(bugs.filter((b) => !b.done).length);
@@ -298,21 +327,39 @@
       return true;
     });
     const sort = sortBy;
-    if (sort === "manual") return filtered;
+    const dir = sortDir;
+    if (sort === "manual") {
+      return dir === "asc" ? [...filtered].reverse() : filtered;
+    }
+    const indexMap: Record<string, number> = Object.create(null);
+    filtered.forEach((b, i) => {
+      indexMap[b.id] = i;
+    });
+    const sign = dir === "desc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
+      const idxA = indexMap[a.id] ?? 0;
+      const idxB = indexMap[b.id] ?? 0;
       switch (sort) {
         case "severity": {
           const d = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-          return d !== 0 ? d : PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+          if (d !== 0) return d * sign;
+          const p = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+          if (p !== 0) return p * sign;
+          return (idxA - idxB) * sign;
         }
         case "priority": {
           const d = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-          return d !== 0 ? d : SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+          if (d !== 0) return d * sign;
+          const s = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+          if (s !== 0) return s * sign;
+          return (idxA - idxB) * sign;
         }
-        case "newest":
-          return b.created.localeCompare(a.created);
-        case "oldest":
-          return a.created.localeCompare(b.created);
+        case "created": {
+          const t = compareTimestamps(b.created, a.created);
+          if (t !== 0) return t * sign;
+          // Tie-breaker for same-second additions: preserve exact creation order.
+          return (idxA - idxB) * sign;
+        }
       }
     });
   });
@@ -333,6 +380,7 @@
     createdFilter = "";
     completedFilter = "";
     setSortBy("manual");
+    setSortDir("desc");
   }
 
   $effect(() => {
@@ -735,6 +783,62 @@
     selectedIds = next;
   }
 
+  function stopDragAutoScroll(): void {
+    if (dragScrollRaf !== null) {
+      cancelAnimationFrame(dragScrollRaf);
+      dragScrollRaf = null;
+    }
+  }
+
+  function stepDragAutoScroll(): void {
+    if (!dragSelecting || !bugListEl) {
+      dragScrollRaf = null;
+      return;
+    }
+    const rect = bugListEl.getBoundingClientRect();
+    const edge = 48;
+    let delta = 0;
+    if (dragLastClientY < rect.top + edge) {
+      const ratio = Math.min(1, Math.max(0.25, (rect.top + edge - dragLastClientY) / edge));
+      delta = -Math.round(ratio * 14);
+    } else if (dragLastClientY > rect.bottom - edge) {
+      const ratio = Math.min(1, Math.max(0.25, (dragLastClientY - (rect.bottom - edge)) / edge));
+      delta = Math.round(ratio * 14);
+    }
+    if (delta !== 0) {
+      const before = bugListEl.scrollTop;
+      bugListEl.scrollTop += delta;
+      if (bugListEl.scrollTop !== before) {
+        const probeY = Math.min(rect.bottom - 8, Math.max(rect.top + 8, dragLastClientY));
+        const probeX = Math.min(rect.right - 16, Math.max(rect.left + 16, dragLastClientX));
+        const hit = document
+          .elementFromPoint(probeX, probeY)
+          ?.closest<HTMLElement>("[data-bug-id]");
+        const hitId = hit?.dataset.bugId;
+        if (hitId) {
+          const idx = visibleBugs.findIndex((b) => b.id === hitId);
+          if (idx !== -1 && dragAnchorIndex !== -1) {
+            applyDragRange(idx);
+          }
+        }
+      }
+    }
+    dragScrollRaf = requestAnimationFrame(stepDragAutoScroll);
+  }
+
+  function handleWindowMouseMove(e: MouseEvent): void {
+    if (!dragSelecting) return;
+    if ((e.buttons & 1) === 0) {
+      handleWindowMouseUp();
+      return;
+    }
+    dragLastClientX = e.clientX;
+    dragLastClientY = e.clientY;
+    if (dragScrollRaf === null) {
+      dragScrollRaf = requestAnimationFrame(stepDragAutoScroll);
+    }
+  }
+
   function handleCardMouseDown(e: MouseEvent, id: string): void {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
@@ -745,6 +849,8 @@
     dragAnchorIndex = idx;
     dragBaseSelected = { ...selectedIds };
     dragStartY = e.clientY;
+    dragLastClientX = e.clientX;
+    dragLastClientY = e.clientY;
     if (idx !== -1) {
       applyDragRange(idx);
     } else {
@@ -756,9 +862,7 @@
   function handleCardMouseEnter(e: MouseEvent, id: string): void {
     if (!dragSelecting) return;
     if ((e.buttons & 1) === 0) {
-      dragSelecting = false;
-      dragAnchorIndex = -1;
-      dragBaseSelected = {};
+      handleWindowMouseUp();
       return;
     }
     // Ignore synthetic mouseenter caused by layout shifts while the pointer is stationary.
@@ -770,6 +874,7 @@
   }
 
   function handleWindowMouseUp(): void {
+    stopDragAutoScroll();
     dragSelecting = false;
     dragAnchorIndex = -1;
     dragBaseSelected = {};
@@ -950,6 +1055,7 @@
 </script>
 
 <svelte:window
+  onmousemove={handleWindowMouseMove}
   onmouseup={handleWindowMouseUp}
   onpointerdown={handleWindowPointerDown}
   onpointerup={handleWindowMouseUp}
@@ -1052,11 +1158,11 @@
           <div>
             <span class="mb-1.5 block text-[11px] font-medium text-subtle">Sort by</span>
             <div
-              class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
               role="group"
               aria-label="Sort bugs"
             >
-              {#each [{ id: "manual", label: "Manual" }, { id: "severity", label: "Severity" }, { id: "priority", label: "Priority" }, { id: "newest", label: "Newest" }, { id: "oldest", label: "Oldest" }] as opt (opt.id)}
+              {#each [{ id: "manual", label: "Manual" }, { id: "severity", label: "Severity" }, { id: "priority", label: "Priority" }, { id: "created", label: "Added" }] as opt (opt.id)}
                 <button
                   type="button"
                   onclick={() => setSortBy(opt.id as BugSort)}
@@ -1071,6 +1177,34 @@
             </div>
           </div>
         </FilterPopover>
+        <button
+          type="button"
+          onclick={toggleSortDir}
+          aria-pressed={sortDir === "asc"}
+          title={sortDir === "desc"
+            ? "Sort order: Descending (click to flip)"
+            : "Sort order: Ascending (click to flip)"}
+          aria-label={sortDir === "desc" ? "Flip sort to ascending" : "Flip sort to descending"}
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors {sortDir ===
+          'asc'
+            ? 'border-accent/50 bg-accent/10 text-accent'
+            : 'border-border bg-surface text-muted hover:bg-hover hover:text-text'}"
+        >
+          <svg
+            class="h-3.5 w-3.5 transition-transform duration-150 {sortDir === 'asc'
+              ? 'rotate-180'
+              : ''}"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m3 16 4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4" />
+          </svg>
+        </button>
       {/if}
     </div>
 
@@ -1538,7 +1672,7 @@
     {/if}
 
     <!-- Bug entries -->
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <div bind:this={bugListEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       {#if pendingCasePassIds.length > 0}
         <div class="mb-2 space-y-1.5">
           {#each pendingCasePassIds as caseId (caseId)}
@@ -1616,6 +1750,7 @@
               dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex < targetIdx}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <article
+              data-bug-id={bug.id}
               draggable={sortBy === "manual" && dragArmedId === bug.id}
               ondragstart={(e) => onBugDragStart(e, bug.id)}
               ondragover={(e) => onBugDragOver(e, bug.id)}

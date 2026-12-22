@@ -271,7 +271,7 @@ describe("EditorPane", () => {
 
     expect(screen.getByText("Save button freezes")).toBeTruthy();
     expect(editorStore.draftText).toMatch(
-      /\[severity:: medium\] \[priority:: p2\] \[created:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/,
+      /\[severity:: medium\] \[priority:: p2\] \[created:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?\]/,
     );
 
     // Update severity & priority using the hover pickers.
@@ -298,7 +298,7 @@ describe("EditorPane", () => {
 
     // Mark completed -> auto completed timestamp added.
     await fireEvent.click(screen.getByLabelText("Mark Save button freezes completed"));
-    expect(editorStore.draftText).toMatch(/\[completed:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/);
+    expect(editorStore.draftText).toMatch(/\[completed:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?\]/);
 
     await fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.click(screen.getByRole("button", { name: /Done \(1\)/ }));

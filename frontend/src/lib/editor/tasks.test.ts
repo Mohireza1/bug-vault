@@ -42,19 +42,19 @@ describe("tasks markdown parser/serializer", () => {
 
   it("creates and toggles tasks/subtasks with automatic timestamps", () => {
     let task = createTask("Run smoke tests", "p0", "2026-12-19", now);
-    expect(task.created).toBe("2026-12-19 17:00");
+    expect(task.created).toBe("2026-12-19 17:00:00");
     expect(task.completed).toBeNull();
     expect(dueState(task.due, task.done, now)).toBe("today");
     expect(dueState("2026-12-18", false, now)).toBe("overdue");
 
     task = toggleTaskDone(task, now);
     expect(task.done).toBe(true);
-    expect(task.completed).toBe("2026-12-19 17:00");
+    expect(task.completed).toBe("2026-12-19 17:00:00");
 
     let sub = createSubtask("Verify dashboard");
     sub = toggleSubtaskDone(sub, now);
     expect(sub.done).toBe(true);
-    expect(sub.completed).toBe("2026-12-19 17:00");
+    expect(sub.completed).toBe("2026-12-19 17:00:00");
   });
 
   it("protects inline code spans containing [priority:: p0] syntax", () => {
