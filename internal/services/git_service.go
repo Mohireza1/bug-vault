@@ -26,25 +26,43 @@ func NewGitService(dataDir string) *GitService {
 	return &GitService{dataDir: dataDir}
 }
 
-// GetConfig returns the persisted Git plugin preferences.
-func (s *GitService) GetConfig() git.Config {
+// GetConfig returns the safe UI view of persisted Git plugin preferences
+// (never exposing the raw HTTPS token).
+func (s *GitService) GetConfig() git.ConfigView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return git.LoadConfig(s.dataDir)
+	return git.LoadConfig(s.dataDir).View()
 }
 
-// SaveConfig persists default commit scope ("vault" or "repo") and remote name.
-func (s *GitService) SaveConfig(defaultScope, remoteName string) (git.Config, error) {
+// SaveConfig persists default commit scope ("vault" or "repo"), remote name,
+// and an optional HTTPS Personal Access Token (leaving token empty preserves
+// any previously saved token).
+func (s *GitService) SaveConfig(defaultScope, remoteName, token string) (git.ConfigView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cfg := git.Config{
-		DefaultScope: strings.TrimSpace(defaultScope),
-		RemoteName:   strings.TrimSpace(remoteName),
+	cur := git.LoadConfig(s.dataDir)
+	cur.DefaultScope = strings.TrimSpace(defaultScope)
+	cur.RemoteName = strings.TrimSpace(remoteName)
+	if trimmed := strings.TrimSpace(token); trimmed != "" {
+		cur.Token = trimmed
 	}
-	if err := git.SaveConfig(s.dataDir, cfg); err != nil {
-		return git.Config{}, apperr.New(apperr.KindIO, err.Error())
+	if err := git.SaveConfig(s.dataDir, cur); err != nil {
+		return git.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
 	}
-	return git.LoadConfig(s.dataDir), nil
+	return git.LoadConfig(s.dataDir).View(), nil
+}
+
+// ClearToken removes any saved HTTPS Personal Access Token while preserving
+// other Git preferences.
+func (s *GitService) ClearToken() (git.ConfigView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := git.LoadConfig(s.dataDir)
+	cur.Token = ""
+	if err := git.SaveConfig(s.dataDir, cur); err != nil {
+		return git.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
+	}
+	return git.LoadConfig(s.dataDir).View(), nil
 }
 
 // Status returns the Git repository status for the active vault.
@@ -58,15 +76,21 @@ func (s *GitService) Status() (git.Status, error) {
 
 // Clone clones an existing remote repository into targetDir (works even when
 // no vault is open yet, e.g. from the Welcome screen on a new computer) and
-// returns discovered vault folders inside it.
-func (s *GitService) Clone(url, targetDir string) (git.CloneResult, error) {
+// returns discovered vault folders inside it. If token is non-empty, it is
+// saved to <dataDir>/git.json (0600) so future syncs work without re-entering it.
+func (s *GitService) Clone(url, targetDir, token string) (git.CloneResult, error) {
 	s.mu.Lock()
 	enabled := plugins.IsEnabled(s.dataDir, plugins.IDGit)
+	cfg := git.LoadConfig(s.dataDir)
+	if trimmed := strings.TrimSpace(token); trimmed != "" {
+		cfg.Token = trimmed
+		_ = git.SaveConfig(s.dataDir, cfg)
+	}
 	s.mu.Unlock()
 	if !enabled {
 		return git.CloneResult{}, apperr.New(apperr.KindInvalid, "Git plugin is disabled (enable it in Settings → Plugins)")
 	}
-	res, err := git.CloneAndDiscover(context.Background(), url, targetDir)
+	res, err := git.CloneAndDiscover(context.Background(), url, targetDir, cfg.Token)
 	if err != nil {
 		return git.CloneResult{}, mapGitError(err)
 	}
@@ -74,17 +98,24 @@ func (s *GitService) Clone(url, targetDir string) (git.CloneResult, error) {
 }
 
 // Connect initializes a Git repo in the active vault ("vault") or its parent
-// folder ("parent"), optionally sets the remote URL, and fetches remote refs.
-func (s *GitService) Connect(target, remoteURL string, createGitignore bool) (git.Status, error) {
+// folder ("parent"), optionally sets the remote URL (and saves token if given),
+// and fetches remote refs.
+func (s *GitService) Connect(target, remoteURL, token string, createGitignore bool) (git.Status, error) {
 	active, cfg, err := s.requireEnabledAndVault()
 	if err != nil {
 		return git.Status{}, err
+	}
+	if trimmed := strings.TrimSpace(token); trimmed != "" {
+		s.mu.Lock()
+		cfg.Token = trimmed
+		_ = git.SaveConfig(s.dataDir, cfg)
+		s.mu.Unlock()
 	}
 	dir := active
 	if target == "parent" {
 		dir = filepath.Dir(active)
 	}
-	if err := git.Connect(context.Background(), dir, cfg.RemoteName, remoteURL, createGitignore); err != nil {
+	if err := git.Connect(context.Background(), dir, cfg.RemoteName, remoteURL, cfg.Token, createGitignore); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
@@ -170,7 +201,7 @@ func (s *GitService) Pull() (git.Status, error) {
 	if !ok {
 		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
-	if err := git.Pull(context.Background(), repoRoot); err != nil {
+	if err := git.Pull(context.Background(), repoRoot, cfg.Token); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
@@ -186,7 +217,7 @@ func (s *GitService) Push() (git.Status, error) {
 	if !ok {
 		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
-	if err := git.Push(context.Background(), repoRoot, cfg.RemoteName); err != nil {
+	if err := git.Push(context.Background(), repoRoot, cfg.RemoteName, cfg.Token); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
@@ -199,7 +230,7 @@ func (s *GitService) Sync(scope, message string) (git.SyncResult, error) {
 	if err != nil {
 		return git.SyncResult{}, err
 	}
-	res, err := git.Sync(context.Background(), active, scope, cfg.RemoteName, message)
+	res, err := git.Sync(context.Background(), active, scope, cfg.RemoteName, cfg.Token, message)
 	if err != nil {
 		return res, mapGitError(err)
 	}

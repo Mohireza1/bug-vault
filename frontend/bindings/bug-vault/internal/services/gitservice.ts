@@ -16,18 +16,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as git$0 from "../core/git/models.js";
 
+export function ClearToken(): $CancellablePromise<git$0.ConfigView> {
+    return $Call.ByName("bug-vault/internal/services.GitService.ClearToken");
+}
+
 /**
  * Clone clones an existing remote repository into targetDir and discovers vaults inside it.
  */
-export function Clone(url: string, targetDir: string): $CancellablePromise<git$0.CloneResult> {
-    return $Call.ByName("bug-vault/internal/services.GitService.Clone", url, targetDir);
+export function Clone(url: string, targetDir: string, token: string): $CancellablePromise<git$0.CloneResult> {
+    return $Call.ByName("bug-vault/internal/services.GitService.Clone", url, targetDir, token);
 }
 
 /**
  * Connect initializes a Git repo in the active vault or its parent and optionally sets remoteURL.
  */
-export function Connect(target: string, remoteURL: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
-    return $Call.ByName("bug-vault/internal/services.GitService.Connect", target, remoteURL, createGitignore);
+export function Connect(target: string, remoteURL: string, token: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
+    return $Call.ByName("bug-vault/internal/services.GitService.Connect", target, remoteURL, token, createGitignore);
 }
 
 /**
@@ -48,8 +52,8 @@ export function Commit(scope: string, message: string): $CancellablePromise<git$
 /**
  * GetConfig returns the persisted Git plugin preferences.
  */
-export function GetConfig(): $CancellablePromise<git$0.Config> {
-    return $Call.ByID(3515885938);
+export function GetConfig(): $CancellablePromise<git$0.ConfigView> {
+    return $Call.ByName("bug-vault/internal/services.GitService.GetConfig");
 }
 
 /**
@@ -84,8 +88,8 @@ export function Push(): $CancellablePromise<git$0.Status> {
 /**
  * SaveConfig persists default commit scope ("vault" or "repo") and remote name.
  */
-export function SaveConfig(defaultScope: string, remoteName: string): $CancellablePromise<git$0.Config> {
-    return $Call.ByID(3736564711, defaultScope, remoteName);
+export function SaveConfig(defaultScope: string, remoteName: string, token: string): $CancellablePromise<git$0.ConfigView> {
+    return $Call.ByName("bug-vault/internal/services.GitService.SaveConfig", defaultScope, remoteName, token);
 }
 
 /**

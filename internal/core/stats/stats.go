@@ -67,6 +67,7 @@ type State struct {
 	DailyDate          string         `json:"dailyDate,omitempty"`
 	DailyCounts        map[string]int `json:"dailyCounts,omitempty"`
 	DailyClaimed       []string       `json:"dailyClaimed,omitempty"`
+	StoryClaimed       []string       `json:"storyClaimed,omitempty"`
 }
 
 // Snapshot is the derived UI view returned to the frontend.
@@ -77,6 +78,7 @@ type Snapshot struct {
 	UnlockedCount int         `json:"unlockedCount"`
 	NewBadges     []string    `json:"newBadges"`
 	Quests        []Quest     `json:"quests"`
+	Story         StoryStage  `json:"story"`
 	Wrapped       WrappedCard `json:"wrapped"`
 }
 
@@ -88,20 +90,20 @@ type levelThreshold struct {
 
 var levels = []levelThreshold{
 	{1, 0, "Intern"},
-	{2, 50, "Tester"},
-	{3, 120, "Bug Spotter"},
-	{4, 220, "Bug Hunter"},
-	{5, 350, "Issue Tracker"},
-	{6, 520, "QA Detective"},
-	{7, 730, "Regression Pro"},
-	{8, 990, "Edge-Case Seeker"},
-	{9, 1300, "Test Architect"},
-	{10, 1680, "Release Guardian"},
-	{11, 2140, "Quality Champion"},
-	{12, 2700, "Zero-Bug Sentinel"},
-	{13, 3400, "Grand QA Master"},
-	{14, 4250, "Defect Legend"},
-	{15, 5300, "Mythic Shipper"},
+	{2, 150, "Tester"},
+	{3, 400, "Bug Spotter"},
+	{4, 800, "Bug Hunter"},
+	{5, 1400, "Issue Tracker"},
+	{6, 2200, "QA Detective"},
+	{7, 3300, "Regression Pro"},
+	{8, 4700, "Edge-Case Seeker"},
+	{9, 6500, "Test Architect"},
+	{10, 8800, "Release Guardian"},
+	{11, 11800, "Quality Champion"},
+	{12, 15600, "Zero-Bug Sentinel"},
+	{13, 20500, "Grand QA Master"},
+	{14, 27000, "Defect Legend"},
+	{15, 35000, "Mythic Shipper"},
 }
 
 func computeLevel(xp int) LevelInfo {
@@ -191,6 +193,7 @@ func toSnapshot(st State, newBadges []string, now time.Time) Snapshot {
 		UnlockedCount: unlocked,
 		NewBadges:     newBadges,
 		Quests:        buildDailyQuests(st, now),
+		Story:         buildStoryStage(st),
 		Wrapped:       computeWrapped(st, lv, unlocked),
 	}
 }
@@ -315,6 +318,9 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 			st.XP += q.BonusXP
 		}
 	}
+
+	// Award one-time XP for completed story quest objectives & chapters.
+	applyStoryRewards(&st)
 
 	// Detect newly unlocked badges.
 	known := make(map[string]bool, len(st.UnlockedBadges))

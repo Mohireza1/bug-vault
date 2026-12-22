@@ -37,6 +37,21 @@ export interface Quest {
 }
 
 /**
+ * StoryStage describes the user's current chapter in the multi-stage QA campaign.
+ */
+export interface StoryStage {
+    "stage": number;
+    "totalStages": number;
+    "id": string;
+    "title": string;
+    "subtitle": string;
+    "sprite": string;
+    "rewardXp": number;
+    "quests": Quest[] | null;
+    "completed": boolean;
+}
+
+/**
  * Snapshot is the derived UI view returned to the frontend.
  */
 export interface Snapshot {
@@ -57,11 +72,13 @@ export interface Snapshot {
     "dailyDate"?: string;
     "dailyCounts"?: { [_ in string]?: number } | null;
     "dailyClaimed"?: string[] | null;
+    "storyClaimed"?: string[] | null;
     "level": LevelInfo;
     "badges": Badge[] | null;
     "unlockedCount": number;
     "newBadges": string[] | null;
     "quests": Quest[] | null;
+    "story": StoryStage;
     "wrapped": WrappedCard;
 }
 

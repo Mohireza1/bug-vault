@@ -61,6 +61,28 @@ const sampleSnapshot: StatsSnapshot = {
       done: false,
     },
   ],
+  story: {
+    stage: 2,
+    totalStages: 8,
+    id: "ch-2",
+    title: "Connecting the Dots",
+    subtitle: "Build traceability between bugs and test cases.",
+    sprite: "lvl-3",
+    rewardXp: 120,
+    completed: false,
+    quests: [
+      {
+        id: "st-2-bugs",
+        title: "Keen Eye",
+        detail: "Log 5 bugs",
+        metric: "bug_logged",
+        progress: 3,
+        goal: 5,
+        bonusXp: 25,
+        done: false,
+      },
+    ],
+  },
   wrapped: {
     archetype: "The Precision Sniper",
     tagline: "Low noise, high-impact catches only.",
@@ -109,6 +131,7 @@ describe("StatsModal", () => {
     expect(screen.getByText("3d")).toBeTruthy();
     expect(screen.getByText("10")).toBeTruthy();
     await fireEvent.click(screen.getByRole("tab", { name: /Quests/i }));
+    expect(screen.getByText("Connecting the Dots")).toBeTruthy();
     expect(screen.getByText("Bug Spotter")).toBeTruthy();
     await fireEvent.click(screen.getByRole("tab", { name: /Badges/i }));
     expect(screen.getByText("First Blood")).toBeTruthy();

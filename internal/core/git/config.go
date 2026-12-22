@@ -24,11 +24,39 @@ const (
 	defaultRemoteName = "origin"
 )
 
-// Config holds user-level Git plugin preferences stored outside any vault
-// in <AppData>/BugVault/git.json.
+// Config holds user-level Git plugin preferences (and optional HTTPS token)
+// stored outside any vault in <AppData>/BugVault/git.json (0600).
 type Config struct {
 	DefaultScope string `json:"defaultScope"`
 	RemoteName   string `json:"remoteName"`
+	Token        string `json:"token,omitempty"`
+}
+
+// ConfigView is the safe UI representation that never exposes the raw token.
+type ConfigView struct {
+	DefaultScope string `json:"defaultScope"`
+	RemoteName   string `json:"remoteName"`
+	HasToken     bool   `json:"hasToken"`
+	MaskedToken  string `json:"maskedToken"`
+}
+
+// View returns a ConfigView with the token masked.
+func (c Config) View() ConfigView {
+	tok := strings.TrimSpace(c.Token)
+	masked := ""
+	if tok != "" {
+		if len(tok) <= 8 {
+			masked = "••••"
+		} else {
+			masked = tok[:4] + "••••" + tok[len(tok)-4:]
+		}
+	}
+	return ConfigView{
+		DefaultScope: c.DefaultScope,
+		RemoteName:   c.RemoteName,
+		HasToken:     tok != "",
+		MaskedToken:  masked,
+	}
 }
 
 // DefaultConfig returns sensible defaults for the Git plugin.
@@ -47,6 +75,7 @@ func normalizeConfig(c Config) Config {
 	if c.RemoteName == "" {
 		c.RemoteName = defaultRemoteName
 	}
+	c.Token = strings.TrimSpace(c.Token)
 	return c
 }
 

@@ -5,20 +5,20 @@
 
   const RANKS = [
     { level: 1, title: "Intern", minXP: 0 },
-    { level: 2, title: "Tester", minXP: 50 },
-    { level: 3, title: "Bug Spotter", minXP: 120 },
-    { level: 4, title: "Bug Hunter", minXP: 220 },
-    { level: 5, title: "Issue Tracker", minXP: 350 },
-    { level: 6, title: "QA Detective", minXP: 520 },
-    { level: 7, title: "Regression Pro", minXP: 730 },
-    { level: 8, title: "Edge-Case Seeker", minXP: 990 },
-    { level: 9, title: "Test Architect", minXP: 1300 },
-    { level: 10, title: "Release Guardian", minXP: 1680 },
-    { level: 11, title: "Quality Champion", minXP: 2140 },
-    { level: 12, title: "Zero-Bug Sentinel", minXP: 2700 },
-    { level: 13, title: "Grand QA Master", minXP: 3400 },
-    { level: 14, title: "Defect Legend", minXP: 4250 },
-    { level: 15, title: "Mythic Shipper", minXP: 5300 },
+    { level: 2, title: "Tester", minXP: 150 },
+    { level: 3, title: "Bug Spotter", minXP: 400 },
+    { level: 4, title: "Bug Hunter", minXP: 800 },
+    { level: 5, title: "Issue Tracker", minXP: 1400 },
+    { level: 6, title: "QA Detective", minXP: 2200 },
+    { level: 7, title: "Regression Pro", minXP: 3300 },
+    { level: 8, title: "Edge-Case Seeker", minXP: 4700 },
+    { level: 9, title: "Test Architect", minXP: 6500 },
+    { level: 10, title: "Release Guardian", minXP: 8800 },
+    { level: 11, title: "Quality Champion", minXP: 11800 },
+    { level: 12, title: "Zero-Bug Sentinel", minXP: 15600 },
+    { level: 13, title: "Grand QA Master", minXP: 20500 },
+    { level: 14, title: "Defect Legend", minXP: 27000 },
+    { level: 15, title: "Mythic Shipper", minXP: 35000 },
   ] as const;
 
   let confirmingReset = $state(false);
@@ -27,6 +27,8 @@
   let snap = $derived(statsStore.snapshot);
   let badges = $derived(snap?.badges ?? []);
   let quests = $derived(snap?.quests ?? []);
+  let story = $derived(snap?.story ?? null);
+  let storyQuests = $derived(story?.quests ?? []);
   let doneQuests = $derived(quests.filter((q) => q.done).length);
 
   async function copyWrapped(): Promise<void> {
@@ -131,15 +133,55 @@
     if (!unlocked) return "text-subtle";
     switch (id) {
       case "first-blood":
+      case "bug-finder":
+      case "bug-hunter-pro":
+      case "bug-encyclopedia":
+      case "firefighter":
+      case "crisis-manager":
+      case "disaster-averted":
         return "text-danger";
       case "on-a-roll":
+      case "weekly-warrior":
+      case "iron-streak":
       case "night-owl":
+      case "insomniac":
+      case "centurion":
         return "text-h3";
       case "clean-sweep":
+      case "flawless-streak":
       case "ship-it":
+      case "serial-shipper":
+      case "release-captain":
         return "text-h2";
       default:
         return "text-accent";
+    }
+  }
+
+  function questSprite(metric: string): string {
+    switch (metric) {
+      case "bug_logged":
+        return "first-blood";
+      case "bug_closed":
+        return "bug-squasher";
+      case "critical_bug_closed":
+        return "firefighter";
+      case "bug_linked":
+        return "reproducible";
+      case "screenshot_added":
+        return "screenshot-pro";
+      case "case_executed":
+        return "first-check";
+      case "clean_sweep":
+        return "clean-sweep";
+      case "night_owl":
+        return "night-owl";
+      case "release_shipped":
+        return "ship-it";
+      case "streak":
+        return "on-a-roll";
+      default:
+        return "lightning";
     }
   }
 
@@ -203,17 +245,9 @@
         </button>
       </div>
 
-      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
-        {#if statsStore.error}
-          <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
-            {statsStore.error}
-          </p>
-        {/if}
-
-        {#if statsStore.loading && !snap}
-          <p class="py-8 text-center text-[12px] text-subtle">Loading stats…</p>
-        {:else if snap}
-          <!-- Icon tab switcher -->
+      <!-- Pinned tab switcher -->
+      {#if snap}
+        <div class="shrink-0 border-b border-border/70 px-4 py-2">
           <div
             class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
             role="tablist"
@@ -270,7 +304,19 @@
               Wrapped
             </button>
           </div>
+        </div>
+      {/if}
 
+      <div class="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5">
+        {#if statsStore.error}
+          <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+            {statsStore.error}
+          </p>
+        {/if}
+
+        {#if statsStore.loading && !snap}
+          <p class="py-8 text-center text-[12px] text-subtle">Loading stats…</p>
+        {:else if snap}
           {#if activeTab === "overview"}
             <!-- Rank card with animated sprite & segmented XP bar -->
             <div class="rounded-md border border-accent/25 bg-bg/60 px-3.5 py-3">
@@ -329,14 +375,17 @@
                 </div>
               </div>
 
-              <!-- Rank ladder (scrollable horizontal row for 15 ranks) -->
-              <div class="mt-3 flex gap-1 overflow-x-auto border-t border-border/60 pt-2.5 pb-1">
+              <!-- 5x3 Rank ladder showing all 15 ranks cleanly without clipping -->
+              <div class="mt-3 grid grid-cols-5 gap-1.5 border-t border-border/60 pt-2.5">
                 {#each RANKS as r (r.level)}
                   {@const reached = snap.level.level >= r.level}
+                  {@const isCurrent = snap.level.level === r.level}
                   <div
-                    class="flex min-w-[34px] shrink-0 flex-col items-center rounded px-1 py-1 text-center {reached
-                      ? 'text-accent'
-                      : 'text-subtle opacity-45'}"
+                    class="flex flex-col items-center rounded border px-1 py-1.5 text-center transition-colors {isCurrent
+                      ? 'border-accent/50 bg-accent/15 text-accent'
+                      : reached
+                        ? 'border-border/60 bg-surface/60 text-accent'
+                        : 'border-transparent text-subtle opacity-45'}"
                     title="LVL {r.level} · {r.title} ({r.minXP} XP)"
                   >
                     <PixelSprite name="lvl-{r.level}" size={16} />
@@ -386,50 +435,153 @@
               </div>
             </div>
 
-            <!-- Quests tab -->
+            <!-- Quests tab: Story Campaign + 3 Daily Quests -->
           {:else if activeTab === "quests"}
-            <div class="space-y-2">
-              {#each quests as q (q.id)}
-                {@const qPct = Math.round((q.progress / Math.max(1, q.goal)) * 100)}
+            <div class="space-y-3">
+              {#if story}
                 <div
-                  class="rounded-md border px-3 py-2.5 transition-colors {q.done
+                  class="rounded-md border px-3 py-2.5 {story.completed
                     ? 'border-h2/40 bg-h2/10'
-                    : 'border-border bg-bg/40'}"
+                    : 'border-accent/30 bg-accent/5'}"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <div class="flex min-w-0 items-center gap-2">
-                      <span class={q.done ? "text-h2" : "text-accent"}>
-                        <PixelSprite
-                          name={q.done
-                            ? "check"
-                            : q.metric === "night_owl"
-                              ? "night-owl"
-                              : "lightning"}
-                          size={16}
-                        />
-                      </span>
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <div
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded border {story.completed
+                          ? 'border-h2/40 bg-h2/15 text-h2'
+                          : 'border-accent/35 bg-accent/10 text-accent'}"
+                      >
+                        <PixelSprite name={story.sprite} size={20} />
+                      </div>
                       <div class="min-w-0">
-                        <div class="truncate text-[12px] font-medium text-text">{q.title}</div>
-                        <div class="truncate text-[10.5px] text-subtle">{q.detail}</div>
+                        <div class="flex items-center gap-1.5">
+                          <span
+                            class="rounded px-1 py-0.5 font-mono text-[9px] font-semibold {story.completed
+                              ? 'bg-h2/20 text-h2'
+                              : 'bg-accent/15 text-accent'}"
+                          >
+                            {story.completed
+                              ? `CH ${story.totalStages}/${story.totalStages}`
+                              : `CH ${story.stage}/${story.totalStages}`}
+                          </span>
+                          <span class="truncate text-[12.5px] font-semibold text-text">
+                            {story.title}
+                          </span>
+                        </div>
+                        <div class="truncate text-[10.5px] text-subtle">{story.subtitle}</div>
                       </div>
                     </div>
-                    <div class="shrink-0 text-right font-mono">
-                      <div class="text-[10.5px] font-semibold {q.done ? 'text-h2' : 'text-accent'}">
-                        +{q.bonusXp} XP
-                      </div>
-                      <div class="text-[9.5px] text-subtle">{q.progress}/{q.goal}</div>
-                    </div>
+                    <span
+                      class="shrink-0 font-mono text-[10.5px] font-semibold {story.completed
+                        ? 'text-h2'
+                        : 'text-accent'}"
+                      title="Chapter completion bonus"
+                    >
+                      {story.completed ? "✓" : `+${story.rewardXp} XP`}
+                    </span>
                   </div>
-                  <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-surface">
-                    <div
-                      class="h-full rounded-full transition-all duration-500 {q.done
-                        ? 'bg-h2'
-                        : 'bg-accent'}"
-                      style="width: {qPct}%"
-                    ></div>
+
+                  <!-- Stage pips -->
+                  <div
+                    class="mt-2 grid gap-1"
+                    style="grid-template-columns: repeat({story.totalStages}, minmax(0, 1fr))"
+                    aria-label="Campaign progress"
+                  >
+                    {#each Array.from({ length: story.totalStages }, (_, i) => i + 1) as s (s)}
+                      <span
+                        class="h-1 rounded-full {story.completed || s < story.stage
+                          ? 'bg-h2'
+                          : s === story.stage
+                            ? 'bg-accent'
+                            : 'bg-surface'}"
+                      ></span>
+                    {/each}
+                  </div>
+
+                  <div class="mt-2.5 space-y-1.5">
+                    {#each storyQuests as sq (sq.id)}
+                      {@const sqPct = Math.round((sq.progress / Math.max(1, sq.goal)) * 100)}
+                      <div
+                        class="rounded border px-2.5 py-1.5 transition-colors {sq.done
+                          ? 'border-h2/35 bg-h2/10'
+                          : 'border-border/80 bg-bg/50'}"
+                      >
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="flex min-w-0 items-center gap-2">
+                            <span class={sq.done ? "text-h2" : "text-accent"}>
+                              <PixelSprite
+                                name={sq.done ? "check" : questSprite(sq.metric)}
+                                size={14}
+                              />
+                            </span>
+                            <span class="truncate text-[11.5px] font-medium text-text">
+                              {sq.title}
+                            </span>
+                            <span class="truncate text-[10px] text-subtle">· {sq.detail}</span>
+                          </div>
+                          <div class="flex shrink-0 items-center gap-2 font-mono text-[10px]">
+                            <span class="text-subtle">{sq.progress}/{sq.goal}</span>
+                            <span class={sq.done ? "text-h2" : "text-accent"}>+{sq.bonusXp}</span>
+                          </div>
+                        </div>
+                        <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
+                          <div
+                            class="h-full rounded-full transition-all duration-500 {sq.done
+                              ? 'bg-h2'
+                              : 'bg-accent'}"
+                            style="width: {sqPct}%"
+                          ></div>
+                        </div>
+                      </div>
+                    {/each}
                   </div>
                 </div>
-              {/each}
+              {/if}
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between px-0.5">
+                  <span class="text-[11px] font-medium text-muted">Daily</span>
+                  <span class="font-mono text-[10px] text-subtle">
+                    {doneQuests}/{quests.length}
+                  </span>
+                </div>
+                {#each quests as q (q.id)}
+                  {@const qPct = Math.round((q.progress / Math.max(1, q.goal)) * 100)}
+                  <div
+                    class="rounded-md border px-3 py-2 transition-colors {q.done
+                      ? 'border-h2/40 bg-h2/10'
+                      : 'border-border bg-bg/40'}"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <span class={q.done ? "text-h2" : "text-accent"}>
+                          <PixelSprite name={q.done ? "check" : questSprite(q.metric)} size={16} />
+                        </span>
+                        <div class="min-w-0">
+                          <div class="truncate text-[12px] font-medium text-text">{q.title}</div>
+                          <div class="truncate text-[10.5px] text-subtle">{q.detail}</div>
+                        </div>
+                      </div>
+                      <div class="shrink-0 text-right font-mono">
+                        <div
+                          class="text-[10.5px] font-semibold {q.done ? 'text-h2' : 'text-accent'}"
+                        >
+                          +{q.bonusXp} XP
+                        </div>
+                        <div class="text-[9.5px] text-subtle">{q.progress}/{q.goal}</div>
+                      </div>
+                    </div>
+                    <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
+                      <div
+                        class="h-full rounded-full transition-all duration-500 {q.done
+                          ? 'bg-h2'
+                          : 'bg-accent'}"
+                        style="width: {qPct}%"
+                      ></div>
+                    </div>
+                  </div>
+                {/each}
+              </div>
             </div>
 
             <!-- Badges tab -->
@@ -531,9 +683,18 @@
               </button>
             </div>
           {/if}
+        {/if}
+      </div>
 
-          <!-- Reset footer -->
-          <div class="flex items-center justify-end gap-2 border-t border-border pt-3">
+      <!-- Pinned footer -->
+      {#if snap}
+        <div
+          class="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-bg/40 px-4 py-2.5"
+        >
+          <span class="font-mono text-[10.5px] text-subtle">
+            LVL {snap.level.level} · {snap.unlockedCount}/{badges.length} badges
+          </span>
+          <div class="flex items-center gap-2">
             {#if confirmingReset}
               <span class="text-[11.5px] text-muted">Reset all local stats?</span>
               <button
@@ -576,8 +737,8 @@
               </button>
             {/if}
           </div>
-        {/if}
-      </div>
+        </div>
+      {/if}
     </div>
   </div>
 {/if}

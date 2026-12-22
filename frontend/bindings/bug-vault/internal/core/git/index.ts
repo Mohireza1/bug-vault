@@ -6,6 +6,7 @@ export type {
     CloneResult,
     CommitInfo,
     Config,
+    ConfigView,
     DiscoveredVault,
     Status,
     SyncResult

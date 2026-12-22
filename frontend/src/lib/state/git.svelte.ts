@@ -14,7 +14,12 @@ class GitStore {
   status = $state<GitStatus | null>(null);
   commits = $state<GitCommitInfo[]>([]);
   cloneResult = $state<GitCloneResult | null>(null);
-  config = $state<GitConfig>({ defaultScope: "vault", remoteName: "origin" });
+  config = $state<GitConfig>({
+    defaultScope: "vault",
+    remoteName: "origin",
+    hasToken: false,
+    maskedToken: "",
+  });
   panelOpen = $state(false);
   setupTab = $state<GitSetupTab>("backup");
   loading = $state(false);
@@ -42,14 +47,26 @@ class GitStore {
     }
   }
 
-  async saveConfig(defaultScope: GitScope, remoteName: string): Promise<boolean> {
+  async saveConfig(defaultScope: GitScope, remoteName: string, token = ""): Promise<boolean> {
     this.error = null;
     this.notice = null;
     try {
-      const cfg = await call(GitService.SaveConfig(defaultScope, remoteName));
+      const cfg = await call(GitService.SaveConfig(defaultScope, remoteName, token));
       this.config = cfg;
       this.scope = cfg.defaultScope === "repo" ? "repo" : "vault";
       this.notice = "Git settings saved.";
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async clearToken(): Promise<boolean> {
+    this.error = null;
+    try {
+      this.config = await call(GitService.ClearToken());
+      this.notice = "Token removed.";
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -103,12 +120,14 @@ class GitStore {
     remoteUrl: string,
     createGitignore = true,
     syncNow = false,
+    token = "",
   ): Promise<boolean> {
     this.busy = true;
     this.error = null;
     this.notice = null;
     try {
-      this.status = await call(GitService.Connect(target, remoteUrl, createGitignore));
+      this.status = await call(GitService.Connect(target, remoteUrl, token, createGitignore));
+      if (token.trim()) await this.loadConfig();
       if (syncNow) {
         const res = await call(GitService.Sync(this.scope, ""));
         this.status = res.status;
@@ -128,13 +147,14 @@ class GitStore {
     }
   }
 
-  async clone(url: string, targetDir: string): Promise<boolean> {
+  async clone(url: string, targetDir: string, token = ""): Promise<boolean> {
     this.busy = true;
     this.error = null;
     this.notice = null;
     this.cloneResult = null;
     try {
-      const res = await call(GitService.Clone(url, targetDir));
+      const res = await call(GitService.Clone(url, targetDir, token));
+      if (token.trim()) await this.loadConfig();
       this.cloneResult = res;
       this.notice = `Cloned ${res.repoName}. Pick a vault below to open it.`;
       return true;

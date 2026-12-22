@@ -99,7 +99,7 @@ describe("GitPanel", () => {
     expect(screen.getByRole("tab", { name: /Restore \/ Clone/i })).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: /Initialize Repo/i }));
-    expect(mockGitService.Connect).toHaveBeenCalledWith("parent", "", true);
+    expect(mockGitService.Connect).toHaveBeenCalledWith("parent", "", "", true);
   });
 
   it("scopes changes to active vault in a shared parent repo and switches to all vaults", async () => {

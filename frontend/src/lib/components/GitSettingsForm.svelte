@@ -13,6 +13,9 @@
   let gitScope = $state<GitScope>("vault");
   let gitRemoteName = $state("origin");
   let gitRemoteUrl = $state("");
+  let gitToken = $state("");
+  let hasSavedToken = $state(false);
+  let maskedToken = $state("");
   let gitRepoStatus = $state<GitStatus | null>(null);
   let gitBusy = $state(false);
   let gitError = $state<string | null>(null);
@@ -23,6 +26,8 @@
       const cfg = await call(GitService.GetConfig());
       gitScope = cfg.defaultScope === "repo" ? "repo" : "vault";
       gitRemoteName = cfg.remoteName || "origin";
+      hasSavedToken = cfg.hasToken;
+      maskedToken = cfg.maskedToken;
     } catch (e) {
       gitError = e instanceof Error ? e.message : String(e);
     }
@@ -44,11 +49,14 @@
     gitError = null;
     gitNotice = null;
     try {
-      const ok = await gitStore.saveConfig(gitScope, gitRemoteName);
+      const ok = await gitStore.saveConfig(gitScope, gitRemoteName, gitToken);
       if (!ok) {
         gitError = gitStore.error || "Could not save Git settings.";
         return;
       }
+      gitToken = "";
+      hasSavedToken = gitStore.config.hasToken;
+      maskedToken = gitStore.config.maskedToken;
       if (gitRepoStatus?.isRepo && gitRemoteUrl.trim()) {
         const st = await call(GitService.SetRemote(gitRemoteName, gitRemoteUrl.trim()));
         gitRepoStatus = st;
@@ -57,6 +65,21 @@
       gitNotice = "Git settings saved.";
     } catch (err) {
       gitError = err instanceof Error ? err.message : String(err);
+    } finally {
+      gitBusy = false;
+    }
+  }
+
+  async function clearSavedToken(): Promise<void> {
+    gitBusy = true;
+    gitError = null;
+    try {
+      const ok = await gitStore.clearToken();
+      if (ok) {
+        hasSavedToken = false;
+        maskedToken = "";
+        gitNotice = "Access token removed.";
+      }
     } finally {
       gitBusy = false;
     }
@@ -144,6 +167,38 @@
         class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none disabled:opacity-50"
       />
     </label>
+  </div>
+
+  <div class="space-y-1">
+    <div class="flex items-center justify-between text-[12px]">
+      <label for="git-settings-token" class="font-medium text-text">
+        HTTPS Personal Access Token <span class="font-normal text-subtle">(private repos)</span>
+      </label>
+      {#if hasSavedToken}
+        <span class="flex items-center gap-2 font-mono text-[10.5px] text-h2">
+          {maskedToken}
+          <button
+            type="button"
+            disabled={gitBusy}
+            onclick={() => void clearSavedToken()}
+            class="font-sans text-[11px] text-danger hover:underline"
+          >
+            Clear
+          </button>
+        </span>
+      {/if}
+    </div>
+    <input
+      id="git-settings-token"
+      type="password"
+      bind:value={gitToken}
+      autocomplete="off"
+      placeholder={hasSavedToken
+        ? "Leave blank to keep saved token"
+        : "ghp_... (stored in git.json, never inside vaults)"}
+      class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+      dir="ltr"
+    />
   </div>
 
   {#if gitRepoStatus?.isRepo}

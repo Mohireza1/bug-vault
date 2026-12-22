@@ -59,7 +59,7 @@ export type {
   Change as GitChange,
   CloneResult as GitCloneResult,
   CommitInfo as GitCommitInfo,
-  Config as GitConfig,
+  ConfigView as GitConfig,
   DiscoveredVault as GitDiscoveredVault,
   Status as GitStatus,
   SyncResult as GitSyncResult,
@@ -69,6 +69,7 @@ export type {
   LevelInfo as StatsLevelInfo,
   Quest as StatsQuest,
   Snapshot as StatsSnapshot,
+  StoryStage as StatsStoryStage,
   WrappedCard as StatsWrappedCard,
 } from "../../../bindings/bug-vault/internal/core/stats";
 export type {

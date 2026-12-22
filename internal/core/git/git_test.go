@@ -113,7 +113,7 @@ func TestSharedParentRepoScopedCommitAndSync(t *testing.T) {
 	}
 
 	// Sync scoped to vaultA should commit only project-a and push to bare remote.
-	res, err := Sync(ctx, vaultA, ScopeVault, "origin", "Sync project-a")
+	res, err := Sync(ctx, vaultA, ScopeVault, "origin", "", "Sync project-a")
 	if err != nil {
 		t.Fatalf("Sync vaultA: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestCloneRepo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nonEmptyParent, "existing.txt"), []byte("hi"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := CloneAndDiscover(ctx, bareDir, nonEmptyParent)
+	res, err := CloneAndDiscover(ctx, bareDir, nonEmptyParent, "")
 	if err != nil {
 		t.Fatalf("CloneAndDiscover: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestConnectOneStep(t *testing.T) {
 	if err := os.MkdirAll(vaultDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Connect(ctx, vaultDir, "origin", bareDir, true); err != nil {
+	if err := Connect(ctx, vaultDir, "origin", bareDir, "", true); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
 	st := DetectRepo(ctx, vaultDir, "origin")

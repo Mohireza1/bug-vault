@@ -18,6 +18,15 @@ export interface Change {
 export interface Config {
     "defaultScope": string;
     "remoteName": string;
+    "hasToken"?: boolean;
+    "maskedToken"?: string;
+}
+
+export interface ConfigView {
+    "defaultScope": string;
+    "remoteName": string;
+    "hasToken": boolean;
+    "maskedToken": string;
 }
 
 /**

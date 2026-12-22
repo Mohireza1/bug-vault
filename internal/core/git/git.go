@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -132,6 +133,26 @@ func runGit(ctx context.Context, dir string, args ...string) (string, string, er
 	return stdout.String(), stderr.String(), err
 }
 
+func authArgs(token string) []string {
+	tok := strings.TrimSpace(token)
+	if tok == "" {
+		return nil
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
+	return []string{"-c", "http.extraheader=AUTHORIZATION: basic " + encoded}
+}
+
+func runGitWithAuth(ctx context.Context, dir, token string, args ...string) (string, string, error) {
+	prefix := authArgs(token)
+	if len(prefix) == 0 {
+		return runGit(ctx, dir, args...)
+	}
+	full := make([]string, 0, len(prefix)+len(args))
+	full = append(full, prefix...)
+	full = append(full, args...)
+	return runGit(ctx, dir, full...)
+}
+
 func gitErr(action, stderr string, err error) error {
 	if errors.Is(err, ErrGitUnavailable) {
 		return err
@@ -139,6 +160,9 @@ func gitErr(action, stderr string, err error) error {
 	msg := strings.TrimSpace(stderr)
 	if msg == "" {
 		msg = err.Error()
+	}
+	if strings.Contains(msg, "could not read Username") || strings.Contains(msg, "Authentication failed") {
+		return fmt.Errorf("%s: private HTTPS repo requires a GitHub Personal Access Token (or use the SSH URL git@github.com:...)", action)
 	}
 	return fmt.Errorf("%s: %s", action, msg)
 }
@@ -158,7 +182,10 @@ func FindRepoRoot(ctx context.Context, vaultPath string) (string, string, bool, 
 		gitEntry := filepath.Join(dir, ".git")
 		if info, err := os.Stat(gitEntry); err == nil {
 			if info.IsDir() {
-				repoRoot = dir
+				// Verify it is an actual Git repository (not an empty/corrupt .git dir).
+				if _, headErr := os.Stat(filepath.Join(gitEntry, "HEAD")); headErr == nil {
+					repoRoot = dir
+				}
 			} else {
 				// Worktree or submodule (.git is a file): ask git once.
 				out, _, rErr := runGit(ctx, cleanVault, "rev-parse", "--show-toplevel")
@@ -418,14 +445,14 @@ func repoNameFromURL(rawURL string) string {
 // Clone clones an existing remote repository into targetDir (which must not
 // already exist or must be empty).
 func Clone(ctx context.Context, repoURL, targetDir string) error {
-	_, err := CloneAndDiscover(ctx, repoURL, targetDir)
+	_, err := CloneAndDiscover(ctx, repoURL, targetDir, "")
 	return err
 }
 
 // CloneAndDiscover clones repoURL into targetDir (automatically creating a
 // repo-named subfolder if targetDir already has files) and discovers vault
 // folders inside the cloned repo so the user can open one in a single click.
-func CloneAndDiscover(ctx context.Context, repoURL, targetDir string) (CloneResult, error) {
+func CloneAndDiscover(ctx context.Context, repoURL, targetDir, token string) (CloneResult, error) {
 	url := strings.TrimSpace(repoURL)
 	if url == "" {
 		return CloneResult{}, fmt.Errorf("%w: repository URL is required", ErrInvalidInput)
@@ -451,7 +478,7 @@ func CloneAndDiscover(ctx context.Context, repoURL, targetDir string) (CloneResu
 	}
 	cloneCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	if _, stderr, err := runGit(cloneCtx, filepath.Dir(dest), "clone", "--", url, dest); err != nil {
+	if _, stderr, err := runGitWithAuth(cloneCtx, filepath.Dir(dest), token, "clone", "--", url, dest); err != nil {
 		return CloneResult{}, gitErr("git clone failed", stderr, err)
 	}
 
@@ -499,7 +526,7 @@ func discoverVaults(repoRoot string) []DiscoveredVault {
 
 // Connect initializes targetDir (if needed) and optionally configures remoteURL
 // in one step, fetching remote refs if the remote already has commits.
-func Connect(ctx context.Context, targetDir, remoteName, remoteURL string, createGitignore bool) error {
+func Connect(ctx context.Context, targetDir, remoteName, remoteURL, token string, createGitignore bool) error {
 	clean := filepath.Clean(strings.TrimSpace(targetDir))
 	if clean == "" || clean == "." {
 		return fmt.Errorf("%w: target directory is required", ErrInvalidInput)
@@ -525,7 +552,7 @@ func Connect(ctx context.Context, targetDir, remoteName, remoteURL string, creat
 		return err
 	}
 	// Best-effort fetch so an existing non-empty remote is known before first sync.
-	_, _, _ = runGit(ctx, repoRoot, "fetch", "--", remote)
+	_, _, _ = runGitWithAuth(ctx, repoRoot, token, "fetch", "--", remote)
 	return nil
 }
 
@@ -634,28 +661,28 @@ func Commit(ctx context.Context, repoRoot, scopeRelPath, message string) (bool, 
 }
 
 // Pull fetches and rebases the current branch on top of its upstream.
-func Pull(ctx context.Context, repoRoot string) error {
-	if _, stderr, err := runGit(ctx, repoRoot, "pull", "--rebase", "--autostash"); err != nil {
+func Pull(ctx context.Context, repoRoot, token string) error {
+	if _, stderr, err := runGitWithAuth(ctx, repoRoot, token, "pull", "--rebase", "--autostash"); err != nil {
 		return gitErr("git pull failed", stderr, err)
 	}
 	return nil
 }
 
 // Push pushes the current branch to its upstream (or sets upstream on remoteName).
-func Push(ctx context.Context, repoRoot, remoteName string) error {
+func Push(ctx context.Context, repoRoot, remoteName, token string) error {
 	if _, _, err := runGit(ctx, repoRoot, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
-		return pushKnown(ctx, repoRoot, remoteName, "", true)
+		return pushKnown(ctx, repoRoot, remoteName, "", token, true)
 	}
 	brOut, stderr, err := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
 		return gitErr("cannot determine current branch", stderr, err)
 	}
-	return pushKnown(ctx, repoRoot, remoteName, strings.TrimSpace(brOut), false)
+	return pushKnown(ctx, repoRoot, remoteName, strings.TrimSpace(brOut), token, false)
 }
 
-func pushKnown(ctx context.Context, repoRoot, remoteName, branch string, hasUpstream bool) error {
+func pushKnown(ctx context.Context, repoRoot, remoteName, branch, token string, hasUpstream bool) error {
 	if hasUpstream {
-		if _, stderr, pErr := runGit(ctx, repoRoot, "push"); pErr != nil {
+		if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, token, "push"); pErr != nil {
 			return gitErr("git push failed", stderr, pErr)
 		}
 		return nil
@@ -664,7 +691,7 @@ func pushKnown(ctx context.Context, repoRoot, remoteName, branch string, hasUpst
 	if remote == "" {
 		remote = defaultRemoteName
 	}
-	if _, stderr, pErr := runGit(ctx, repoRoot, "push", "-u", "--", remote, branch); pErr != nil {
+	if _, stderr, pErr := runGitWithAuth(ctx, repoRoot, token, "push", "-u", "--", remote, branch); pErr != nil {
 		return gitErr("git push failed", stderr, pErr)
 	}
 	return nil
@@ -672,7 +699,7 @@ func pushKnown(ctx context.Context, repoRoot, remoteName, branch string, hasUpst
 
 // Sync performs a safe commit (if changes exist in scope) → pull --rebase → push
 // cycle, skipping pull/push gracefully when no remote is configured.
-func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string) (SyncResult, error) {
+func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message string) (SyncResult, error) {
 	st := DetectRepo(ctx, vaultPath, preferredRemote)
 	if !st.Available {
 		return SyncResult{Status: st}, ErrGitUnavailable
@@ -715,7 +742,7 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string
 	}
 
 	if st.HasUpstream {
-		if err := Pull(ctx, st.RepoRoot); err != nil {
+		if err := Pull(ctx, st.RepoRoot, token); err != nil {
 			res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 			return res, err
 		}
@@ -724,10 +751,10 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string
 	} else if st.RemoteName != "" && st.Branch != "" {
 		// If connecting to an existing non-empty remote (e.g. GitHub repo with README),
 		// fetch and integrate its matching branch before pushing.
-		_, _, _ = runGit(ctx, st.RepoRoot, "fetch", "--", st.RemoteName)
+		_, _, _ = runGitWithAuth(ctx, st.RepoRoot, token, "fetch", "--", st.RemoteName)
 		remoteRef := "refs/remotes/" + st.RemoteName + "/" + st.Branch
 		if _, _, refErr := runGit(ctx, st.RepoRoot, "show-ref", "--verify", "--quiet", remoteRef); refErr == nil {
-			if _, stderr, pErr := runGit(ctx, st.RepoRoot, "pull", "--rebase", "--autostash", "--allow-unrelated-histories", "--", st.RemoteName, st.Branch); pErr != nil {
+			if _, stderr, pErr := runGitWithAuth(ctx, st.RepoRoot, token, "pull", "--rebase", "--autostash", "--allow-unrelated-histories", "--", st.RemoteName, st.Branch); pErr != nil {
 				res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 				return res, gitErr("git pull failed", stderr, pErr)
 			}
@@ -737,7 +764,7 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string
 	}
 
 	if st.RemoteName != "" && st.Branch != "" && (!st.HasUpstream || res.Committed || st.Ahead > 0) {
-		if err := pushKnown(ctx, st.RepoRoot, st.RemoteName, st.Branch, st.HasUpstream); err != nil {
+		if err := pushKnown(ctx, st.RepoRoot, st.RemoteName, st.Branch, token, st.HasUpstream); err != nil {
 			res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 			return res, err
 		}

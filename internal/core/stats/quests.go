@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Quest describes one of today's active Daily QA Quests.
+// Quest describes a single active quest objective (daily or story).
 type Quest struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
@@ -15,6 +15,19 @@ type Quest struct {
 	Goal     int    `json:"goal"`
 	BonusXP  int    `json:"bonusXp"`
 	Done     bool   `json:"done"`
+}
+
+// StoryStage describes the user's current chapter in the multi-stage QA campaign.
+type StoryStage struct {
+	Stage       int     `json:"stage"`
+	TotalStages int     `json:"totalStages"`
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Subtitle    string  `json:"subtitle"`
+	Sprite      string  `json:"sprite"`
+	RewardXP    int     `json:"rewardXp"`
+	Quests      []Quest `json:"quests"`
+	Completed   bool    `json:"completed"`
 }
 
 // WrappedCard summarizes a shareable QA archetype card derived from stats.
@@ -109,6 +122,220 @@ func buildDailyQuests(st State, now time.Time) []Quest {
 		})
 	}
 	return out
+}
+
+type storyChapterTemplate struct {
+	id       string
+	title    string
+	subtitle string
+	sprite   string
+	rewardXP int
+	quests   []questTemplate
+}
+
+var storyChapters = []storyChapterTemplate{
+	{
+		id:       "ch-1",
+		title:    "First Footsteps",
+		subtitle: "Learn the ropes of logging, capturing, and testing.",
+		sprite:   "lvl-1",
+		rewardXP: 30,
+		quests: []questTemplate{
+			{id: "st-1-bug", title: "First Report", detail: "Log 1 bug", metric: EventBugLogged, goal: 1, bonusXP: 10},
+			{id: "st-1-shot", title: "Proof in Pixels", detail: "Attach 1 screenshot", metric: EventScreenshotAdded, goal: 1, bonusXP: 10},
+			{id: "st-1-case", title: "First Run", detail: "Execute 1 test case", metric: EventCaseExecuted, goal: 1, bonusXP: 10},
+		},
+	},
+	{
+		id:       "ch-2",
+		title:    "Connecting the Dots",
+		subtitle: "Build traceability between bugs and test cases.",
+		sprite:   "lvl-3",
+		rewardXP: 50,
+		quests: []questTemplate{
+			{id: "st-2-bugs", title: "Keen Eye", detail: "Log 5 bugs", metric: EventBugLogged, goal: 5, bonusXP: 15},
+			{id: "st-2-link", title: "Trace It Back", detail: "Link 1 bug to a test case", metric: EventBugLinked, goal: 1, bonusXP: 15},
+			{id: "st-2-close", title: "Verified Fixed", detail: "Close 3 bugs", metric: EventBugClosed, goal: 3, bonusXP: 20},
+		},
+	},
+	{
+		id:       "ch-3",
+		title:    "Maiden Voyage",
+		subtitle: "Drive a clean test pass all the way to production.",
+		sprite:   "ship-it",
+		rewardXP: 75,
+		quests: []questTemplate{
+			{id: "st-3-cases", title: "Suite Runner", detail: "Execute 15 test cases", metric: EventCaseExecuted, goal: 15, bonusXP: 20},
+			{id: "st-3-sweep", title: "All Green", detail: "Finish 1 clean sweep", metric: EventCleanSweep, goal: 1, bonusXP: 25},
+			{id: "st-3-ship", title: "Cut the Ribbon", detail: "Ship 1 release", metric: EventReleaseShipped, goal: 1, bonusXP: 35},
+		},
+	},
+	{
+		id:       "ch-4",
+		title:    "Trial by Fire",
+		subtitle: "Contain critical defects and build daily momentum.",
+		sprite:   "firefighter",
+		rewardXP: 100,
+		quests: []questTemplate{
+			{id: "st-4-crit", title: "P0 Extinguished", detail: "Close 1 critical/P0 bug", metric: EventCriticalBugClosed, goal: 1, bonusXP: 30},
+			{id: "st-4-shots", title: "Case File", detail: "Attach 10 screenshots", metric: EventScreenshotAdded, goal: 10, bonusXP: 25},
+			{id: "st-4-streak", title: "Steady Hands", detail: "Reach a 3-day streak", metric: "streak", goal: 3, bonusXP: 30},
+		},
+	},
+	{
+		id:       "ch-5",
+		title:    "Holding the Line",
+		subtitle: "Keep regressions locked down across full suites.",
+		sprite:   "lvl-7",
+		rewardXP: 150,
+		quests: []questTemplate{
+			{id: "st-5-cases", title: "Suite Veteran", detail: "Execute 50 test cases", metric: EventCaseExecuted, goal: 50, bonusXP: 40},
+			{id: "st-5-close", title: "Bug Cleaner", detail: "Close 20 bugs", metric: EventBugClosed, goal: 20, bonusXP: 45},
+			{id: "st-5-link", title: "Linked Archive", detail: "Link 5 bugs to test cases", metric: EventBugLinked, goal: 5, bonusXP: 35},
+		},
+	},
+	{
+		id:       "ch-6",
+		title:    "Eye of the Storm",
+		subtitle: "Stay calm under pressure when severity spikes.",
+		sprite:   "crisis-manager",
+		rewardXP: 200,
+		quests: []questTemplate{
+			{id: "st-6-crit", title: "Zero Meltdowns", detail: "Close 5 critical/P0 bugs", metric: EventCriticalBugClosed, goal: 5, bonusXP: 50},
+			{id: "st-6-sweep", title: "Flawless Trio", detail: "Finish 3 clean sweeps", metric: EventCleanSweep, goal: 3, bonusXP: 50},
+			{id: "st-6-streak", title: "Full Week", detail: "Reach a 7-day streak", metric: "streak", goal: 7, bonusXP: 50},
+		},
+	},
+	{
+		id:       "ch-7",
+		title:    "Unbroken Cadence",
+		subtitle: "Protect multiple launches with relentless coverage.",
+		sprite:   "lvl-10",
+		rewardXP: 275,
+		quests: []questTemplate{
+			{id: "st-7-ship", title: "Launch Veteran", detail: "Ship 5 releases", metric: EventReleaseShipped, goal: 5, bonusXP: 75},
+			{id: "st-7-bugs", title: "Defect Archive", detail: "Log 40 bugs", metric: EventBugLogged, goal: 40, bonusXP: 60},
+			{id: "st-7-cases", title: "Coverage Engine", detail: "Execute 150 test cases", metric: EventCaseExecuted, goal: 150, bonusXP: 70},
+		},
+	},
+	{
+		id:       "ch-8",
+		title:    "Hall of Legends",
+		subtitle: "The final chapter of QA mastery.",
+		sprite:   "lvl-15",
+		rewardXP: 400,
+		quests: []questTemplate{
+			{id: "st-8-close", title: "Centurion Sweep", detail: "Close 100 bugs", metric: EventBugClosed, goal: 100, bonusXP: 100},
+			{id: "st-8-ship", title: "Fleet Captain", detail: "Ship 10 releases", metric: EventReleaseShipped, goal: 10, bonusXP: 120},
+			{id: "st-8-streak", title: "Iron Discipline", detail: "Reach a 30-day streak", metric: "streak", goal: 30, bonusXP: 150},
+		},
+	},
+}
+
+func lifetimeMetricValue(st State, metric string) int {
+	switch metric {
+	case EventBugLogged:
+		return st.BugsLogged
+	case EventBugClosed:
+		return st.BugsClosed
+	case EventCriticalBugClosed:
+		return st.CriticalBugsClosed
+	case EventBugLinked:
+		return st.BugsLinked
+	case EventScreenshotAdded:
+		return st.ScreenshotsAdded
+	case EventCaseExecuted:
+		return st.CasesExecuted
+	case EventCleanSweep:
+		return st.CleanSweeps
+	case EventReleaseShipped:
+		return st.ReleasesShipped
+	case "streak":
+		return st.BestStreak
+	case "night_owl":
+		return st.NightOwlActions
+	default:
+		return 0
+	}
+}
+
+func evalChapter(st State, idx int) (StoryStage, bool) {
+	ch := storyChapters[idx]
+	quests := make([]Quest, 0, len(ch.quests))
+	allDone := true
+	for _, qt := range ch.quests {
+		cur := lifetimeMetricValue(st, qt.metric)
+		if cur > qt.goal {
+			cur = qt.goal
+		}
+		done := cur >= qt.goal
+		if !done {
+			allDone = false
+		}
+		quests = append(quests, Quest{
+			ID:       qt.id,
+			Title:    qt.title,
+			Detail:   qt.detail,
+			Metric:   qt.metric,
+			Progress: cur,
+			Goal:     qt.goal,
+			BonusXP:  qt.bonusXP,
+			Done:     done,
+		})
+	}
+	return StoryStage{
+		Stage:       idx + 1,
+		TotalStages: len(storyChapters),
+		ID:          ch.id,
+		Title:       ch.title,
+		Subtitle:    ch.subtitle,
+		Sprite:      ch.sprite,
+		RewardXP:    ch.rewardXP,
+		Quests:      quests,
+		Completed:   false,
+	}, allDone
+}
+
+// buildStoryStage returns the first incomplete story chapter, or the final
+// chapter marked Completed=true once all chapters are finished.
+func buildStoryStage(st State) StoryStage {
+	for i := range storyChapters {
+		stage, allDone := evalChapter(st, i)
+		if !allDone {
+			return stage
+		}
+	}
+	last, _ := evalChapter(st, len(storyChapters)-1)
+	last.Completed = true
+	return last
+}
+
+// applyStoryRewards awards one-time XP for completed story objectives and
+// chapters in order, stopping at the first incomplete chapter.
+func applyStoryRewards(st *State) {
+	claimed := make(map[string]bool, len(st.StoryClaimed))
+	for _, id := range st.StoryClaimed {
+		claimed[id] = true
+	}
+	for i := range storyChapters {
+		stage, allDone := evalChapter(*st, i)
+		for _, q := range stage.Quests {
+			if q.Done && !claimed[q.ID] {
+				claimed[q.ID] = true
+				st.StoryClaimed = append(st.StoryClaimed, q.ID)
+				st.XP += q.BonusXP
+			}
+		}
+		if !allDone {
+			return
+		}
+		chapterKey := "chapter:" + stage.ID
+		if !claimed[chapterKey] {
+			claimed[chapterKey] = true
+			st.StoryClaimed = append(st.StoryClaimed, chapterKey)
+			st.XP += stage.RewardXP
+		}
+	}
 }
 
 func computeWrapped(st State, lv LevelInfo, badgeCount int) WrappedCard {

@@ -9,10 +9,12 @@
   // Setup: Back up tab state
   let backupTarget = $state<"parent" | "vault">("parent");
   let backupRemoteUrl = $state("");
+  let backupToken = $state("");
 
   // Setup: Restore / Clone tab state
   let cloneUrl = $state("");
   let cloneDir = $state("");
+  let cloneToken = $state("");
 
   // Connected: Inline remote editor & history toggle
   let editingRemote = $state(false);
@@ -61,19 +63,27 @@
   async function handleConnect(): Promise<void> {
     await editorStore.saveNow();
     const url = backupRemoteUrl.trim();
-    const ok = await gitStore.connect(backupTarget, url, createGitignore, Boolean(url));
+    const ok = await gitStore.connect(
+      backupTarget,
+      url,
+      createGitignore,
+      Boolean(url),
+      backupToken.trim(),
+    );
     if (ok) {
       backupRemoteUrl = "";
+      backupToken = "";
       await vaultStore.refreshTree();
     }
   }
 
   async function handleClone(): Promise<void> {
     if (!cloneUrl.trim() || !cloneDir.trim()) return;
-    const ok = await gitStore.clone(cloneUrl.trim(), cloneDir.trim());
+    const ok = await gitStore.clone(cloneUrl.trim(), cloneDir.trim(), cloneToken.trim());
     if (ok) {
       cloneUrl = "";
       cloneDir = "";
+      cloneToken = "";
     }
   }
 
@@ -347,11 +357,37 @@
                   id="git-backup-url"
                   type="text"
                   bind:value={backupRemoteUrl}
-                  placeholder="https://github.com/you/qa-vaults.git"
+                  placeholder="git@github.com:you/qa-vaults.git or https://..."
                   class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
                   dir="ltr"
                 />
               </div>
+
+              {#if backupRemoteUrl.trim().toLowerCase().startsWith("https://")}
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-muted">
+                    <label for="git-backup-token">
+                      Personal Access Token <span class="text-subtle">(for private repos)</span>
+                    </label>
+                    {#if gitStore.config.hasToken}
+                      <span class="font-mono text-[10px] text-h2">
+                        Saved ({gitStore.config.maskedToken})
+                      </span>
+                    {/if}
+                  </div>
+                  <input
+                    id="git-backup-token"
+                    type="password"
+                    bind:value={backupToken}
+                    placeholder={gitStore.config.hasToken
+                      ? "Leave blank to use saved token"
+                      : "ghp_... (optional for public repos)"}
+                    autocomplete="off"
+                    class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                    dir="ltr"
+                  />
+                </div>
+              {/if}
 
               <div class="flex items-center justify-between pt-1">
                 <label class="flex items-center gap-2 text-[11.5px] text-muted">
@@ -385,11 +421,37 @@
                   id="git-clone-url"
                   type="text"
                   bind:value={cloneUrl}
-                  placeholder="https://github.com/you/qa-vaults.git"
+                  placeholder="git@github.com:you/qa-vaults.git or https://..."
                   class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
                   dir="ltr"
                 />
               </div>
+
+              {#if cloneUrl.trim().toLowerCase().startsWith("https://")}
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-muted">
+                    <label for="git-clone-token">
+                      Personal Access Token <span class="text-subtle">(for private repos)</span>
+                    </label>
+                    {#if gitStore.config.hasToken}
+                      <span class="font-mono text-[10px] text-h2">
+                        Saved ({gitStore.config.maskedToken})
+                      </span>
+                    {/if}
+                  </div>
+                  <input
+                    id="git-clone-token"
+                    type="password"
+                    bind:value={cloneToken}
+                    placeholder={gitStore.config.hasToken
+                      ? "Leave blank to use saved token"
+                      : "ghp_... (or use git@github.com:... SSH URL)"}
+                    autocomplete="off"
+                    class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
+                    dir="ltr"
+                  />
+                </div>
+              {/if}
 
               <div class="space-y-1">
                 <label for="git-clone-dir" class="block text-[11.5px] text-muted">

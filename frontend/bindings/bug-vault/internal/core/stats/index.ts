@@ -6,5 +6,6 @@ export type {
     LevelInfo,
     Quest,
     Snapshot,
+    StoryStage,
     WrappedCard
 } from "./models.js";

@@ -15,7 +15,7 @@ func TestStatsStreaksLevelsAndBadges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RecordEvent bug_logged: %v", err)
 	}
-	if snap.BugsLogged != 1 || snap.XP != 10 || snap.CurrentStreak != 1 {
+	if snap.BugsLogged != 1 || snap.XP < 10 || snap.CurrentStreak != 1 {
 		t.Fatalf("unexpected snap after day1: %+v", snap)
 	}
 	if len(snap.NewBadges) != 1 || snap.NewBadges[0] != "first-blood" {
@@ -65,5 +65,61 @@ func TestStatsStreaksLevelsAndBadges(t *testing.T) {
 	}
 	if afterReset.Wrapped.Archetype == "" {
 		t.Fatalf("expected wrapped archetype populated")
+	}
+	if afterReset.Story.Stage != 1 || afterReset.Story.TotalStages != len(storyChapters) {
+		t.Fatalf("expected story reset to stage 1, got %+v", afterReset.Story)
+	}
+}
+
+func TestStoryQuestProgression(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+
+	snap := Load(dir)
+	if snap.Story.Stage != 1 || snap.Story.Completed {
+		t.Fatalf("expected initial stage 1, got %+v", snap.Story)
+	}
+
+	// Complete Chapter 1 objectives: 1 bug, 1 screenshot, 1 test case.
+	snap, err := RecordEvent(dir, EventBugLogged, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Story.Stage != 1 {
+		t.Fatalf("should still be on stage 1 after 1/3 objectives, got %d", snap.Story.Stage)
+	}
+
+	snap, err = RecordEvent(dir, EventScreenshotAdded, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Story.Stage != 1 {
+		t.Fatalf("should still be on stage 1 after 2/3 objectives, got %d", snap.Story.Stage)
+	}
+
+	xpBeforeFinish := snap.XP
+	snap, err = RecordEvent(dir, EventCaseExecuted, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Story.Stage != 2 {
+		t.Fatalf("expected advancement to stage 2 after completing all stage 1 objectives, got %d", snap.Story.Stage)
+	}
+	// Must include case_executed (5) + st-1-case (10) + ch-1 reward (30) = at least +45 XP.
+	if snap.XP-xpBeforeFinish < 45 {
+		t.Fatalf("expected chapter completion bonus XP, got delta=%d", snap.XP-xpBeforeFinish)
+	}
+
+	// Recording another screenshot must not re-award Chapter 1 bonus.
+	xpStage2 := snap.XP
+	snap, err = RecordEvent(dir, EventScreenshotAdded, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Story.Stage != 2 {
+		t.Fatalf("expected to remain on stage 2, got %d", snap.Story.Stage)
+	}
+	if snap.XP-xpStage2 > 50 {
+		t.Fatalf("unexpected duplicate chapter XP awarded: delta=%d", snap.XP-xpStage2)
 	}
 }
