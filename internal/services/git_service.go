@@ -56,6 +56,53 @@ func (s *GitService) Status() (git.Status, error) {
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
 }
 
+// Clone clones an existing remote repository into targetDir (works even when
+// no vault is open yet, e.g. from the Welcome screen on a new computer) and
+// returns discovered vault folders inside it.
+func (s *GitService) Clone(url, targetDir string) (git.CloneResult, error) {
+	s.mu.Lock()
+	enabled := plugins.IsEnabled(s.dataDir, plugins.IDGit)
+	s.mu.Unlock()
+	if !enabled {
+		return git.CloneResult{}, apperr.New(apperr.KindInvalid, "Git plugin is disabled (enable it in Settings → Plugins)")
+	}
+	res, err := git.CloneAndDiscover(context.Background(), url, targetDir)
+	if err != nil {
+		return git.CloneResult{}, mapGitError(err)
+	}
+	return res, nil
+}
+
+// Connect initializes a Git repo in the active vault ("vault") or its parent
+// folder ("parent"), optionally sets the remote URL, and fetches remote refs.
+func (s *GitService) Connect(target, remoteURL string, createGitignore bool) (git.Status, error) {
+	active, cfg, err := s.requireEnabledAndVault()
+	if err != nil {
+		return git.Status{}, err
+	}
+	dir := active
+	if target == "parent" {
+		dir = filepath.Dir(active)
+	}
+	if err := git.Connect(context.Background(), dir, cfg.RemoteName, remoteURL, createGitignore); err != nil {
+		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
+	}
+	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
+}
+
+// RecentCommits returns up to limit recent commits for the active vault's repo.
+func (s *GitService) RecentCommits(limit int) ([]git.CommitInfo, error) {
+	active, _, err := s.requireEnabledAndVault()
+	if err != nil {
+		return nil, err
+	}
+	repoRoot, _, _, ok := git.FindRepoRoot(context.Background(), active)
+	if !ok {
+		return []git.CommitInfo{}, nil
+	}
+	return git.RecentCommits(context.Background(), repoRoot, limit), nil
+}
+
 // Init initializes a Git repository either inside the active vault ("vault")
 // or in its parent directory ("parent") for sharing one repo across vaults.
 func (s *GitService) Init(target string, createGitignore bool) (git.Status, error) {

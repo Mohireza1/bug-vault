@@ -53,3 +53,20 @@ export interface SyncResult {
     "summary": string;
     "status": Status;
 }
+
+export interface DiscoveredVault {
+    "name": string;
+    "path": string;
+}
+
+export interface CloneResult {
+    "repoRoot": string;
+    "repoName": string;
+    "vaults": DiscoveredVault[] | null;
+}
+
+export interface CommitInfo {
+    "hash": string;
+    "subject": string;
+    "when": string;
+}

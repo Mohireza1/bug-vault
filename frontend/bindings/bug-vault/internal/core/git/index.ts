@@ -3,7 +3,10 @@
 
 export type {
     Change,
+    CloneResult,
+    CommitInfo,
     Config,
+    DiscoveredVault,
     Status,
     SyncResult
 } from "./models.js";

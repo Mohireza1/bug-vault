@@ -162,3 +162,51 @@ func TestPerVaultRepo(t *testing.T) {
 		t.Fatalf("expected empty vaultRelPath, got %q", st.VaultRelPath)
 	}
 }
+
+func TestCloneRepo(t *testing.T) {
+	requireGit(t)
+	ctx := context.Background()
+
+	bareDir := filepath.Join(t.TempDir(), "backup.git")
+	if out, err := exec.Command("git", "init", "--bare", bareDir).CombinedOutput(); err != nil {
+		t.Fatalf("init bare: %v: %s", err, out)
+	}
+
+	// Cloning into a non-empty parent directory automatically creates a repo-named subfolder.
+	nonEmptyParent := t.TempDir()
+	if err := os.WriteFile(filepath.Join(nonEmptyParent, "existing.txt"), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := CloneAndDiscover(ctx, bareDir, nonEmptyParent)
+	if err != nil {
+		t.Fatalf("CloneAndDiscover: %v", err)
+	}
+	if res.RepoName != "backup" || len(res.Vaults) == 0 {
+		t.Fatalf("unexpected CloneResult: %+v", res)
+	}
+	st := DetectRepo(ctx, res.RepoRoot, "origin")
+	if !st.IsRepo {
+		t.Fatalf("expected cloned dir to be a git repo, got %+v", st)
+	}
+}
+
+func TestConnectOneStep(t *testing.T) {
+	requireGit(t)
+	ctx := context.Background()
+
+	bareDir := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", bareDir).CombinedOutput(); err != nil {
+		t.Fatalf("init bare: %v: %s", err, out)
+	}
+	vaultDir := filepath.Join(t.TempDir(), "my-vault")
+	if err := os.MkdirAll(vaultDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Connect(ctx, vaultDir, "origin", bareDir, true); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	st := DetectRepo(ctx, vaultDir, "origin")
+	if !st.IsRepo || st.RemoteURL != bareDir {
+		t.Fatalf("expected connected repo with remote %q, got %+v", bareDir, st)
+	}
+}

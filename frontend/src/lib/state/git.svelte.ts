@@ -1,11 +1,22 @@
-import { GitService, call, type GitConfig, type GitStatus } from "../ipc";
+import {
+  GitService,
+  call,
+  type GitCloneResult,
+  type GitCommitInfo,
+  type GitConfig,
+  type GitStatus,
+} from "../ipc";
 
 export type GitScope = "vault" | "repo";
+export type GitSetupTab = "backup" | "restore";
 
 class GitStore {
   status = $state<GitStatus | null>(null);
+  commits = $state<GitCommitInfo[]>([]);
+  cloneResult = $state<GitCloneResult | null>(null);
   config = $state<GitConfig>({ defaultScope: "vault", remoteName: "origin" });
   panelOpen = $state(false);
+  setupTab = $state<GitSetupTab>("backup");
   loading = $state(false);
   busy = $state(false);
   error = $state<string | null>(null);
@@ -14,6 +25,8 @@ class GitStore {
 
   clear(): void {
     this.status = null;
+    this.commits = [];
+    this.cloneResult = null;
     this.error = null;
     this.notice = null;
     this.panelOpen = false;
@@ -44,11 +57,24 @@ class GitStore {
     }
   }
 
+  async loadCommits(): Promise<void> {
+    if (!this.status?.isRepo) {
+      this.commits = [];
+      return;
+    }
+    try {
+      this.commits = (await call(GitService.RecentCommits(5))) ?? [];
+    } catch {
+      this.commits = [];
+    }
+  }
+
   async refresh(): Promise<void> {
     this.loading = true;
     this.error = null;
     try {
       this.status = await call(GitService.Status());
+      await this.loadCommits();
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -56,26 +82,43 @@ class GitStore {
     }
   }
 
-  async openPanel(): Promise<void> {
+  async openPanel(initialTab: GitSetupTab = "backup"): Promise<void> {
+    this.setupTab = initialTab;
     this.panelOpen = true;
     this.notice = null;
-    await Promise.all([this.loadConfig(), this.refresh()]);
+    this.error = null;
+    this.cloneResult = null;
+    await this.loadConfig();
+    if (initialTab === "backup") {
+      await this.refresh();
+    }
   }
 
   closePanel(): void {
     this.panelOpen = false;
   }
 
-  async init(target: "vault" | "parent", createGitignore = true): Promise<boolean> {
+  async connect(
+    target: "vault" | "parent",
+    remoteUrl: string,
+    createGitignore = true,
+    syncNow = false,
+  ): Promise<boolean> {
     this.busy = true;
     this.error = null;
     this.notice = null;
     try {
-      this.status = await call(GitService.Init(target, createGitignore));
-      this.notice =
-        target === "parent"
-          ? `Initialized shared Git repo in ${this.status.repoName}.`
+      this.status = await call(GitService.Connect(target, remoteUrl, createGitignore));
+      if (syncNow) {
+        const res = await call(GitService.Sync(this.scope, ""));
+        this.status = res.status;
+        this.notice = res.summary || "Connected & synced.";
+      } else {
+        this.notice = remoteUrl.trim()
+          ? `Connected ${this.status.repoName} to remote.`
           : `Initialized Git repo in ${this.status.repoName}.`;
+      }
+      await this.loadCommits();
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -83,6 +126,28 @@ class GitStore {
     } finally {
       this.busy = false;
     }
+  }
+
+  async clone(url: string, targetDir: string): Promise<boolean> {
+    this.busy = true;
+    this.error = null;
+    this.notice = null;
+    this.cloneResult = null;
+    try {
+      const res = await call(GitService.Clone(url, targetDir));
+      this.cloneResult = res;
+      this.notice = `Cloned ${res.repoName}. Pick a vault below to open it.`;
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async init(target: "vault" | "parent", createGitignore = true): Promise<boolean> {
+    return this.connect(target, "", createGitignore, false);
   }
 
   async setRemote(name: string, url: string): Promise<boolean> {
@@ -108,6 +173,7 @@ class GitStore {
     try {
       this.status = await call(GitService.Commit(this.scope, message));
       this.notice = "Changes committed.";
+      await this.loadCommits();
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -124,6 +190,7 @@ class GitStore {
     try {
       this.status = await call(GitService.Pull());
       this.notice = "Pulled latest changes.";
+      await this.loadCommits();
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -140,6 +207,7 @@ class GitStore {
     try {
       this.status = await call(GitService.Push());
       this.notice = "Pushed changes to remote.";
+      await this.loadCommits();
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -157,6 +225,7 @@ class GitStore {
       const res = await call(GitService.Sync(this.scope, message));
       this.status = res.status;
       this.notice = res.summary || "Synced.";
+      await this.loadCommits();
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);

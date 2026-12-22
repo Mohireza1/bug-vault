@@ -57,7 +57,10 @@ export type {
 export type { Plugin as PluginInfo } from "../../../bindings/bug-vault/internal/core/plugins";
 export type {
   Change as GitChange,
+  CloneResult as GitCloneResult,
+  CommitInfo as GitCommitInfo,
   Config as GitConfig,
+  DiscoveredVault as GitDiscoveredVault,
   Status as GitStatus,
   SyncResult as GitSyncResult,
 } from "../../../bindings/bug-vault/internal/core/git";

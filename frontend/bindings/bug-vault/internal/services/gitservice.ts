@@ -17,6 +17,27 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as git$0 from "../core/git/models.js";
 
 /**
+ * Clone clones an existing remote repository into targetDir and discovers vaults inside it.
+ */
+export function Clone(url: string, targetDir: string): $CancellablePromise<git$0.CloneResult> {
+    return $Call.ByName("bug-vault/internal/services.GitService.Clone", url, targetDir);
+}
+
+/**
+ * Connect initializes a Git repo in the active vault or its parent and optionally sets remoteURL.
+ */
+export function Connect(target: string, remoteURL: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
+    return $Call.ByName("bug-vault/internal/services.GitService.Connect", target, remoteURL, createGitignore);
+}
+
+/**
+ * RecentCommits returns up to limit recent commits for the active vault's repo.
+ */
+export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitInfo[] | null> {
+    return $Call.ByName("bug-vault/internal/services.GitService.RecentCommits", limit);
+}
+
+/**
  * Commit stages and commits changes either for the active vault only ("vault")
  * or across the entire enclosing repository ("repo").
  */

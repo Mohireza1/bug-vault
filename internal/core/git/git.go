@@ -76,6 +76,26 @@ type SyncResult struct {
 	Status    Status `json:"status"`
 }
 
+// DiscoveredVault is a vault folder found inside a cloned Git repository.
+type DiscoveredVault struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// CloneResult is returned by CloneAndDiscover after cloning an existing backup.
+type CloneResult struct {
+	RepoRoot string            `json:"repoRoot"`
+	RepoName string            `json:"repoName"`
+	Vaults   []DiscoveredVault `json:"vaults"`
+}
+
+// CommitInfo describes a recent commit in the enclosing repository.
+type CommitInfo struct {
+	Hash    string `json:"hash"`
+	Subject string `json:"subject"`
+	When    string `json:"when"`
+}
+
 // DefaultGitignore is written by Init when no .gitignore exists yet.
 const DefaultGitignore = `# OS & editor noise
 .DS_Store
@@ -380,6 +400,160 @@ func parsePorcelainV2Status(out string, st *Status) {
 	}
 }
 
+// repoNameFromURL extracts a clean folder name from a Git remote URL.
+func repoNameFromURL(rawURL string) string {
+	u := strings.TrimSpace(rawURL)
+	u = strings.TrimRight(u, `/\`)
+	if idx := strings.LastIndexAny(u, "/:\\"); idx >= 0 {
+		u = u[idx+1:]
+	}
+	u = strings.TrimSuffix(u, ".git")
+	u = strings.TrimSpace(u)
+	if u == "" || u == "." || u == ".." {
+		return "bug-vault-backup"
+	}
+	return u
+}
+
+// Clone clones an existing remote repository into targetDir (which must not
+// already exist or must be empty).
+func Clone(ctx context.Context, repoURL, targetDir string) error {
+	_, err := CloneAndDiscover(ctx, repoURL, targetDir)
+	return err
+}
+
+// CloneAndDiscover clones repoURL into targetDir (automatically creating a
+// repo-named subfolder if targetDir already has files) and discovers vault
+// folders inside the cloned repo so the user can open one in a single click.
+func CloneAndDiscover(ctx context.Context, repoURL, targetDir string) (CloneResult, error) {
+	url := strings.TrimSpace(repoURL)
+	if url == "" {
+		return CloneResult{}, fmt.Errorf("%w: repository URL is required", ErrInvalidInput)
+	}
+	if strings.HasPrefix(url, "-") {
+		return CloneResult{}, fmt.Errorf("%w: invalid repository URL", ErrInvalidInput)
+	}
+	cleanTarget := filepath.Clean(strings.TrimSpace(targetDir))
+	if cleanTarget == "" || cleanTarget == "." {
+		return CloneResult{}, fmt.Errorf("%w: destination folder is required", ErrInvalidInput)
+	}
+
+	dest := cleanTarget
+	if entries, err := os.ReadDir(cleanTarget); err == nil && len(entries) > 0 {
+		// User picked an existing non-empty folder (e.g. ~/Documents): clone into a named subfolder.
+		dest = filepath.Join(cleanTarget, repoNameFromURL(url))
+		if subEntries, subErr := os.ReadDir(dest); subErr == nil && len(subEntries) > 0 {
+			return CloneResult{}, fmt.Errorf("%w: folder %q already exists and is not empty", ErrInvalidInput, filepath.Base(dest))
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return CloneResult{}, fmt.Errorf("create parent dir: %w", err)
+	}
+	cloneCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	if _, stderr, err := runGit(cloneCtx, filepath.Dir(dest), "clone", "--", url, dest); err != nil {
+		return CloneResult{}, gitErr("git clone failed", stderr, err)
+	}
+
+	return CloneResult{
+		RepoRoot: dest,
+		RepoName: filepath.Base(dest),
+		Vaults:   discoverVaults(dest),
+	}, nil
+}
+
+func discoverVaults(repoRoot string) []DiscoveredVault {
+	entries, err := os.ReadDir(repoRoot)
+	if err != nil {
+		return []DiscoveredVault{{Name: filepath.Base(repoRoot), Path: repoRoot}}
+	}
+	rootHasVaultFiles := false
+	subdirs := make([]DiscoveredVault, 0, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		lower := strings.ToLower(name)
+		if name == ".bugvault" {
+			rootHasVaultFiles = true
+			continue
+		}
+		if strings.HasPrefix(name, ".") || name == "node_modules" {
+			continue
+		}
+		if e.IsDir() {
+			subdirs = append(subdirs, DiscoveredVault{
+				Name: name,
+				Path: filepath.Join(repoRoot, name),
+			})
+		} else if strings.HasSuffix(lower, ".bugs.md") || strings.HasSuffix(lower, ".cases.json") {
+			rootHasVaultFiles = true
+		}
+	}
+
+	out := make([]DiscoveredVault, 0, len(subdirs)+1)
+	if rootHasVaultFiles || len(subdirs) == 0 {
+		out = append(out, DiscoveredVault{Name: filepath.Base(repoRoot), Path: repoRoot})
+	}
+	out = append(out, subdirs...)
+	return out
+}
+
+// Connect initializes targetDir (if needed) and optionally configures remoteURL
+// in one step, fetching remote refs if the remote already has commits.
+func Connect(ctx context.Context, targetDir, remoteName, remoteURL string, createGitignore bool) error {
+	clean := filepath.Clean(strings.TrimSpace(targetDir))
+	if clean == "" || clean == "." {
+		return fmt.Errorf("%w: target directory is required", ErrInvalidInput)
+	}
+	if _, _, _, isRepo := FindRepoRoot(ctx, clean); !isRepo {
+		if err := Init(ctx, clean, createGitignore); err != nil {
+			return err
+		}
+	}
+	repoRoot, _, _, ok := FindRepoRoot(ctx, clean)
+	if !ok {
+		return ErrNotARepo
+	}
+	trimmedURL := strings.TrimSpace(remoteURL)
+	if trimmedURL == "" {
+		return nil
+	}
+	remote := strings.TrimSpace(remoteName)
+	if remote == "" {
+		remote = defaultRemoteName
+	}
+	if err := SetRemote(ctx, repoRoot, remote, trimmedURL); err != nil {
+		return err
+	}
+	// Best-effort fetch so an existing non-empty remote is known before first sync.
+	_, _, _ = runGit(ctx, repoRoot, "fetch", "--", remote)
+	return nil
+}
+
+// RecentCommits returns up to limit recent commits from repoRoot (empty on unborn HEAD).
+func RecentCommits(ctx context.Context, repoRoot string, limit int) []CommitInfo {
+	if limit <= 0 {
+		limit = 5
+	}
+	out, _, err := runGit(ctx, repoRoot, "log", "-n", strconv.Itoa(limit), "--pretty=format:%h%x1f%s%x1f%ar")
+	if err != nil {
+		return []CommitInfo{}
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	commits := make([]CommitInfo, 0, len(lines))
+	for _, line := range lines {
+		parts := strings.SplitN(line, "\x1f", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		commits = append(commits, CommitInfo{
+			Hash:    parts[0],
+			Subject: parts[1],
+			When:    parts[2],
+		})
+	}
+	return commits
+}
+
 // Init initializes a Git repository in targetDir and optionally creates a
 // default .gitignore if one does not already exist.
 func Init(ctx context.Context, targetDir string, createGitignore bool) error {
@@ -547,6 +721,19 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string
 		}
 		res.Pulled = true
 		parts = append(parts, "pulled")
+	} else if st.RemoteName != "" && st.Branch != "" {
+		// If connecting to an existing non-empty remote (e.g. GitHub repo with README),
+		// fetch and integrate its matching branch before pushing.
+		_, _, _ = runGit(ctx, st.RepoRoot, "fetch", "--", st.RemoteName)
+		remoteRef := "refs/remotes/" + st.RemoteName + "/" + st.Branch
+		if _, _, refErr := runGit(ctx, st.RepoRoot, "show-ref", "--verify", "--quiet", remoteRef); refErr == nil {
+			if _, stderr, pErr := runGit(ctx, st.RepoRoot, "pull", "--rebase", "--autostash", "--allow-unrelated-histories", "--", st.RemoteName, st.Branch); pErr != nil {
+				res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
+				return res, gitErr("git pull failed", stderr, pErr)
+			}
+			res.Pulled = true
+			parts = append(parts, "pulled")
+		}
 	}
 
 	if st.RemoteName != "" && st.Branch != "" && (!st.HasUpstream || res.Committed || st.Ahead > 0) {

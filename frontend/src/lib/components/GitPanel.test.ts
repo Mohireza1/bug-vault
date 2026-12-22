@@ -7,6 +7,9 @@ const mockGitService = vi.hoisted(() => ({
   SaveConfig: vi.fn(),
   Status: vi.fn(),
   Init: vi.fn(),
+  Connect: vi.fn(),
+  Clone: vi.fn(),
+  RecentCommits: vi.fn(),
   SetRemote: vi.fn(),
   Commit: vi.fn(),
   Pull: vi.fn(),
@@ -62,6 +65,7 @@ const sharedStatus: GitStatus = {
 describe("GitPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGitService.RecentCommits.mockResolvedValue([]);
     vaultStore.activeVault = {
       name: "project-a",
       path: "/home/qa/qa-vaults/project-a",
@@ -70,9 +74,10 @@ describe("GitPanel", () => {
     };
     gitStore.clear();
     gitStore.scope = "vault";
+    gitStore.setupTab = "backup";
   });
 
-  it("offers init in parent folder or current vault when not a git repo", async () => {
+  it("offers one-step Back up (parent or vault) and Restore/Clone when not a git repo", async () => {
     const noRepo: GitStatus = {
       ...sharedStatus,
       isRepo: false,
@@ -84,16 +89,17 @@ describe("GitPanel", () => {
       vaultChangeCount: 0,
       repoChangeCount: 0,
     };
-    mockGitService.Init.mockResolvedValue(sharedStatus);
+    mockGitService.Connect.mockResolvedValue(sharedStatus);
     gitStore.status = noRepo;
     gitStore.panelOpen = true;
 
     render(GitPanel);
-    expect(screen.getByText("Init in parent folder")).toBeTruthy();
-    expect(screen.getByText("Init in this vault")).toBeTruthy();
+    expect(screen.getByText("Parent folder")).toBeTruthy();
+    expect(screen.getByText("This vault only")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Restore \/ Clone/i })).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole("button", { name: /Init in parent folder/i }));
-    expect(mockGitService.Init).toHaveBeenCalledWith("parent", true);
+    await fireEvent.click(screen.getByRole("button", { name: /Initialize Repo/i }));
+    expect(mockGitService.Connect).toHaveBeenCalledWith("parent", "", true);
   });
 
   it("scopes changes to active vault in a shared parent repo and switches to all vaults", async () => {
@@ -101,7 +107,7 @@ describe("GitPanel", () => {
     gitStore.panelOpen = true;
 
     render(GitPanel);
-    expect(screen.getByText("Shared repo: qa-vaults")).toBeTruthy();
+    expect(screen.getByText("Shared: qa-vaults")).toBeTruthy();
     expect(screen.getByText("bugs.bugs.md")).toBeTruthy();
     expect(screen.queryByText("project-b/other.bugs.md")).toBeNull();
 
