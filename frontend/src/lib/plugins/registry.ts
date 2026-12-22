@@ -3,6 +3,10 @@ import type { QaseArchivedRun, QaseFlatCase, QaseRunMap, QaseRunStatus } from ".
 import type { RetestStatus, TestRun } from "../editor/runs";
 import QaseSettingsForm from "../components/QaseSettingsForm.svelte";
 import GitSettingsForm from "../components/GitSettingsForm.svelte";
+import GitToolbarButton from "../components/GitToolbarButton.svelte";
+import GitPanel from "../components/GitPanel.svelte";
+import StatsToolbarButton from "../components/StatsToolbarButton.svelte";
+import StatsOverlays from "../components/StatsOverlays.svelte";
 import QasePreviewView from "../components/QasePreviewView.svelte";
 import NewRunModal, { type NewRunMode } from "../components/NewRunModal.svelte";
 
@@ -58,6 +62,9 @@ export interface NewRunModalProps {
 export interface PluginUIEntry {
   defaultEnabled?: boolean;
   settingsForm?: Component<PluginSettingsProps>;
+  toolbarAction?: Component;
+  sidebarFooterAction?: Component;
+  overlay?: Component;
   runnerView?: Component<RunnerViewProps>;
   newRunModal?: Component<NewRunModalProps>;
 }
@@ -73,5 +80,13 @@ export const PLUGIN_UI_REGISTRY: Record<string, PluginUIEntry> = {
     newRunModal: NewRunModal,
   },
   qase: { settingsForm: QaseSettingsForm },
-  git: { settingsForm: GitSettingsForm },
+  git: {
+    settingsForm: GitSettingsForm,
+    toolbarAction: GitToolbarButton,
+    overlay: GitPanel,
+  },
+  "qa-stats": {
+    sidebarFooterAction: StatsToolbarButton,
+    overlay: StatsOverlays,
+  },
 };

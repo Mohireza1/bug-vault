@@ -31,6 +31,13 @@ export function GetRunsState(relPath: string): $CancellablePromise<runner$0.File
 }
 
 /**
+ * PluginID returns the plugin identifier for RunnerService.
+ */
+export function PluginID(): $CancellablePromise<string> {
+    return $Call.ByID(1124907766);
+}
+
+/**
  * SaveRunsState persists the isolated runs state for relPath atomically inside
  * <vaultPath>/.bugvault/test-runs.json.
  */

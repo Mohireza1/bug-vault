@@ -17,14 +17,14 @@
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
-		<string>0.13.1</string>
+		<string>0.13.2</string>
 		<key>CFBundleVersion</key>
-		<string>0.13.1</string>
+		<string>0.13.2</string>
 		<key>LSMinimumSystemVersion</key>
 		<string>12.0.0</string>
 		<key>NSHighResolutionCapable</key>
 		<string>true</string>
 		<key>NSHumanReadableCopyright</key>
-		<string>Copyright (c) 2026 Bug Vault contributors</string>
+		<string>Copyright (c) 2026 Mohammadreza Heydari</string>
 	</dict>
 </plist>

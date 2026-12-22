@@ -79,15 +79,15 @@ func (s *GitService) SetRemote(name, url string) (git.Status, error) {
 	if err != nil {
 		return git.Status{}, err
 	}
-	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
-	if !st.IsRepo {
-		return st, mapGitError(git.ErrNotARepo)
+	repoRoot, _, _, ok := git.FindRepoRoot(context.Background(), active)
+	if !ok {
+		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
 	if strings.TrimSpace(name) == "" {
 		name = cfg.RemoteName
 	}
-	if err := git.SetRemote(context.Background(), st.RepoRoot, name, url); err != nil {
-		return st, mapGitError(err)
+	if err := git.SetRemote(context.Background(), repoRoot, name, url); err != nil {
+		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
 }
@@ -99,15 +99,15 @@ func (s *GitService) Commit(scope, message string) (git.Status, error) {
 	if err != nil {
 		return git.Status{}, err
 	}
-	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
-	if !st.IsRepo {
-		return st, mapGitError(git.ErrNotARepo)
+	repoRoot, vaultRel, shared, ok := git.FindRepoRoot(context.Background(), active)
+	if !ok {
+		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
 	scopeRel := ""
-	if scope != git.ScopeRepo && st.IsSharedRepo {
-		scopeRel = st.VaultRelPath
+	if scope != git.ScopeRepo && shared {
+		scopeRel = vaultRel
 	}
-	if _, err := git.Commit(context.Background(), st.RepoRoot, scopeRel, message); err != nil {
+	if _, err := git.Commit(context.Background(), repoRoot, scopeRel, message); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
@@ -119,11 +119,11 @@ func (s *GitService) Pull() (git.Status, error) {
 	if err != nil {
 		return git.Status{}, err
 	}
-	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
-	if !st.IsRepo {
-		return st, mapGitError(git.ErrNotARepo)
+	repoRoot, _, _, ok := git.FindRepoRoot(context.Background(), active)
+	if !ok {
+		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
-	if err := git.Pull(context.Background(), st.RepoRoot); err != nil {
+	if err := git.Pull(context.Background(), repoRoot); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil
@@ -135,11 +135,11 @@ func (s *GitService) Push() (git.Status, error) {
 	if err != nil {
 		return git.Status{}, err
 	}
-	st := git.DetectRepo(context.Background(), active, cfg.RemoteName)
-	if !st.IsRepo {
-		return st, mapGitError(git.ErrNotARepo)
+	repoRoot, _, _, ok := git.FindRepoRoot(context.Background(), active)
+	if !ok {
+		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
-	if err := git.Push(context.Background(), st.RepoRoot, cfg.RemoteName); err != nil {
+	if err := git.Push(context.Background(), repoRoot, cfg.RemoteName); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil

@@ -6,19 +6,13 @@
   import { editorStore } from "./lib/state/editor.svelte";
   import { standardsStore } from "./lib/state/standards.svelte";
   import { pluginsStore } from "./lib/state/plugins.svelte";
-  import { gitStore } from "./lib/state/git.svelte";
-  import { statsStore } from "./lib/state/stats.svelte";
+  import { PLUGIN_UI_REGISTRY } from "./lib/plugins/registry";
   import { keybindingsStore } from "./lib/state/keybindings.svelte";
   import VaultSwitcher from "./lib/components/VaultSwitcher.svelte";
   import FileTree from "./lib/components/FileTree.svelte";
   import EditorPane from "./lib/components/EditorPane.svelte";
   import StandardsView from "./lib/components/StandardsView.svelte";
   import FinishProjectModal from "./lib/components/FinishProjectModal.svelte";
-  import GitPanel from "./lib/components/GitPanel.svelte";
-  import StatsModal from "./lib/components/StatsModal.svelte";
-  import StatsHUD from "./lib/components/StatsHUD.svelte";
-  import ShipCelebration from "./lib/components/ShipCelebration.svelte";
-  import PixelSprite from "./lib/components/PixelSprite.svelte";
   import NewVaultModal from "./lib/components/NewVaultModal.svelte";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
   import TutorialModal from "./lib/components/TutorialModal.svelte";
@@ -42,13 +36,9 @@
     const active = vaultStore.activePath;
     if (!active) {
       standardsStore.clear();
-      gitStore.clear();
       return;
     }
     void standardsStore.load();
-    if (pluginsStore.isEnabled("git")) {
-      void gitStore.refresh();
-    }
   });
 
   $effect(() => {
@@ -86,9 +76,7 @@
     });
     void Promise.all([
       vaultStore.load(),
-      pluginsStore.load().then(() => {
-        if (pluginsStore.isEnabled("qa-stats")) void statsStore.load();
-      }),
+      pluginsStore.load(),
       call(AppService.Info())
         .then((i) => (info = i))
         .catch(() => {}),
@@ -218,38 +206,12 @@
               {standardsStore.doneCount}/{standardsStore.totalCount}
             </span>
           </button>
-          {#if pluginsStore.isEnabled("git")}
-            <button
-              type="button"
-              onclick={() => void gitStore.openPanel()}
-              class="flex h-7 shrink-0 items-center gap-1 rounded bg-surface px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-text"
-              title={gitStore.status?.isRepo
-                ? `Git (${gitStore.status.branch || "HEAD"}${gitStore.status.isSharedRepo ? `, shared: ${gitStore.status.repoName}` : ""})`
-                : "Git Sync"}
-              aria-label="Open Git Sync"
-            >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="6" cy="6" r="3" />
-                <circle cx="6" cy="18" r="3" />
-                <circle cx="18" cy="12" r="3" />
-                <path d="M6 9v6M9 6h2a4 4 0 0 1 4 4" />
-              </svg>
-              {#if gitStore.status?.isRepo && gitStore.status.vaultChangeCount > 0}
-                <span class="rounded bg-accent/20 px-1 font-mono text-[10px] text-accent">
-                  {gitStore.status.vaultChangeCount}
-                </span>
-              {/if}
-            </button>
-          {/if}
+          {#each Object.entries(PLUGIN_UI_REGISTRY) as [id, entry] (id)}
+            {#if entry.toolbarAction && pluginsStore.isEnabled(id)}
+              {@const ToolbarAction = entry.toolbarAction}
+              <ToolbarAction />
+            {/if}
+          {/each}
           <button
             type="button"
             onclick={() => void standardsStore.openFinishModal()}
@@ -333,29 +295,12 @@
               <path d="M12 17h.01" />
             </svg>
           </button>
-          {#if pluginsStore.isEnabled("qa-stats")}
-            <button
-              type="button"
-              onclick={() => void statsStore.openModal()}
-              class="relative inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-              title="QA Stats & Badges"
-              aria-label="Open QA Stats and Badges"
-            >
-              <PixelSprite name="trophy" size={14} class="text-accent" />
-              {#if statsStore.snapshot && statsStore.snapshot.currentStreak > 0}
-                <span class="inline-flex items-center gap-0.5 font-mono text-[10px] text-h3">
-                  <PixelSprite name="on-a-roll" size={10} />
-                  {statsStore.snapshot.currentStreak}d
-                </span>
-              {/if}
-              {#if statsStore.hasUnreadBadge}
-                <span
-                  class="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-h2"
-                  aria-hidden="true"
-                ></span>
-              {/if}
-            </button>
-          {/if}
+          {#each Object.entries(PLUGIN_UI_REGISTRY) as [id, entry] (id)}
+            {#if entry.sidebarFooterAction && pluginsStore.isEnabled(id)}
+              {@const SidebarFooterAction = entry.sidebarFooterAction}
+              <SidebarFooterAction />
+            {/if}
+          {/each}
           <span>{info ? `v${info.version}` : ""}</span>
         </div>
         <div class="flex items-center gap-0.5" role="group" aria-label="UI scale">
@@ -486,9 +431,11 @@
 
 <NewVaultModal />
 <FinishProjectModal />
-<GitPanel />
-<StatsHUD />
-<StatsModal />
-<ShipCelebration />
+{#each Object.entries(PLUGIN_UI_REGISTRY) as [id, entry] (id)}
+  {#if entry.overlay && pluginsStore.isEnabled(id)}
+    {@const Overlay = entry.overlay}
+    <Overlay />
+  {/if}
+{/each}
 <SettingsModal {info} />
 <TutorialModal />

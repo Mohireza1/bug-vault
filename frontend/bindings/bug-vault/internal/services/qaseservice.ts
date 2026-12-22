@@ -69,6 +69,13 @@ export function ListSuites(projectCode: string): $CancellablePromise<qase$0.Suit
 }
 
 /**
+ * PluginID returns the plugin identifier for QaseService.
+ */
+export function PluginID(): $CancellablePromise<string> {
+    return $Call.ByID(4198261270);
+}
+
+/**
  * PullCases fetches suites and cases from Qase and writes them as formatted
  * *.cases.json into the active vault's targetRelPath.
  */

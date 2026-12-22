@@ -10,10 +10,24 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const defaultCommandTimeout = 30 * time.Second
+
+var (
+	gitPathOnce sync.Once
+	cachedGit   string
+	gitPathErr  error
+)
+
+func resolveGitPath() (string, error) {
+	gitPathOnce.Do(func() {
+		cachedGit, gitPathErr = exec.LookPath("git")
+	})
+	return cachedGit, gitPathErr
+}
 
 var (
 	// ErrGitUnavailable indicates the git binary could not be found on PATH.
@@ -73,12 +87,13 @@ desktop.ini
 
 // Available reports whether the git CLI is available on PATH.
 func Available() bool {
-	_, err := exec.LookPath("git")
+	_, err := resolveGitPath()
 	return err == nil
 }
 
 func runGit(ctx context.Context, dir string, args ...string) (string, string, error) {
-	if !Available() {
+	gitBin, err := resolveGitPath()
+	if err != nil {
 		return "", "", ErrGitUnavailable
 	}
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
@@ -86,13 +101,14 @@ func runGit(ctx context.Context, dir string, args ...string) (string, string, er
 		ctx, cancel = context.WithTimeout(ctx, defaultCommandTimeout)
 		defer cancel()
 	}
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, gitBin, args...)
+	hideWindow(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	return stdout.String(), stderr.String(), err
 }
 
@@ -105,6 +121,104 @@ func gitErr(action, stderr string, err error) error {
 		msg = err.Error()
 	}
 	return fmt.Errorf("%s: %s", action, msg)
+}
+
+// FindRepoRoot locates the enclosing Git repository root for vaultPath without
+// spawning git.exe in the standard `.git/` directory case. It returns
+// (repoRoot, vaultRelPath, isSharedRepo, ok).
+func FindRepoRoot(ctx context.Context, vaultPath string) (string, string, bool, bool) {
+	cleanVault := filepath.Clean(vaultPath)
+	if cleanVault == "" {
+		return "", "", false, false
+	}
+
+	dir := cleanVault
+	var repoRoot string
+	for {
+		gitEntry := filepath.Join(dir, ".git")
+		if info, err := os.Stat(gitEntry); err == nil {
+			if info.IsDir() {
+				repoRoot = dir
+			} else {
+				// Worktree or submodule (.git is a file): ask git once.
+				out, _, rErr := runGit(ctx, cleanVault, "rev-parse", "--show-toplevel")
+				if rErr == nil {
+					repoRoot = filepath.Clean(strings.TrimSpace(out))
+				}
+			}
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	if repoRoot == "" {
+		return "", "", false, false
+	}
+
+	var vaultRel string
+	var shared bool
+	if rel, relErr := filepath.Rel(repoRoot, cleanVault); relErr == nil {
+		slash := filepath.ToSlash(filepath.Clean(rel))
+		if slash != "." && slash != "" && !strings.HasPrefix(slash, "..") {
+			vaultRel = slash
+			shared = true
+		}
+	}
+	return repoRoot, vaultRel, shared, true
+}
+
+func readRemoteFromConfig(repoRoot, preferredRemote string) (string, string, bool) {
+	cfgPath := filepath.Join(repoRoot, ".git", "config")
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return "", "", false
+	}
+	remotes := map[string]string{}
+	order := make([]string, 0, 2)
+	current := ""
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section := strings.TrimSpace(line[1 : len(line)-1])
+			current = ""
+			if strings.HasPrefix(section, `remote "`) && strings.HasSuffix(section, `"`) {
+				name := strings.TrimSuffix(strings.TrimPrefix(section, `remote "`), `"`)
+				if name != "" {
+					current = name
+					order = append(order, name)
+				}
+			}
+			continue
+		}
+		if current != "" {
+			if eq := strings.IndexByte(line, '='); eq > 0 {
+				key := strings.TrimSpace(strings.ToLower(line[:eq]))
+				val := strings.TrimSpace(line[eq+1:])
+				if key == "url" && val != "" {
+					if _, exists := remotes[current]; !exists {
+						remotes[current] = val
+					}
+				}
+			}
+		}
+	}
+	if preferredRemote != "" {
+		if u, ok := remotes[preferredRemote]; ok {
+			return preferredRemote, u, true
+		}
+	}
+	for _, name := range order {
+		if u, ok := remotes[name]; ok {
+			return name, u, true
+		}
+	}
+	return "", "", true
 }
 
 // DetectRepo returns the Git status for vaultPath, automatically finding an
@@ -121,122 +235,149 @@ func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 		return st
 	}
 
-	out, _, err := runGit(ctx, cleanVault, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return st
-	}
-	repoRoot := filepath.Clean(strings.TrimSpace(out))
-	if repoRoot == "" {
+	repoRoot, vaultRel, shared, ok := FindRepoRoot(ctx, cleanVault)
+	if !ok {
 		return st
 	}
 	st.IsRepo = true
 	st.RepoRoot = repoRoot
 	st.RepoName = filepath.Base(repoRoot)
+	st.VaultRelPath = vaultRel
+	st.IsSharedRepo = shared
 
-	if rel, relErr := filepath.Rel(repoRoot, cleanVault); relErr == nil {
-		slash := filepath.ToSlash(filepath.Clean(rel))
-		if slash != "." && slash != "" && !strings.HasPrefix(slash, "..") {
-			st.VaultRelPath = slash
-			st.IsSharedRepo = true
-		}
+	// Single read-only git call for branch, upstream, ahead/behind counts, and all file changes.
+	if statusOut, _, sErr := runGit(ctx, repoRoot, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-uall"); sErr == nil {
+		parsePorcelainV2Status(statusOut, &st)
 	}
 
-	// Current branch (handles unborn HEAD cleanly).
-	if br, _, brErr := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD"); brErr == nil {
-		st.Branch = strings.TrimSpace(br)
-	} else if br, _, brErr := runGit(ctx, repoRoot, "rev-parse", "--short", "HEAD"); brErr == nil {
-		st.Branch = strings.TrimSpace(br)
-	}
-
-	// Remote detection.
+	// Read remote directly from .git/config to avoid extra subprocesses.
 	remote := strings.TrimSpace(preferredRemote)
 	if remote == "" {
 		remote = defaultRemoteName
 	}
-	if url, _, uErr := runGit(ctx, repoRoot, "remote", "get-url", "--", remote); uErr == nil {
+	if name, url, readOK := readRemoteFromConfig(repoRoot, remote); readOK {
+		st.RemoteName = name
+		st.RemoteURL = url
+	} else if url, _, uErr := runGit(ctx, repoRoot, "remote", "get-url", "--", remote); uErr == nil {
 		st.RemoteName = remote
 		st.RemoteURL = strings.TrimSpace(url)
-	} else if remotesOut, _, rErr := runGit(ctx, repoRoot, "remote"); rErr == nil {
-		for _, line := range strings.Split(remotesOut, "\n") {
-			name := strings.TrimSpace(line)
-			if name == "" {
-				continue
-			}
-			if url, _, gErr := runGit(ctx, repoRoot, "remote", "get-url", "--", name); gErr == nil {
-				st.RemoteName = name
-				st.RemoteURL = strings.TrimSpace(url)
-				break
-			}
-		}
-	}
-
-	// Upstream & ahead/behind counts.
-	if counts, _, cErr := runGit(ctx, repoRoot, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); cErr == nil {
-		parts := strings.Fields(strings.TrimSpace(counts))
-		if len(parts) == 2 {
-			st.HasUpstream = true
-			st.Ahead, _ = strconv.Atoi(parts[0])
-			st.Behind, _ = strconv.Atoi(parts[1])
-		}
-	}
-
-	// Status entries across the entire repo (so both vault and repo counts are accurate).
-	if statusOut, _, sErr := runGit(ctx, repoRoot, "status", "--porcelain=v1", "-uall"); sErr == nil {
-		st.Changes = parsePorcelainStatus(statusOut, st.VaultRelPath)
-		st.RepoChangeCount = len(st.Changes)
-		for _, ch := range st.Changes {
-			if ch.InVault {
-				st.VaultChangeCount++
-			}
-		}
 	}
 
 	return st
 }
 
-func parsePorcelainStatus(out, vaultRelPath string) []Change {
-	lines := strings.Split(out, "\n")
-	changes := make([]Change, 0, len(lines))
-	prefix := ""
-	if vaultRelPath != "" {
-		prefix = strings.TrimSuffix(vaultRelPath, "/") + "/"
+func makeChange(code, pathPart, prefix, vaultRelPath string) Change {
+	pathPart = strings.Trim(pathPart, `"`)
+	pathPart = filepath.ToSlash(pathPart)
+	inVault := true
+	vaultLocal := pathPart
+	if prefix != "" {
+		if strings.HasPrefix(pathPart, prefix) {
+			vaultLocal = strings.TrimPrefix(pathPart, prefix)
+		} else if pathPart == vaultRelPath {
+			vaultLocal = "."
+		} else {
+			inVault = false
+			vaultLocal = ""
+		}
 	}
+	return Change{
+		Path:      pathPart,
+		Status:    code,
+		InVault:   inVault,
+		VaultPath: vaultLocal,
+	}
+}
+
+func parsePorcelainV2Status(out string, st *Status) {
+	prefix := ""
+	if st.VaultRelPath != "" {
+		prefix = strings.TrimSuffix(st.VaultRelPath, "/") + "/"
+	}
+	var shortOID string
+	lines := strings.Split(out, "\n")
+	st.Changes = make([]Change, 0, len(lines))
+	st.RepoChangeCount = 0
+	st.VaultChangeCount = 0
+
 	for _, raw := range lines {
-		if len(raw) < 4 {
+		line := strings.TrimSuffix(raw, "\r")
+		if line == "" {
 			continue
 		}
-		code := strings.TrimSpace(raw[:2])
-		if code == "" {
-			code = "M"
+		if strings.HasPrefix(line, "# ") {
+			switch {
+			case strings.HasPrefix(line, "# branch.oid "):
+				oid := strings.TrimSpace(strings.TrimPrefix(line, "# branch.oid "))
+				if oid != "" && oid != "(initial)" && len(oid) >= 7 {
+					shortOID = oid[:7]
+				}
+			case strings.HasPrefix(line, "# branch.head "):
+				head := strings.TrimSpace(strings.TrimPrefix(line, "# branch.head "))
+				if head != "" && head != "(detached)" {
+					st.Branch = head
+				}
+			case strings.HasPrefix(line, "# branch.upstream "):
+				if strings.TrimSpace(strings.TrimPrefix(line, "# branch.upstream ")) != "" {
+					st.HasUpstream = true
+				}
+			case strings.HasPrefix(line, "# branch.ab "):
+				parts := strings.Fields(strings.TrimPrefix(line, "# branch.ab "))
+				if len(parts) == 2 {
+					st.Ahead, _ = strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
+					st.Behind, _ = strconv.Atoi(strings.TrimPrefix(parts[1], "-"))
+				}
+			}
+			continue
 		}
-		pathPart := strings.TrimSpace(raw[3:])
-		// Handle renames formatted as "old -> new".
-		if idx := strings.LastIndex(pathPart, " -> "); idx >= 0 {
-			pathPart = strings.TrimSpace(pathPart[idx+4:])
-		}
-		pathPart = strings.Trim(pathPart, `"`)
-		pathPart = filepath.ToSlash(pathPart)
 
-		inVault := true
-		vaultLocal := pathPart
-		if prefix != "" {
-			if strings.HasPrefix(pathPart, prefix) {
-				vaultLocal = strings.TrimPrefix(pathPart, prefix)
-			} else if pathPart == vaultRelPath {
-				vaultLocal = "."
-			} else {
-				inVault = false
-				vaultLocal = ""
+		var ch Change
+		var ok bool
+		switch line[0] {
+		case '1':
+			fields := strings.SplitN(line, " ", 9)
+			if len(fields) == 9 {
+				code := strings.Trim(fields[1], ".")
+				if code == "" {
+					code = "M"
+				}
+				ch = makeChange(code, fields[8], prefix, st.VaultRelPath)
+				ok = true
+			}
+		case '2':
+			fields := strings.SplitN(line, " ", 10)
+			if len(fields) == 10 {
+				code := strings.Trim(fields[1], ".")
+				if code == "" {
+					code = "R"
+				}
+				newPath := strings.SplitN(fields[9], "\t", 2)[0]
+				ch = makeChange(code, newPath, prefix, st.VaultRelPath)
+				ok = true
+			}
+		case 'u':
+			fields := strings.SplitN(line, " ", 11)
+			if len(fields) == 11 {
+				ch = makeChange(strings.Trim(fields[1], "."), fields[10], prefix, st.VaultRelPath)
+				ok = true
+			}
+		case '?':
+			if len(line) > 2 {
+				ch = makeChange("??", line[2:], prefix, st.VaultRelPath)
+				ok = true
 			}
 		}
-		changes = append(changes, Change{
-			Path:      pathPart,
-			Status:    code,
-			InVault:   inVault,
-			VaultPath: vaultLocal,
-		})
+		if ok {
+			st.Changes = append(st.Changes, ch)
+			st.RepoChangeCount++
+			if ch.InVault {
+				st.VaultChangeCount++
+			}
+		}
 	}
-	return changes
+	if st.Branch == "" && shortOID != "" {
+		st.Branch = shortOID
+	}
 }
 
 // Init initializes a Git repository in targetDir and optionally creates a
@@ -301,17 +442,18 @@ func Commit(ctx context.Context, repoRoot, scopeRelPath, message string) (bool, 
 		return false, gitErr("git add failed", stderr, err)
 	}
 
-	// Only commit if something is actually staged inside the chosen scope.
-	diffArgs := []string{"diff", "--cached", "--quiet", "--", stageArg}
-	if _, _, err := runGit(ctx, repoRoot, diffArgs...); err == nil {
-		return false, nil
-	}
-
 	commitArgs := []string{"commit", "-m", msg}
 	if cleanScope != "" && cleanScope != "." {
 		commitArgs = append(commitArgs, "--", cleanScope)
 	}
-	if _, stderr, err := runGit(ctx, repoRoot, commitArgs...); err != nil {
+	stdout, stderr, err := runGit(ctx, repoRoot, commitArgs...)
+	if err != nil {
+		combined := strings.ToLower(stdout + "\n" + stderr)
+		if strings.Contains(combined, "nothing to commit") ||
+			strings.Contains(combined, "nothing added to commit") ||
+			strings.Contains(combined, "no changes added to commit") {
+			return false, nil
+		}
 		return false, gitErr("git commit failed", stderr, err)
 	}
 	return true, nil
@@ -328,6 +470,17 @@ func Pull(ctx context.Context, repoRoot string) error {
 // Push pushes the current branch to its upstream (or sets upstream on remoteName).
 func Push(ctx context.Context, repoRoot, remoteName string) error {
 	if _, _, err := runGit(ctx, repoRoot, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
+		return pushKnown(ctx, repoRoot, remoteName, "", true)
+	}
+	brOut, stderr, err := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return gitErr("cannot determine current branch", stderr, err)
+	}
+	return pushKnown(ctx, repoRoot, remoteName, strings.TrimSpace(brOut), false)
+}
+
+func pushKnown(ctx context.Context, repoRoot, remoteName, branch string, hasUpstream bool) error {
+	if hasUpstream {
 		if _, stderr, pErr := runGit(ctx, repoRoot, "push"); pErr != nil {
 			return gitErr("git push failed", stderr, pErr)
 		}
@@ -337,11 +490,6 @@ func Push(ctx context.Context, repoRoot, remoteName string) error {
 	if remote == "" {
 		remote = defaultRemoteName
 	}
-	brOut, stderr, err := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD")
-	if err != nil {
-		return gitErr("cannot determine current branch", stderr, err)
-	}
-	branch := strings.TrimSpace(brOut)
 	if _, stderr, pErr := runGit(ctx, repoRoot, "push", "-u", "--", remote, branch); pErr != nil {
 		return gitErr("git push failed", stderr, pErr)
 	}
@@ -401,8 +549,8 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, message string
 		parts = append(parts, "pulled")
 	}
 
-	if st.RemoteName != "" && st.Branch != "" {
-		if err := Push(ctx, st.RepoRoot, st.RemoteName); err != nil {
+	if st.RemoteName != "" && st.Branch != "" && (!st.HasUpstream || res.Committed || st.Ahead > 0) {
+		if err := pushKnown(ctx, st.RepoRoot, st.RemoteName, st.Branch, st.HasUpstream); err != nil {
 			res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 			return res, err
 		}
