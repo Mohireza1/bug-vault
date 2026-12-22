@@ -163,30 +163,44 @@
 
   let dragBugId = $state<string | null>(null);
   let dropBugId = $state<string | null>(null);
-  let dragArmedId = $state<string | null>(null);
 
   function resetBugDrag(): void {
     dragBugId = null;
     dropBugId = null;
-    dragArmedId = null;
   }
 
-  function onBugDragStart(e: DragEvent, id: string): void {
+  function startBugReorder(e: MouseEvent, id: string): void {
+    if (e.button !== 0 || sortBy !== "manual") return;
+    e.preventDefault();
+    e.stopPropagation();
     dragSelecting = false;
     dragBugId = id;
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", id);
+    dropBugId = id;
+    dragLastClientX = e.clientX;
+    dragLastClientY = e.clientY;
+    if (dragScrollRaf === null) {
+      dragScrollRaf = requestAnimationFrame(stepDragAutoScroll);
+    }
+  }
+
+  function finishBugReorder(): void {
+    const fromId = dragBugId;
+    const targetId = dropBugId;
+    resetBugDrag();
+    if (!fromId || !targetId || fromId === targetId || sortBy !== "manual") return;
+    const fromIdx = bugs.findIndex((b) => b.id === fromId);
+    const toIdx = bugs.findIndex((b) => b.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...bugs];
+    const [moved] = next.splice(fromIdx, 1);
+    if (moved) {
+      next.splice(toIdx, 0, moved);
+      bugs = next;
+      commit();
     }
   }
 
   function onBugDragOver(e: DragEvent, id: string): void {
-    if (dragBugId) {
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      dropBugId = id;
-      return;
-    }
     if (e.dataTransfer?.types.includes("Files")) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
@@ -202,7 +216,7 @@
   }
 
   function onBugDrop(e: DragEvent, targetId: string): void {
-    if (!dragBugId && e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
       e.preventDefault();
       fileDropBugId = null;
       const files = Array.from(e.dataTransfer.files);
@@ -217,25 +231,7 @@
       return;
     }
     fileDropBugId = null;
-    if (sortBy !== "manual") return;
-    if (!dragBugId) return;
-    e.preventDefault();
-    const fromId = dragBugId;
-    resetBugDrag();
-    if (fromId === targetId) return;
-    const fromIdx = bugs.findIndex((b) => b.id === fromId);
-    const toIdx = bugs.findIndex((b) => b.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const next = [...bugs];
-    const [moved] = next.splice(fromIdx, 1);
-    if (moved) {
-      next.splice(toIdx, 0, moved);
-      bugs = next;
-      commit();
-    }
   }
-
-  const dragBugIndex = $derived(dragBugId ? bugs.findIndex((b) => b.id === dragBugId) : -1);
 
   let copiedLabel = $state<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -363,6 +359,10 @@
       }
     });
   });
+
+  const dragVisibleIndex = $derived(
+    dragBugId ? visibleBugs.findIndex((b) => b.id === dragBugId) : -1,
+  );
 
   const selectedBugs = $derived(bugs.filter((b) => selectedIds[b.id]));
   const selectedCount = $derived(selectedBugs.length);
@@ -796,7 +796,7 @@
   }
 
   function stepDragAutoScroll(): void {
-    if (!dragSelecting || !bugListEl) {
+    if ((!dragSelecting && !dragBugId) || !bugListEl) {
       dragScrollRaf = null;
       return;
     }
@@ -821,9 +821,13 @@
           ?.closest<HTMLElement>("[data-bug-id]");
         const hitId = hit?.dataset.bugId;
         if (hitId) {
-          const idx = visibleBugs.findIndex((b) => b.id === hitId);
-          if (idx !== -1 && dragAnchorIndex !== -1) {
-            applyDragRange(idx);
+          if (dragBugId) {
+            dropBugId = hitId;
+          } else {
+            const idx = visibleBugs.findIndex((b) => b.id === hitId);
+            if (idx !== -1 && dragAnchorIndex !== -1) {
+              applyDragRange(idx);
+            }
           }
         }
       }
@@ -832,13 +836,22 @@
   }
 
   function handleWindowMouseMove(e: MouseEvent): void {
-    if (!dragSelecting) return;
+    if (!dragSelecting && !dragBugId) return;
     if ((e.buttons & 1) === 0) {
       handleWindowMouseUp();
       return;
     }
     dragLastClientX = e.clientX;
     dragLastClientY = e.clientY;
+    if (dragBugId && bugListEl) {
+      const rect = bugListEl.getBoundingClientRect();
+      const probeY = Math.min(rect.bottom - 8, Math.max(rect.top + 8, e.clientY));
+      const probeX = Math.min(rect.right - 16, Math.max(rect.left + 16, e.clientX));
+      const hit = document.elementFromPoint(probeX, probeY)?.closest<HTMLElement>("[data-bug-id]");
+      if (hit?.dataset.bugId) {
+        dropBugId = hit.dataset.bugId;
+      }
+    }
     if (dragScrollRaf === null) {
       dragScrollRaf = requestAnimationFrame(stepDragAutoScroll);
     }
@@ -865,6 +878,14 @@
   }
 
   function handleCardMouseEnter(e: MouseEvent, id: string): void {
+    if (dragBugId) {
+      if ((e.buttons & 1) === 0) {
+        handleWindowMouseUp();
+        return;
+      }
+      dropBugId = id;
+      return;
+    }
     if (!dragSelecting) return;
     if ((e.buttons & 1) === 0) {
       handleWindowMouseUp();
@@ -880,10 +901,12 @@
 
   function handleWindowMouseUp(): void {
     stopDragAutoScroll();
+    if (dragBugId) {
+      finishBugReorder();
+    }
     dragSelecting = false;
     dragAnchorIndex = -1;
     dragBaseSelected = {};
-    dragArmedId = null;
   }
 
   function handleWindowPointerDown(e: PointerEvent): void {
@@ -1745,26 +1768,19 @@
         </p>
       {:else}
         <div class="space-y-1.5">
-          {#each visibleBugs as bug (bug.id)}
+          {#each visibleBugs as bug, visIdx (bug.id)}
             {@const isSelected = !!selectedIds[bug.id]}
             {@const isDraggingBug = dragBugId === bug.id}
-            {@const targetIdx = dropBugId === bug.id ? bugs.findIndex((b) => b.id === bug.id) : -1}
             {@const isDropBefore =
-              dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex > targetIdx}
+              dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex > visIdx}
             {@const isDropAfter =
-              dropBugId === bug.id && dragBugIndex !== -1 && dragBugIndex < targetIdx}
+              dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex < visIdx}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <article
               data-bug-id={bug.id}
-              draggable={sortBy === "manual" && dragArmedId === bug.id}
-              ondragstart={(e) => onBugDragStart(e, bug.id)}
               ondragover={(e) => onBugDragOver(e, bug.id)}
               ondragleave={(e) => onBugDragLeave(e, bug.id)}
               ondrop={(e) => onBugDrop(e, bug.id)}
-              ondragend={() => {
-                fileDropBugId = null;
-                resetBugDrag();
-              }}
               onmousedown={(e) => handleCardMouseDown(e, bug.id)}
               onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
               class="group rounded-md border px-2.5 py-1.5 transition-colors {isSelected
@@ -1777,14 +1793,18 @@
                 : ''} {isDropAfter ? 'border-b-2 border-b-accent' : ''}"
             >
               <div class="flex items-center gap-2">
-                <!-- Drag handle to reorder (isolated from drag-select) -->
+                <!-- Drag handle to reorder (pointer-based, isolated from drag-select) -->
                 <span
                   role="presentation"
                   data-drag-handle
-                  title="Drag to reorder"
-                  onpointerdown={() => (dragArmedId = bug.id)}
-                  onpointerup={() => (dragArmedId = null)}
-                  class="-ml-0.5 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
+                  title={sortBy === "manual"
+                    ? "Drag to reorder"
+                    : "Switch sort to Manual to reorder"}
+                  onmousedown={(e) => startBugReorder(e, bug.id)}
+                  class="-ml-0.5 flex h-5 w-3.5 shrink-0 items-center justify-center rounded text-subtle transition-opacity {sortBy ===
+                  'manual'
+                    ? 'cursor-grab opacity-35 group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing'
+                    : 'cursor-not-allowed opacity-15'}"
                 >
                   <svg
                     class="h-3.5 w-3.5"

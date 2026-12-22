@@ -48,6 +48,8 @@
     cloneTestRun,
     createEmptyRun,
     createRetestRun,
+    generateRunId,
+    legacyArchiveToRuns,
     nextRunNumber,
     scopeCasesForRun,
     type RetestStatus,
@@ -65,7 +67,6 @@
   const runStorageKey = `bugvault:qase-run:${storageScope}`;
   const historyStorageKey = `bugvault:qase-run-history:${storageScope}`;
   const bugLinkStorageKey = `bugvault:qase-bug-link:${storageScope}`;
-  const MAX_ARCHIVED_RUNS = 50;
 
   function loadBugLink(): string {
     try {
@@ -198,6 +199,7 @@
           if (st.linkedBugFile && !linkDirty) {
             linkedBugFile = st.linkedBugFile;
           }
+          absorbLegacyHistory();
         } else {
           flushRunnerState();
         }
@@ -534,14 +536,27 @@
     }
   }
 
-  function saveRunHistory(list: QaseArchivedRun[]): void {
-    const json = list.length > 0 ? JSON.stringify(list) : "";
+  function clearLegacyHistory(): void {
     try {
-      if (json) localStorage.setItem(historyStorageKey, json);
-      else localStorage.removeItem(historyStorageKey);
+      localStorage.removeItem(historyStorageKey);
     } catch {
-      // Storage may be unavailable or full.
+      // Storage may be unavailable.
     }
+  }
+
+  /**
+   * One-time migration: archived runs used to live only in this browser's localStorage.
+   * Fold them into `runs` so they persist in `.bugvault/test-runs.json` (and Git backups).
+   */
+  function absorbLegacyHistory(): void {
+    if (runHistory.length === 0) return;
+    const known = new Set(runs.map((r) => r.id));
+    const migrated = legacyArchiveToRuns(runHistory).filter((r) => !known.has(r.id));
+    runHistory = [];
+    clearLegacyHistory();
+    if (migrated.length === 0) return;
+    runs = [...runs, ...migrated];
+    scheduleRunnerSave();
   }
 
   let mode = $state<"rich" | "preview" | "source">(
@@ -861,18 +876,6 @@
     scheduleRunnerSave();
   }
 
-  function nextArchiveNumber(): number {
-    let maxNum = 0;
-    for (const run of runHistory) {
-      const match = /#(\d+)/.exec(run.label);
-      if (match) {
-        const n = Number(match[1]);
-        if (Number.isFinite(n) && n > maxNum) maxNum = n;
-      }
-    }
-    return Math.max(maxNum, runHistory.length) + 1;
-  }
-
   function archiveCurrentRun(kind: "full" | "retest"): void {
     const summary = summarizeRun(flatCases, runMap);
     if (summary.executed === 0) return;
@@ -882,18 +885,19 @@
       const id = Number(key);
       if (validIds.has(id)) pruned[id] = val;
     }
-    const nextNum = nextArchiveNumber();
-    const entry: QaseArchivedRun = {
-      id: `${Date.now()}-${nextNum}`,
-      label: kind === "retest" ? `Pass #${nextNum} (before retest)` : `Run #${nextNum}`,
+    const nextNum = nextRunNumber(runs);
+    // Archived snapshots are real runs, so they persist in .bugvault/test-runs.json and Git backups.
+    const snapshot: TestRun = {
+      id: generateRunId(),
+      name: kind === "retest" ? `Pass #${nextNum} (before retest)` : `Run #${nextNum}`,
       createdAt: new Date().toISOString(),
-      kind,
-      summary,
+      ...(activeRun?.scopeCaseIds && activeRun.scopeCaseIds.length > 0
+        ? { scopeCaseIds: [...activeRun.scopeCaseIds] }
+        : {}),
       results: cloneRunMap(pruned),
     };
-    const nextHistory = [entry, ...runHistory].slice(0, MAX_ARCHIVED_RUNS);
-    runHistory = nextHistory;
-    saveRunHistory(nextHistory);
+    runs = [...runs, snapshot];
+    scheduleRunnerSave();
   }
 
   function resetRun(): void {

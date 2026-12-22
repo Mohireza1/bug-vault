@@ -10,19 +10,17 @@
 <button
   type="button"
   onclick={() => void statsStore.openModal()}
-  class="relative inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-  title="QA Stats & Badges"
+  class="relative flex h-7 w-7 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+  title={statsStore.snapshot && statsStore.snapshot.currentStreak > 0
+    ? `QA Stats & Badges · ${statsStore.snapshot.currentStreak}d streak`
+    : "QA Stats & Badges"}
   aria-label="Open QA Stats and Badges"
 >
   <PixelSprite name="trophy" size={14} class="text-accent" />
-  {#if statsStore.snapshot && statsStore.snapshot.currentStreak > 0}
-    <span class="hidden items-center gap-0.5 font-mono text-[10px] text-h3 @[200px]:inline-flex">
-      <PixelSprite name="on-a-roll" size={10} />
-      {statsStore.snapshot.currentStreak}d
-    </span>
-  {/if}
   {#if statsStore.hasUnreadBadge}
-    <span class="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-h2" aria-hidden="true"
+    <span
+      class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-h2 ring-2 ring-sidebar"
+      aria-hidden="true"
     ></span>
   {/if}
 </button>

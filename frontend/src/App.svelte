@@ -257,13 +257,13 @@
         </div>
       {/if}
       <div
-        class="flex items-center justify-between gap-1 border-t border-border px-2 py-1 font-mono text-[10.5px] text-subtle"
+        class="flex items-center justify-between gap-2 border-t border-border px-2 py-1 font-mono text-[10.5px] text-subtle"
       >
         <div class="flex min-w-0 items-center gap-0.5">
           <button
             type="button"
             onclick={() => (uiStore.settingsOpen = true)}
-            class="rounded p-1 text-subtle transition-colors hover:bg-hover hover:text-text"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
             title="Settings (Ctrl+,)"
             aria-label="Open settings"
           >
@@ -286,7 +286,7 @@
           <button
             type="button"
             onclick={() => uiStore.openTutorial()}
-            class="rounded p-1 hover:bg-hover hover:text-text"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
             title="Tutorial (F1)"
             aria-label="Open tutorial"
           >
@@ -311,39 +311,20 @@
               <SidebarFooterAction />
             {/if}
           {/each}
-          <span class="hidden truncate pl-0.5 @[220px]:inline">
-            {info ? `v${info.version}` : ""}
-          </span>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="UI scale">
-          <button
-            type="button"
-            onclick={() => uiStore.zoomOut()}
-            class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-            title="Zoom out (Ctrl+-)"
-            aria-label="Zoom out"
-          >
-            −
-          </button>
+        {#if uiStore.percent !== 100}
           <button
             type="button"
             onclick={() => uiStore.resetZoom()}
-            class="rounded px-1 py-0.5 tabular-nums hover:bg-hover hover:text-text"
-            title="Reset zoom (Ctrl+0)"
+            class="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] text-muted tabular-nums transition-colors hover:bg-hover hover:text-text"
+            title="Reset zoom to 100% (Ctrl+0)"
             aria-label="Reset zoom, currently {uiStore.percent}%"
           >
             {uiStore.percent}%
           </button>
-          <button
-            type="button"
-            onclick={() => uiStore.zoomIn()}
-            class="rounded px-1 py-0.5 hover:bg-hover hover:text-text"
-            title="Zoom in (Ctrl++)"
-            aria-label="Zoom in"
-          >
-            +
-          </button>
-        </div>
+        {:else if info}
+          <span class="hidden truncate pr-0.5 @[200px]:inline">v{info.version}</span>
+        {/if}
       </div>
     </aside>
 
