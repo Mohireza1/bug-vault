@@ -421,8 +421,30 @@
     commit();
     void tick().then(() => {
       const card = bugListEl?.querySelector<HTMLElement>(`[data-bug-id="${entry.id}"]`);
-      card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+      scrollCardIntoList(card, false);
     });
+  }
+
+  function scrollCardIntoList(card: HTMLElement | null | undefined, center = false): void {
+    const list = bugListEl;
+    if (!list || !card) return;
+    // Scroll strictly inside bugListEl so CSS zoom on <html> and ancestor
+    // overflow:hidden containers (tab bar, header, sidebar) are never shifted.
+    const listRect = list.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const scale =
+      listRect.height > 0 && list.clientHeight > 0 ? listRect.height / list.clientHeight : 1;
+    const relTop = (cardRect.top - listRect.top) / scale;
+    const relHeight = cardRect.height / scale;
+    const relBottom = relTop + relHeight;
+    if (center) {
+      const target = list.scrollTop + relTop - (list.clientHeight - relHeight) / 2;
+      list.scrollTo?.({ top: Math.max(0, target), behavior: "smooth" });
+    } else if (relTop < 0) {
+      list.scrollTo?.({ top: Math.max(0, list.scrollTop + relTop), behavior: "smooth" });
+    } else if (relBottom > list.clientHeight) {
+      list.scrollTo?.({ top: list.scrollTop + relBottom - list.clientHeight, behavior: "smooth" });
+    }
   }
 
   function collectCaseFiles(nodes: readonly TreeNode[], out: string[] = []): string[] {
@@ -580,7 +602,7 @@
       if (firstId) {
         void tick().then(() => {
           const card = bugListEl?.querySelector<HTMLElement>(`[data-bug-id="${firstId}"]`);
-          card?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+          scrollCardIntoList(card, true);
         });
       }
     }
