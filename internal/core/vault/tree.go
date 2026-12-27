@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -326,6 +327,261 @@ func Delete(root, relPath string) error {
 	}
 	if err := os.RemoveAll(target); err != nil {
 		return fmt.Errorf("delete %q: %w", relPath, err)
+	}
+	return nil
+}
+
+// Copy copies a file or folder inside root into destDirRel (empty string means
+// the vault root). On name conflict, it appends " copy", " copy 2", etc. and
+// returns the new vault-relative slash path.
+func Copy(root, srcRel, destDirRel string) (string, error) {
+	src, err := resolveInside(root, srcRel)
+	if err != nil {
+		return "", err
+	}
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("%q: %w", srcRel, ErrNotFound)
+		}
+		return "", fmt.Errorf("stat %q: %w", srcRel, err)
+	}
+
+	destDir, destDirNorm, err := resolveDestDir(root, destDirRel)
+	if err != nil {
+		return "", err
+	}
+	srcNorm := normalizeRel(srcRel)
+	if srcInfo.IsDir() && (destDirNorm == srcNorm || strings.HasPrefix(destDirNorm, srcNorm+"/")) {
+		return "", fmt.Errorf("cannot copy %q into itself", srcRel)
+	}
+
+	baseName := filepath.Base(src)
+	newName := uniqueCopyName(destDir, baseName, srcInfo.IsDir())
+	newRel := newName
+	if destDirNorm != "" {
+		newRel = destDirNorm + "/" + newName
+	}
+	dst, err := resolveInside(root, newRel)
+	if err != nil {
+		return "", err
+	}
+
+	if srcInfo.IsDir() {
+		if err := copyDirRecursive(src, dst); err != nil {
+			return "", fmt.Errorf("copy folder %q -> %q: %w", srcRel, newRel, err)
+		}
+	} else {
+		if err := copyFile(src, dst, srcInfo.Mode().Perm()); err != nil {
+			return "", fmt.Errorf("copy file %q -> %q: %w", srcRel, newRel, err)
+		}
+	}
+	return newRel, nil
+}
+
+// Move moves a file or folder inside root into destDirRel (empty string means
+// the vault root) and returns the new vault-relative slash path.
+func Move(root, srcRel, destDirRel string) (string, error) {
+	src, err := resolveInside(root, srcRel)
+	if err != nil {
+		return "", err
+	}
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("%q: %w", srcRel, ErrNotFound)
+		}
+		return "", fmt.Errorf("stat %q: %w", srcRel, err)
+	}
+
+	_, destDirNorm, err := resolveDestDir(root, destDirRel)
+	if err != nil {
+		return "", err
+	}
+	srcNorm := normalizeRel(srcRel)
+	if srcInfo.IsDir() && (destDirNorm == srcNorm || strings.HasPrefix(destDirNorm, srcNorm+"/")) {
+		return "", fmt.Errorf("cannot move %q into itself", srcRel)
+	}
+
+	baseName := filepath.Base(src)
+	newRel := baseName
+	if destDirNorm != "" {
+		newRel = destDirNorm + "/" + baseName
+	}
+	dst, err := resolveInside(root, newRel)
+	if err != nil {
+		return "", err
+	}
+	if src == dst {
+		return newRel, nil
+	}
+	if dstInfo, err := os.Stat(dst); err == nil {
+		if !os.SameFile(srcInfo, dstInfo) {
+			return "", fmt.Errorf("%q: %w", newRel, ErrExists)
+		}
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return "", fmt.Errorf("move %q -> %q: %w", srcRel, newRel, err)
+	}
+	return newRel, nil
+}
+
+// AddToGitignore appends relPath (with a trailing "/" for directories) to the
+// vault's root .gitignore if it is not already listed. It returns true if a
+// new entry was added, or false if it was already present.
+func AddToGitignore(root, relPath string) (bool, error) {
+	target, err := resolveInside(root, relPath)
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, fmt.Errorf("%q: %w", relPath, ErrNotFound)
+		}
+		return false, fmt.Errorf("stat %q: %w", relPath, err)
+	}
+	entry := normalizeRel(relPath)
+	if info.IsDir() {
+		entry += "/"
+	}
+
+	gitignorePath := filepath.Join(filepath.Clean(root), ".gitignore")
+	existing, err := os.ReadFile(gitignorePath)
+	if err != nil && !os.IsNotExist(err) {
+		return false, fmt.Errorf("read .gitignore: %w", err)
+	}
+
+	text := strings.ReplaceAll(string(existing), "\r\n", "\n")
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == entry || trimmed == "/"+entry {
+			return false, nil
+		}
+	}
+
+	var b strings.Builder
+	b.Write(existing)
+	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		b.WriteByte('\n')
+	}
+	b.WriteString(entry)
+	b.WriteByte('\n')
+
+	if err := writeFileAtomic(gitignorePath, []byte(b.String()), 0o644); err != nil {
+		return false, fmt.Errorf("write .gitignore: %w", err)
+	}
+	return true, nil
+}
+
+func normalizeRel(relPath string) string {
+	return strings.Trim(strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/"), "/")
+}
+
+func resolveDestDir(root, destDirRel string) (string, string, error) {
+	norm := normalizeRel(destDirRel)
+	if norm == "" || norm == "." {
+		return filepath.Clean(root), "", nil
+	}
+	full, err := resolveInside(root, norm)
+	if err != nil {
+		return "", "", err
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", "", fmt.Errorf("%q: %w", destDirRel, ErrNotFound)
+		}
+		return "", "", fmt.Errorf("stat %q: %w", destDirRel, err)
+	}
+	if !info.IsDir() {
+		return "", "", fmt.Errorf("%q is not a folder", destDirRel)
+	}
+	return full, norm, nil
+}
+
+func uniqueCopyName(destDir, baseName string, isDir bool) string {
+	if _, err := os.Stat(filepath.Join(destDir, baseName)); os.IsNotExist(err) {
+		return baseName
+	}
+	stem := baseName
+	ext := ""
+	if !isDir {
+		if dot := strings.LastIndexByte(baseName, '.'); dot > 0 {
+			stem = baseName[:dot]
+			ext = baseName[dot:]
+		}
+	}
+	candidate := stem + " copy" + ext
+	if _, err := os.Stat(filepath.Join(destDir, candidate)); os.IsNotExist(err) {
+		return candidate
+	}
+	for i := 2; i < 10000; i++ {
+		candidate = fmt.Sprintf("%s copy %d%s", stem, i, ext)
+		if _, err := os.Stat(filepath.Join(destDir, candidate)); os.IsNotExist(err) {
+			return candidate
+		}
+	}
+	return fmt.Sprintf("%s copy %d%s", stem, time.Now().UnixNano(), ext)
+}
+
+func copyFile(src, dst string, perm os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+
+	if perm == 0 {
+		perm = 0o644
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
+}
+
+func copyDirRecursive(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dst, info.Mode().Perm()); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		srcPath := filepath.Join(src, entry.Name())
+		dstPath := filepath.Join(dst, entry.Name())
+		if entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		if entry.IsDir() {
+			if err := copyDirRecursive(srcPath, dstPath); err != nil {
+				return err
+			}
+			continue
+		}
+		fi, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if err := copyFile(srcPath, dstPath, fi.Mode().Perm()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -29,6 +29,22 @@ export function AddSource(dirPath: string, displayName: string): $CancellablePro
 }
 
 /**
+ * AddToGitignore appends relPath (with trailing "/" for directories) to the
+ * active vault's .gitignore file if it is not already present.
+ */
+export function AddToGitignore(relPath: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1328742500, relPath);
+}
+
+/**
+ * CopyEntry copies a file or folder inside the active vault into destDirRel
+ * (empty string for the vault root) and returns the new path and tree.
+ */
+export function CopyEntry(srcRel: string, destDirRel: string): $CancellablePromise<$models.TreeMutationResult> {
+    return $Call.ByID(3528764303, srcRel, destDirRel);
+}
+
+/**
  * CreateFile creates an empty file inside the active vault and returns the new tree.
  */
 export function CreateFile(relPath: string): $CancellablePromise<vault$0.Node[] | null> {
@@ -85,6 +101,14 @@ export function FinishProject(): $CancellablePromise<vault$0.ProjectReadiness> {
  */
 export function GetStandards(): $CancellablePromise<vault$0.StandardItem[] | null> {
     return $Call.ByID(1623515498);
+}
+
+/**
+ * MoveEntry moves a file or folder inside the active vault into destDirRel
+ * (empty string for the vault root) and returns the new path and tree.
+ */
+export function MoveEntry(srcRel: string, destDirRel: string): $CancellablePromise<$models.TreeMutationResult> {
+    return $Call.ByID(434224391, srcRel, destDirRel);
 }
 
 /**

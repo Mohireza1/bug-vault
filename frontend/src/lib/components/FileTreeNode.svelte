@@ -39,6 +39,9 @@
 
   const isExpanded = $derived(!!vaultStore.expanded[node.relPath]);
   const isSelected = $derived(vaultStore.selectedPath === node.relPath);
+  const isCut = $derived(
+    vaultStore.clipboard?.mode === "cut" && vaultStore.clipboard.path === node.relPath,
+  );
   const isTabbable = $derived(tabbablePath === node.relPath);
   const children = $derived(node.children ?? []);
   const indentPx = $derived(8 + depth * 14);
@@ -163,9 +166,9 @@
   <div
     data-tree-path={node.relPath}
     data-tree-dir={node.isDir ? "true" : "false"}
-    class="group flex h-[26px] items-center gap-1 rounded pr-1.5 text-[12.5px] transition-colors {isSelected
-      ? 'bg-surface text-text'
-      : 'text-muted hover:bg-hover/80 hover:text-text'}"
+    class="group flex h-[26px] items-center gap-1 rounded pr-1.5 text-[12.5px] transition-colors {isCut
+      ? 'opacity-50'
+      : ''} {isSelected ? 'bg-surface text-text' : 'text-muted hover:bg-hover/80 hover:text-text'}"
   >
     {#if renaming}
       <input

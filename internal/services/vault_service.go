@@ -662,6 +662,91 @@ func (s *VaultService) DeleteEntry(relPath string) ([]vault.Node, error) {
 	return tree, nil
 }
 
+// TreeMutationResult is returned by copy and move RPCs with the resulting
+// vault-relative path and the refreshed tree.
+type TreeMutationResult struct {
+	RelPath string       `json:"relPath"`
+	Tree    []vault.Node `json:"tree"`
+}
+
+// CopyEntry copies a file or folder inside the active vault into destDirRel
+// (empty string for the vault root) and returns the new path and tree.
+func (s *VaultService) CopyEntry(srcRel, destDirRel string) (TreeMutationResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := rejectSourceVirtualPath(srcRel); err != nil {
+		return TreeMutationResult{}, err
+	}
+	if destDirRel != "" {
+		if err := rejectSourceVirtualPath(destDirRel); err != nil {
+			return TreeMutationResult{}, err
+		}
+	}
+	active, err := s.requireActive()
+	if err != nil {
+		return TreeMutationResult{}, err
+	}
+	newRel, err := vault.Copy(active, srcRel, destDirRel)
+	if err != nil {
+		return TreeMutationResult{}, mapVaultError(err)
+	}
+	tree, err := vault.BuildTree(active)
+	if err != nil {
+		return TreeMutationResult{}, mapVaultError(err)
+	}
+	return TreeMutationResult{RelPath: newRel, Tree: tree}, nil
+}
+
+// MoveEntry moves a file or folder inside the active vault into destDirRel
+// (empty string for the vault root) and returns the new path and tree.
+func (s *VaultService) MoveEntry(srcRel, destDirRel string) (TreeMutationResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := rejectSourceVirtualPath(srcRel); err != nil {
+		return TreeMutationResult{}, err
+	}
+	if destDirRel != "" {
+		if err := rejectSourceVirtualPath(destDirRel); err != nil {
+			return TreeMutationResult{}, err
+		}
+	}
+	active, err := s.requireActive()
+	if err != nil {
+		return TreeMutationResult{}, err
+	}
+	newRel, err := vault.Move(active, srcRel, destDirRel)
+	if err != nil {
+		return TreeMutationResult{}, mapVaultError(err)
+	}
+	tree, err := vault.BuildTree(active)
+	if err != nil {
+		return TreeMutationResult{}, mapVaultError(err)
+	}
+	return TreeMutationResult{RelPath: newRel, Tree: tree}, nil
+}
+
+// AddToGitignore appends relPath (with trailing "/" for directories) to the
+// active vault's .gitignore file if it is not already present.
+func (s *VaultService) AddToGitignore(relPath string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := rejectSourceVirtualPath(relPath); err != nil {
+		return false, err
+	}
+	active, err := s.requireActive()
+	if err != nil {
+		return false, err
+	}
+	added, err := vault.AddToGitignore(active, relPath)
+	if err != nil {
+		return false, mapVaultError(err)
+	}
+	return added, nil
+}
+
 // ReadFile reads a file from the active vault (or a linked source) with its detected FileKind.
 func (s *VaultService) ReadFile(relPath string) (vault.FileContent, error) {
 	s.mu.Lock()

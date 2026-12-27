@@ -308,8 +308,13 @@ def test_example(page: Page) -> None:
     btn.focus();
   }
 
+  function parentDirOf(relPath: string): string {
+    const slash = relPath.lastIndexOf("/");
+    return slash > 0 ? relPath.slice(0, slash) : "";
+  }
+
   function handleTreeKey(e: KeyboardEvent): void {
-    if (e.target instanceof HTMLInputElement) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
     const items = getVisibleItems();
     if (items.length === 0) return;
@@ -319,6 +324,27 @@ def test_example(page: Page) -> None:
     const current = idx >= 0 ? items[idx] : undefined;
     const currentPath = current?.dataset.treePath;
     const isDir = current?.dataset.treeDir === "true";
+
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const key = e.key.toLowerCase();
+      if (key === "c" && currentPath && !currentPath.startsWith("@src/")) {
+        e.preventDefault();
+        vaultStore.copyEntry(currentPath);
+        return;
+      }
+      if (key === "x" && currentPath && !currentPath.startsWith("@src/")) {
+        e.preventDefault();
+        vaultStore.cutEntry(currentPath);
+        return;
+      }
+      if (key === "v" && vaultStore.clipboard) {
+        if (currentPath?.startsWith("@src/")) return;
+        e.preventDefault();
+        const destDir = !currentPath ? "" : isDir ? currentPath : parentDirOf(currentPath);
+        void vaultStore.pasteEntry(destDir);
+        return;
+      }
+    }
 
     switch (e.key) {
       case "ArrowDown":
@@ -492,6 +518,18 @@ def test_example(page: Page) -> None:
           icon: "folder",
           onSelect: () => startCreate("folder"),
         },
+        ...(vaultStore.clipboard
+          ? [
+              { kind: "separator" as const },
+              {
+                kind: "action" as const,
+                label: "Paste",
+                icon: "paste" as const,
+                shortcut: "Ctrl+V",
+                onSelect: () => void vaultStore.pasteEntry(""),
+              },
+            ]
+          : []),
         { kind: "separator" },
         {
           kind: "action",
@@ -615,6 +653,29 @@ def test_example(page: Page) -> None:
         { kind: "separator" },
         {
           kind: "action",
+          label: "Cut",
+          icon: "cut",
+          shortcut: "Ctrl+X",
+          onSelect: () => vaultStore.cutEntry(targetPath),
+        },
+        {
+          kind: "action",
+          label: "Copy",
+          icon: "copy",
+          shortcut: "Ctrl+C",
+          onSelect: () => vaultStore.copyEntry(targetPath),
+        },
+        {
+          kind: "action",
+          label: "Paste",
+          icon: "paste",
+          shortcut: "Ctrl+V",
+          disabled: !vaultStore.clipboard,
+          onSelect: () => void vaultStore.pasteEntry(targetPath),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
           label: "Open in Explorer",
           icon: "folder",
           onSelect: () => void vaultStore.openInExplorer(targetPath),
@@ -631,6 +692,19 @@ def test_example(page: Page) -> None:
           icon: "copy",
           onSelect: () => copyPath(targetPath),
         },
+        {
+          kind: "action",
+          label: "Add to sources",
+          icon: "plus",
+          onSelect: () => void vaultStore.addSource(resolveFullPath(targetPath)),
+        },
+        {
+          kind: "action",
+          label: "Add to .gitignore",
+          icon: "clear",
+          onSelect: () => void vaultStore.addToGitignore(targetPath),
+        },
+        { kind: "separator" },
         {
           kind: "action",
           label: "Rename",
@@ -666,6 +740,30 @@ def test_example(page: Page) -> None:
           void editorStore.open(targetPath);
         },
       },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Cut",
+        icon: "cut",
+        shortcut: "Ctrl+X",
+        onSelect: () => vaultStore.cutEntry(targetPath),
+      },
+      {
+        kind: "action",
+        label: "Copy",
+        icon: "copy",
+        shortcut: "Ctrl+C",
+        onSelect: () => vaultStore.copyEntry(targetPath),
+      },
+      {
+        kind: "action",
+        label: "Paste",
+        icon: "paste",
+        shortcut: "Ctrl+V",
+        disabled: !vaultStore.clipboard,
+        onSelect: () => void vaultStore.pasteEntry(parentDirOf(targetPath)),
+      },
+      { kind: "separator" },
       {
         kind: "action",
         label: "Open in Explorer",
@@ -683,6 +781,18 @@ def test_example(page: Page) -> None:
         label: "Copy relative path",
         icon: "copy",
         onSelect: () => copyPath(targetPath),
+      },
+      {
+        kind: "action",
+        label: "Add to sources",
+        icon: "plus",
+        onSelect: () => void vaultStore.addSource(resolveFullPath(targetPath)),
+      },
+      {
+        kind: "action",
+        label: "Add to .gitignore",
+        icon: "clear",
+        onSelect: () => void vaultStore.addToGitignore(targetPath),
       },
       { kind: "separator" },
       {

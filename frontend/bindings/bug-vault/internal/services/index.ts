@@ -21,6 +21,7 @@ export {
 export type {
     AppInfo,
     LogSnapshot,
+    TreeMutationResult,
     TreeSnapshot,
     VaultState
 } from "./models.js";

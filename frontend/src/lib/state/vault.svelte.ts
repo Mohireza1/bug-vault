@@ -25,6 +25,7 @@ class VaultStore {
   selectedPath = $state<string | null>(null);
   skipAutoOpen = false;
   expanded = $state<Record<string, boolean>>({});
+  clipboard = $state<{ path: string; mode: "copy" | "cut" } | null>(null);
   sourcesCopied = $state(false);
 
   loading = $state(true);
@@ -72,6 +73,7 @@ class VaultStore {
     if (switched) {
       this.selectedPath = null;
       this.expanded = {};
+      this.clipboard = null;
     }
   }
 
@@ -302,6 +304,39 @@ class VaultStore {
     }
   }
 
+  private remapPathState(oldRel: string, newRel: string): void {
+    this.onRenameEntry?.(oldRel, newRel);
+
+    if (this.selectedPath === oldRel) {
+      this.selectedPath = newRel;
+    } else if (this.selectedPath && this.selectedPath.startsWith(oldRel + "/")) {
+      this.selectedPath = newRel + this.selectedPath.slice(oldRel.length);
+    }
+
+    const nextExpanded: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(this.expanded)) {
+      if (k === oldRel) {
+        nextExpanded[newRel] = v;
+      } else if (k.startsWith(oldRel + "/")) {
+        nextExpanded[newRel + k.slice(oldRel.length)] = v;
+      } else {
+        nextExpanded[k] = v;
+      }
+    }
+    this.expanded = nextExpanded;
+
+    if (this.clipboard) {
+      if (this.clipboard.path === oldRel) {
+        this.clipboard = { ...this.clipboard, path: newRel };
+      } else if (this.clipboard.path.startsWith(oldRel + "/")) {
+        this.clipboard = {
+          ...this.clipboard,
+          path: newRel + this.clipboard.path.slice(oldRel.length),
+        };
+      }
+    }
+  }
+
   async renameEntry(oldRel: string, newName: string): Promise<boolean> {
     this.stateSeq++;
     this.error = null;
@@ -310,25 +345,7 @@ class VaultStore {
       const parts = oldRel.split("/");
       parts[parts.length - 1] = newName.trim();
       const newRel = parts.join("/");
-      this.onRenameEntry?.(oldRel, newRel);
-
-      if (this.selectedPath === oldRel) {
-        this.selectedPath = newRel;
-      } else if (this.selectedPath && this.selectedPath.startsWith(oldRel + "/")) {
-        this.selectedPath = newRel + this.selectedPath.slice(oldRel.length);
-      }
-
-      const nextExpanded: Record<string, boolean> = {};
-      for (const [k, v] of Object.entries(this.expanded)) {
-        if (k === oldRel) {
-          nextExpanded[newRel] = v;
-        } else if (k.startsWith(oldRel + "/")) {
-          nextExpanded[newRel + k.slice(oldRel.length)] = v;
-        } else {
-          nextExpanded[k] = v;
-        }
-      }
-      this.expanded = nextExpanded;
+      this.remapPathState(oldRel, newRel);
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -347,6 +364,67 @@ class VaultStore {
         (this.selectedPath && this.selectedPath.startsWith(relPath + "/"))
       ) {
         this.selectedPath = fallback;
+      }
+      if (
+        this.clipboard &&
+        (this.clipboard.path === relPath || this.clipboard.path.startsWith(relPath + "/"))
+      ) {
+        this.clipboard = null;
+      }
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  copyEntry(relPath: string): void {
+    if (!relPath || relPath.startsWith("@src/")) return;
+    this.clipboard = { path: relPath, mode: "copy" };
+  }
+
+  cutEntry(relPath: string): void {
+    if (!relPath || relPath.startsWith("@src/")) return;
+    this.clipboard = { path: relPath, mode: "cut" };
+  }
+
+  clearClipboard(): void {
+    this.clipboard = null;
+  }
+
+  async pasteEntry(destDirRel: string): Promise<boolean> {
+    const clip = this.clipboard;
+    if (!clip) return false;
+    if (destDirRel.startsWith("@src/")) return false;
+    this.stateSeq++;
+    this.error = null;
+    try {
+      if (clip.mode === "copy") {
+        const res = await call(VaultService.CopyEntry(clip.path, destDirRel));
+        this.tree = res.tree ?? [];
+        this.selectedPath = res.relPath;
+        this.expandParents(res.relPath);
+        return true;
+      }
+      const res = await call(VaultService.MoveEntry(clip.path, destDirRel));
+      this.tree = res.tree ?? [];
+      this.clipboard = null;
+      this.remapPathState(clip.path, res.relPath);
+      this.expandParents(res.relPath);
+      return true;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  async addToGitignore(relPath: string): Promise<boolean> {
+    if (!relPath || relPath.startsWith("@src/")) return false;
+    this.error = null;
+    try {
+      const added = await call(VaultService.AddToGitignore(relPath));
+      if (added) {
+        await this.refreshTree(true);
       }
       return true;
     } catch (e) {

@@ -23,6 +23,15 @@ export interface LogSnapshot {
 }
 
 /**
+ * TreeMutationResult is returned by copy and move RPCs with the resulting
+ * vault-relative path and the refreshed tree.
+ */
+export interface TreeMutationResult {
+    "relPath": string;
+    "tree": vault$0.Node[] | null;
+}
+
+/**
  * TreeSnapshot is the lightweight payload returned when refreshing only the
  * active vault file tree and linked sources (skipping protocols & templates).
  */
