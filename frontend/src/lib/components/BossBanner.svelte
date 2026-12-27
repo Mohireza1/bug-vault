@@ -27,9 +27,15 @@
   interface Props {
     relPath: string;
     bugs: BugEntry[];
+    openCount: number;
+    doneCount: number;
+    donePct: number;
+    statusFilter: "all" | "open" | "done";
+    onToggleFilter: (status: "open" | "done") => void;
   }
 
-  let { relPath, bugs }: Props = $props();
+  let { relPath, bugs, openCount, doneCount, donePct, statusFilter, onToggleFilter }: Props =
+    $props();
 
   interface FloatingNum {
     id: number;
@@ -134,8 +140,9 @@
 </script>
 
 {#if bugs.length > 0}
+  <!-- Single compact row replacing the default progress bar (zero extra vertical space stolen from bugs list). -->
   <div
-    class="relative shrink-0 overflow-hidden border-b border-border/60 bg-sidebar/60 px-5 py-2 transition-colors {fx ===
+    class="relative z-10 flex shrink-0 items-center gap-2.5 overflow-visible border-b border-border/60 bg-sidebar/55 px-5 py-1 text-[11px] transition-colors {fx ===
     'hit'
       ? 'bg-danger/10'
       : fx === 'heal'
@@ -145,112 +152,144 @@
     role="status"
     aria-label="Boss {boss.name}: {hp.current} of {hp.max} HP"
   >
-    <div class="mx-auto flex max-w-3xl items-center gap-3">
-      <!-- Boss Sprite Stage -->
-      <div class="relative flex h-14 w-14 shrink-0 items-center justify-center">
-        {#if !defeated}
-          <div class="boss-aura absolute inset-1 rounded-full" aria-hidden="true"></div>
-        {/if}
+    <!-- Compact Boss Sprite -->
+    <div
+      class="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-visible"
+      title="{boss.name} — {boss.title} ({hp.current}/{hp.max} HP)"
+    >
+      {#if !defeated}
+        <div class="boss-aura absolute inset-0 rounded-full" aria-hidden="true"></div>
+      {/if}
 
-        {#key fx === "idle" ? "idle" : fxKey}
-          <div
-            class="relative z-10 {defeated && fx !== 'slain'
-              ? ''
-              : fx === 'hit'
-                ? 'boss-hit'
-                : fx === 'heal'
-                  ? 'boss-heal'
-                  : fx === 'slain'
-                    ? 'boss-slain'
-                    : 'boss-idle'}"
-          >
-            <BossSprite {boss} size={48} {defeated} />
-          </div>
-        {/key}
-
-        {#if fx === "slain"}
-          <div class="boss-burst pointer-events-none absolute inset-0" aria-hidden="true"></div>
-        {/if}
-
-        <!-- Floating integer damage / heal numbers -->
-        {#each floats as f (f.id)}
-          <span
-            class="boss-float pointer-events-none absolute top-0 left-1/2 z-20 -translate-x-1/2 font-mono text-[13px] font-bold tabular-nums drop-shadow {f.kind ===
-            'dmg'
-              ? 'text-danger'
-              : 'text-h2'}"
-            aria-hidden="true"
-          >
-            {f.kind === "dmg" ? `-${f.amount}` : `+${f.amount}`}
-          </span>
-        {/each}
-      </div>
-
-      <!-- Boss Info & Integer HP Bar -->
-      <div class="min-w-0 flex-1 space-y-1">
-        <div class="flex items-baseline justify-between gap-2">
-          <div class="flex min-w-0 items-baseline gap-2">
-            <span
-              class="truncate text-[12.5px] font-semibold tracking-tight {defeated
-                ? 'text-subtle line-through'
-                : 'text-text'}"
-            >
-              {boss.name}
-            </span>
-            <span class="hidden truncate text-[10.5px] text-subtle sm:inline">{boss.title}</span>
-            {#if defeated}
-              <span
-                class="rounded border border-h2/40 bg-h2/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider text-h2"
-              >
-                SLAIN
-              </span>
-            {/if}
-          </div>
-
-          <span
-            class="shrink-0 font-mono text-[11px] font-medium tabular-nums {defeated
-              ? 'text-h2'
-              : hpPct <= 25
-                ? 'text-danger'
-                : 'text-muted'}"
-          >
-            {hp.current} / {hp.max} HP
-          </span>
-        </div>
-
+      {#key fx === "idle" ? "idle" : fxKey}
         <div
-          class="relative h-2.5 overflow-hidden rounded-sm border border-border bg-bg"
-          role="progressbar"
-          aria-valuenow={hp.current}
-          aria-valuemin={0}
-          aria-valuemax={hp.max}
-        >
-          {#if trailPct > hpPct}
-            <div
-              class="absolute inset-y-0 left-0 bg-h3/75 transition-[width] duration-300 ease-out"
-              style:width="{trailPct}%"
-            ></div>
-          {/if}
-          <div
-            class="relative h-full transition-[width] duration-150 {defeated
-              ? 'bg-h2/50'
+          class="relative z-10 {defeated && fx !== 'slain'
+            ? ''
+            : fx === 'hit'
+              ? 'boss-hit'
               : fx === 'heal'
-                ? 'bg-h2'
-                : hpPct <= 25
-                  ? 'bg-danger'
-                  : 'bg-danger/85'}"
-            style:width="{hpPct}%"
-          ></div>
+                ? 'boss-heal'
+                : fx === 'slain'
+                  ? 'boss-slain'
+                  : 'boss-idle'}"
+        >
+          <BossSprite {boss} size={26} {defeated} />
         </div>
-      </div>
+      {/key}
+
+      {#if fx === "slain"}
+        <div class="boss-burst pointer-events-none absolute inset-0" aria-hidden="true"></div>
+      {/if}
+
+      {#each floats as f (f.id)}
+        <span
+          class="boss-float pointer-events-none absolute -top-2 left-1/2 z-30 -translate-x-1/2 font-mono text-[11.5px] font-bold whitespace-nowrap tabular-nums drop-shadow {f.kind ===
+          'dmg'
+            ? 'text-danger'
+            : 'text-h2'}"
+          aria-hidden="true"
+        >
+          {f.kind === "dmg" ? `-${f.amount}` : `+${f.amount}`}
+        </span>
+      {/each}
     </div>
+
+    <span
+      class="hidden shrink-0 text-[11px] font-semibold tracking-tight sm:inline {defeated
+        ? 'text-subtle line-through'
+        : 'text-text'}"
+      title="{boss.name} — {boss.title}"
+    >
+      {boss.name}
+    </span>
+
+    {#if defeated}
+      <span
+        class="shrink-0 rounded border border-h2/40 bg-h2/15 px-1 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-h2"
+      >
+        SLAIN
+      </span>
+    {/if}
+
+    <!-- Integer HP Bar -->
+    <div
+      class="relative h-2 min-w-0 flex-1 overflow-hidden rounded-sm border border-border/80 bg-bg"
+      role="progressbar"
+      aria-label="{boss.name} HP"
+      aria-valuenow={hp.current}
+      aria-valuemin={0}
+      aria-valuemax={hp.max}
+    >
+      {#if trailPct > hpPct}
+        <div
+          class="absolute inset-y-0 left-0 bg-h3/75 transition-[width] duration-300 ease-out"
+          style:width="{trailPct}%"
+        ></div>
+      {/if}
+      <div
+        class="relative h-full transition-[width] duration-150 {defeated
+          ? 'bg-h2/50'
+          : fx === 'heal'
+            ? 'bg-h2'
+            : hpPct <= 25
+              ? 'bg-danger'
+              : 'bg-danger/85'}"
+        style:width="{hpPct}%"
+      ></div>
+    </div>
+
+    <span
+      class="hidden shrink-0 font-mono text-[10.5px] tabular-nums md:inline {defeated
+        ? 'text-h2'
+        : hpPct <= 25
+          ? 'text-danger'
+          : 'text-muted'}"
+    >
+      {hp.current}/{hp.max} HP
+    </span>
+
+    <!-- Inline Open / Closed / % filters -->
+    <button
+      type="button"
+      onclick={() => onToggleFilter("open")}
+      aria-pressed={statusFilter === "open"}
+      title="Filter open bugs"
+      class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
+      'open'
+        ? 'bg-danger/15 text-danger'
+        : 'text-muted'}"
+    >
+      <span class="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true"></span>
+      {openCount}
+    </button>
+
+    <button
+      type="button"
+      onclick={() => onToggleFilter("done")}
+      aria-pressed={statusFilter === "done"}
+      title="Filter closed bugs"
+      class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
+      'done'
+        ? 'bg-success/15 text-success'
+        : 'text-muted'}"
+    >
+      <span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>
+      {doneCount}
+    </button>
+
+    <span
+      class="shrink-0 font-mono text-[10.5px] text-subtle tabular-nums"
+      title="{doneCount} of {openCount + doneCount} bugs closed"
+    >
+      {donePct}%
+    </span>
   </div>
 {/if}
 
 <style>
   .boss-aura {
     background: radial-gradient(circle, var(--boss-glow) 0%, transparent 72%);
-    opacity: 0.24;
+    opacity: 0.28;
     animation: boss-pulse 2.8s ease-in-out infinite;
   }
 
@@ -288,7 +327,7 @@
       transform: translateY(0);
     }
     50% {
-      transform: translateY(-2px);
+      transform: translateY(-1.5px);
     }
   }
 
@@ -296,11 +335,11 @@
     0%,
     100% {
       opacity: 0.18;
-      transform: scale(0.92);
+      transform: scale(0.9);
     }
     50% {
-      opacity: 0.34;
-      transform: scale(1.1);
+      opacity: 0.38;
+      transform: scale(1.18);
     }
   }
 
@@ -310,16 +349,16 @@
       transform: translateX(0);
     }
     20% {
-      transform: translateX(-4px) rotate(-3deg);
+      transform: translateX(-3px) rotate(-4deg);
     }
     40% {
-      transform: translateX(4px) rotate(3deg);
+      transform: translateX(3px) rotate(4deg);
     }
     60% {
-      transform: translateX(-3px) rotate(-2deg);
+      transform: translateX(-2px) rotate(-2deg);
     }
     80% {
-      transform: translateX(2px) rotate(1deg);
+      transform: translateX(1.5px) rotate(1deg);
     }
   }
 
@@ -328,7 +367,7 @@
       transform: scale(1);
     }
     35% {
-      transform: scale(1.14) translateY(-3px);
+      transform: scale(1.18) translateY(-2px);
     }
     100% {
       transform: scale(1);
@@ -342,24 +381,24 @@
       opacity: 1;
     }
     35% {
-      transform: scale(1.18) rotate(6deg);
+      transform: scale(1.22) rotate(6deg);
       filter: brightness(1.8);
       opacity: 0.9;
     }
     100% {
-      transform: scale(0.95);
+      transform: scale(0.92);
       filter: grayscale(1);
-      opacity: 0.45;
+      opacity: 0.42;
     }
   }
 
   @keyframes boss-ring {
     0% {
-      transform: scale(0.4);
+      transform: scale(0.45);
       opacity: 0.95;
     }
     100% {
-      transform: scale(1.5);
+      transform: scale(1.65);
       opacity: 0;
     }
   }
@@ -371,11 +410,11 @@
     }
     18% {
       opacity: 1;
-      transform: translate(-50%, -6px) scale(1.12);
+      transform: translate(-50%, -4px) scale(1.12);
     }
     100% {
       opacity: 0;
-      transform: translate(-50%, -26px) scale(1);
+      transform: translate(-50%, -22px) scale(1);
     }
   }
 </style>

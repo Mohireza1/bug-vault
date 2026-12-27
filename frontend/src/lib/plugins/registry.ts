@@ -88,6 +88,11 @@ export interface NewRunModalProps {
 export interface BugBannerProps {
   relPath: string;
   bugs: BugEntry[];
+  openCount: number;
+  doneCount: number;
+  donePct: number;
+  statusFilter: "all" | "open" | "done";
+  onToggleFilter: (status: "open" | "done") => void;
 }
 
 export interface PluginUIEntry {

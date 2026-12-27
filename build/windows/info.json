@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.16.0",
-		"product_version": "0.16.0"
+		"file_version": "0.16.2",
+		"product_version": "0.16.2"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.16.0",
-			"ProductVersion": "0.16.0",
+			"FileVersion": "0.16.2",
+			"ProductVersion": "0.16.2",
 			"CompanyName": "Bug Vault contributors",
 			"FileDescription": "Write, organize and share QA bugs",
 			"LegalCopyright": "Copyright (c) 2026 Mohammadreza Heydari",

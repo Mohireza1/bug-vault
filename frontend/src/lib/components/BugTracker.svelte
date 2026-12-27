@@ -1586,72 +1586,83 @@
     {/snippet}
 
     {#if totalCount > 0}
-      {#each Object.entries(PLUGIN_UI_REGISTRY) as [pluginId, entry] (pluginId)}
-        {#if entry.bugBanner && pluginsStore.isEnabled(pluginId)}
-          {@const BugBanner = entry.bugBanner}
-          <BugBanner relPath={editorStore.file?.relPath ?? ""} {bugs} />
-        {/if}
-      {/each}
-      <div
-        class="flex shrink-0 items-center gap-2.5 border-b border-border/60 bg-sidebar/50 px-5 py-1.5 text-[11px]"
-      >
-        <button
-          type="button"
-          onclick={() => (statusFilter = statusFilter === "open" ? "all" : "open")}
-          aria-pressed={statusFilter === "open"}
-          title="Filter open bugs"
-          class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
-          'open'
-            ? 'bg-danger/15 text-danger'
-            : 'text-muted'}"
-        >
-          <span class="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true"></span>
+      {@const ActiveBossBanner = pluginsStore.isEnabled("boss-fight")
+        ? PLUGIN_UI_REGISTRY["boss-fight"]?.bugBanner
+        : undefined}
+      {#if ActiveBossBanner}
+        <ActiveBossBanner
+          relPath={editorStore.file?.relPath ?? ""}
+          {bugs}
           {openCount}
-        </button>
-
-        <div
-          class="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg"
-          role="progressbar"
-          aria-label="Bugs resolved"
-          aria-valuenow={doneCount}
-          aria-valuemin={0}
-          aria-valuemax={totalCount}
-        >
-          {#if doneCount > 0}
-            <div
-              class="h-full bg-success transition-[width] duration-300"
-              style:width="{donePct}%"
-            ></div>
-          {/if}
-          {#if openCount > 0}
-            <div
-              class="h-full bg-danger/55 transition-[width] duration-300"
-              style:width="{100 - donePct}%"
-            ></div>
-          {/if}
-        </div>
-
-        <button
-          type="button"
-          onclick={() => (statusFilter = statusFilter === "done" ? "all" : "done")}
-          aria-pressed={statusFilter === "done"}
-          title="Filter closed bugs"
-          class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
-          'done'
-            ? 'bg-success/15 text-success'
-            : 'text-muted'}"
-        >
-          <span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>
           {doneCount}
-        </button>
-
-        <span
-          class="shrink-0 font-mono text-[10.5px] text-subtle tabular-nums"
-          title="{doneCount} of {totalCount} bugs closed"
+          {donePct}
+          {statusFilter}
+          onToggleFilter={(target) => {
+            statusFilter = statusFilter === target ? "all" : target;
+          }}
+        />
+      {:else}
+        <div
+          class="flex shrink-0 items-center gap-2.5 border-b border-border/60 bg-sidebar/50 px-5 py-1.5 text-[11px]"
         >
-          {donePct}%
-        </span>
-      </div>
+          <button
+            type="button"
+            onclick={() => (statusFilter = statusFilter === "open" ? "all" : "open")}
+            aria-pressed={statusFilter === "open"}
+            title="Filter open bugs"
+            class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
+            'open'
+              ? 'bg-danger/15 text-danger'
+              : 'text-muted'}"
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true"></span>
+            {openCount}
+          </button>
+
+          <div
+            class="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg"
+            role="progressbar"
+            aria-label="Bugs resolved"
+            aria-valuenow={doneCount}
+            aria-valuemin={0}
+            aria-valuemax={totalCount}
+          >
+            {#if doneCount > 0}
+              <div
+                class="h-full bg-success transition-[width] duration-300"
+                style:width="{donePct}%"
+              ></div>
+            {/if}
+            {#if openCount > 0}
+              <div
+                class="h-full bg-danger/55 transition-[width] duration-300"
+                style:width="{100 - donePct}%"
+              ></div>
+            {/if}
+          </div>
+
+          <button
+            type="button"
+            onclick={() => (statusFilter = statusFilter === "done" ? "all" : "done")}
+            aria-pressed={statusFilter === "done"}
+            title="Filter closed bugs"
+            class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono tabular-nums transition-colors hover:bg-hover {statusFilter ===
+            'done'
+              ? 'bg-success/15 text-success'
+              : 'text-muted'}"
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>
+            {doneCount}
+          </button>
+
+          <span
+            class="shrink-0 font-mono text-[10.5px] text-subtle tabular-nums"
+            title="{doneCount} of {totalCount} bugs closed"
+          >
+            {donePct}%
+          </span>
+        </div>
+      {/if}
     {/if}
 
     {#if uiStore.bugAddPosition === "top"}
