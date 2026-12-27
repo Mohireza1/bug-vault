@@ -152,18 +152,19 @@
     role="status"
     aria-label="Boss {boss.name}: {hp.current} of {hp.max} HP"
   >
-    <!-- Compact Boss Sprite -->
+    <!-- Compact Boss Sprite (scales up sharply on hover without bloating bar height) -->
     <div
-      class="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-visible"
+      class="group/boss relative flex h-11 w-11 shrink-0 items-center justify-center overflow-visible"
       title="{boss.name} — {boss.title} ({hp.current}/{hp.max} HP)"
     >
       {#if !defeated}
-        <div class="boss-aura absolute inset-0 rounded-full" aria-hidden="true"></div>
+        <div class="boss-aura absolute -inset-0.5 rounded-full" aria-hidden="true"></div>
       {/if}
 
       {#key fx === "idle" ? "idle" : fxKey}
         <div
-          class="relative z-10 {defeated && fx !== 'slain'
+          class="relative z-10 transition-transform duration-150 group-hover/boss:scale-125 {defeated &&
+          fx !== 'slain'
             ? ''
             : fx === 'hit'
               ? 'boss-hit'
@@ -173,7 +174,7 @@
                   ? 'boss-slain'
                   : 'boss-idle'}"
         >
-          <BossSprite {boss} size={26} {defeated} />
+          <BossSprite {boss} size={44} {defeated} />
         </div>
       {/key}
 
@@ -183,7 +184,7 @@
 
       {#each floats as f (f.id)}
         <span
-          class="boss-float pointer-events-none absolute -top-2 left-1/2 z-30 -translate-x-1/2 font-mono text-[11.5px] font-bold whitespace-nowrap tabular-nums drop-shadow {f.kind ===
+          class="boss-float pointer-events-none absolute top-0 left-1/2 z-30 -translate-x-1/2 font-mono text-[13px] font-bold whitespace-nowrap tabular-nums drop-shadow {f.kind ===
           'dmg'
             ? 'text-danger'
             : 'text-h2'}"
