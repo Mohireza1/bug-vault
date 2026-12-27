@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bug-vault/internal/platform"
 )
 
 const (
@@ -107,43 +109,12 @@ func loadRunsStore(vaultPath string) (map[string]FileRunsState, error) {
 }
 
 func saveRunsStore(vaultPath string, store map[string]FileRunsState) error {
-	p := runsStorePath(vaultPath)
-	dir := filepath.Dir(p)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	b, err := json.MarshalIndent(store, "", "  ")
 	if err != nil {
 		return err
 	}
 	b = append(b, '\n')
-	tmp, err := os.CreateTemp(dir, "test-runs-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if _, err := tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, p); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return platform.WriteFileAtomic(runsStorePath(vaultPath), b, 0o600)
 }
 
 // LoadFileRuns returns the isolated runs state for relPath.

@@ -6,8 +6,6 @@ export type {
     Project,
     PushRunSummary,
     ResultInput,
-    RunSidecarEntry,
-    RunSummary,
     StepResultInput,
     SuiteSummary,
     SyncApplyResult,

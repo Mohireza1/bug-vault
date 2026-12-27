@@ -228,6 +228,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	walkSuites = func(list []qase.ExportSuite, parentID int64) error {
 		for i := range list {
 			su := &list[i]
+			if qase.IsUnassignedContainer(*su, baseline.RootSuiteID) {
+				continue
+			}
 			prev, exists := baseline.Suites[su.ID]
 			effParent := parentID
 			if effParent == 0 && baseline.RootSuiteID > 0 && (!exists || su.ID != baseline.RootSuiteID) {
@@ -253,26 +256,19 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 					suiteIDMap[oldSuiteID] = newID
 				}
 				su.ID = newID
-				partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
-					Suites: []qase.ExportSuite{{ID: newID, Title: su.Title, Description: su.Description, Preconditions: su.Preconditions}},
-				})
-				if sb, ok := partial.Suites[newID]; ok {
-					sb.ParentID = effParent
-					baseline.Suites[newID] = sb
-				}
+				baseline.Suites[newID] = qase.NewSuiteBaseline(*su, effParent)
 				mutated = true
 				res.SuitesCreated++
 			} else if updateSetSuite[oldSuiteID] {
-				if uErr := client.UpdateSuite(ctx, project, oldSuiteID, *su, effParent); uErr != nil {
+				// Avoid self-parenting or reparenting the pulled root sub-suite.
+				patchParent := effParent
+				if oldSuiteID == baseline.RootSuiteID && baseline.RootSuiteID > 0 {
+					patchParent = -1
+				}
+				if uErr := client.UpdateSuite(ctx, project, oldSuiteID, *su, patchParent); uErr != nil {
 					return uErr
 				}
-				partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
-					Suites: []qase.ExportSuite{{ID: oldSuiteID, Title: su.Title, Description: su.Description, Preconditions: su.Preconditions}},
-				})
-				if sb, ok := partial.Suites[oldSuiteID]; ok {
-					sb.ParentID = effParent
-					baseline.Suites[oldSuiteID] = sb
-				}
+				baseline.Suites[oldSuiteID] = qase.NewSuiteBaseline(*su, effParent)
 				mutated = true
 				res.SuitesUpdated++
 			}

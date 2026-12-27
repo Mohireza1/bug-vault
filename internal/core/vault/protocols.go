@@ -98,9 +98,11 @@ func SaveCustomProtocol(dataDir string, p Protocol) ([]Protocol, error) {
 	if id == "" {
 		id = "protocol"
 	}
-	for _, bi := range BuiltInProtocols() {
-		if bi.ID == id {
-			return nil, fmt.Errorf("%q: %w", id, ErrBuiltinProtocol)
+	if !isNew {
+		for _, bi := range BuiltInProtocols() {
+			if bi.ID == id {
+				return nil, fmt.Errorf("%q: %w", id, ErrBuiltinProtocol)
+			}
 		}
 	}
 

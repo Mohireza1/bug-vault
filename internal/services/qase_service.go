@@ -219,6 +219,8 @@ func (s *QaseService) PullCases(projectCode string, rootSuiteID int64, targetRel
 		return "", apperr.New(apperr.KindIO, err.Error())
 	}
 	text := string(b) + "\n"
+	qaseSyncExecMu.Lock()
+	defer qaseSyncExecMu.Unlock()
 	if err := vault.WriteFile(active, targetRelPath, text); err != nil {
 		return "", mapVaultError(err)
 	}
@@ -410,47 +412,6 @@ func (s *QaseService) resolvePushAttachments(ctx context.Context, client *qase.C
 	return nil
 }
 
-// GetRunState returns the portable runner progress and linked bug file for
-// relPath from <activeVault>/.bugvault/qase-runs.json.
-func (s *QaseService) GetRunState(relPath string) (qase.RunSidecarEntry, error) {
-	s.mu.Lock()
-	active := vault.LoadRegistry(s.dataDir).ActivePath
-	s.mu.Unlock()
-	if active == "" {
-		return qase.RunSidecarEntry{}, nil
-	}
-	entry, _ := qase.LoadRunState(active, relPath)
-	return entry, nil
-}
-
-// SaveRunState persists the runner progress and linked bug file for relPath
-// atomically in <activeVault>/.bugvault/qase-runs.json.
-func (s *QaseService) SaveRunState(relPath string, entry qase.RunSidecarEntry) error {
-	s.mu.Lock()
-	active := vault.LoadRegistry(s.dataDir).ActivePath
-	s.mu.Unlock()
-	if active == "" {
-		return apperr.New(apperr.KindNotFound, "no active vault")
-	}
-	if err := qase.SaveRunState(active, relPath, entry); err != nil {
-		return mapVaultError(err)
-	}
-	return nil
-}
-
-// ListRuns returns existing test runs for a Qase project code.
-func (s *QaseService) ListRuns(projectCode string) ([]qase.RunSummary, error) {
-	client, err := s.newClient()
-	if err != nil {
-		return nil, err
-	}
-	list, err := client.ListRuns(context.Background(), projectCode)
-	if err != nil {
-		return nil, mapQaseError(err)
-	}
-	return list, nil
-}
-
 // PushRun pushes runner results to an existing run (if runID > 0) or creates a
 // new Qase test run titled runTitle first.
 func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results []qase.ResultInput) (qase.PushRunSummary, error) {
@@ -464,6 +425,17 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 	if len(results) == 0 {
 		return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "no executed test results to push")
 	}
+	// Filter out unsynced local-only cases (case_id <= 0) before uploading attachments or pushing.
+	validResults := make([]qase.ResultInput, 0, len(results))
+	for _, r := range results {
+		if r.CaseID > 0 {
+			validResults = append(validResults, r)
+		}
+	}
+	if len(validResults) == 0 {
+		return qase.PushRunSummary{}, apperr.New(apperr.KindInvalid, "results contain no valid Qase case IDs (sync new cases to Qase first)")
+	}
+	results = validResults
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	// Upload and validate attachments BEFORE creating a new Qase run so any

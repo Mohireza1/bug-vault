@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,6 +61,10 @@ type Status struct {
 	VaultRelPath      string            `json:"vaultRelPath"`
 	IsSharedRepo      bool              `json:"isSharedRepo"`
 	Branch            string            `json:"branch"`
+	Detached          bool              `json:"detached"`
+	Unborn            bool              `json:"unborn"`
+	HasConflicts      bool              `json:"hasConflicts"`
+	InRebaseOrMerge   bool              `json:"inRebaseOrMerge"`
 	RemoteName        string            `json:"remoteName"`
 	RemoteURL         string            `json:"remoteUrl"`
 	HasUpstream       bool              `json:"hasUpstream"`
@@ -433,8 +438,12 @@ func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 		st.RepoVaults = discoverVaults(repoRoot)
 	}
 
+	// Detect in-progress rebase or merge so Commit/Sync never stage conflict markers.
+	st.InRebaseOrMerge = isRebaseOrMergeInProgress(repoRoot)
+
 	// Single read-only git call for branch, upstream, ahead/behind counts, and all file changes.
-	if statusOut, _, sErr := runGit(ctx, repoRoot, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-uall"); sErr == nil {
+	// core.quotePath=false keeps Persian/Unicode filenames unescaped for UTF-8 prefix matching.
+	if statusOut, _, sErr := runGit(ctx, repoRoot, "--no-optional-locks", "-c", "core.quotePath=false", "status", "--porcelain=v2", "--branch", "-uall"); sErr == nil {
 		parsePorcelainV2Status(statusOut, &st)
 	}
 
@@ -468,13 +477,34 @@ func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 	return st
 }
 
+func isRebaseOrMergeInProgress(repoRoot string) bool {
+	gitDir := filepath.Join(repoRoot, ".git")
+	for _, marker := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD"} {
+		if _, err := os.Stat(filepath.Join(gitDir, marker)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func makeChange(code, pathPart, prefix, vaultRelPath string) Change {
 	pathPart = strings.Trim(pathPart, `"`)
 	pathPart = filepath.ToSlash(pathPart)
 	inVault := true
 	vaultLocal := pathPart
 	if prefix != "" {
-		if strings.HasPrefix(pathPart, prefix) {
+		if runtime.GOOS == "windows" {
+			lowerPath := strings.ToLower(pathPart)
+			lowerPrefix := strings.ToLower(prefix)
+			if strings.HasPrefix(lowerPath, lowerPrefix) {
+				vaultLocal = pathPart[len(prefix):]
+			} else if strings.EqualFold(pathPart, vaultRelPath) {
+				vaultLocal = "."
+			} else {
+				inVault = false
+				vaultLocal = ""
+			}
+		} else if strings.HasPrefix(pathPart, prefix) {
 			vaultLocal = strings.TrimPrefix(pathPart, prefix)
 		} else if pathPart == vaultRelPath {
 			vaultLocal = "."
@@ -511,12 +541,16 @@ func parsePorcelainV2Status(out string, st *Status) {
 			switch {
 			case strings.HasPrefix(line, "# branch.oid "):
 				oid := strings.TrimSpace(strings.TrimPrefix(line, "# branch.oid "))
-				if oid != "" && oid != "(initial)" && len(oid) >= 7 {
+				if oid == "(initial)" {
+					st.Unborn = true
+				} else if oid != "" && len(oid) >= 7 {
 					shortOID = oid[:7]
 				}
 			case strings.HasPrefix(line, "# branch.head "):
 				head := strings.TrimSpace(strings.TrimPrefix(line, "# branch.head "))
-				if head != "" && head != "(detached)" {
+				if head == "(detached)" {
+					st.Detached = true
+				} else if head != "" {
 					st.Branch = head
 				}
 			case strings.HasPrefix(line, "# branch.upstream "):
@@ -558,6 +592,7 @@ func parsePorcelainV2Status(out string, st *Status) {
 				ok = true
 			}
 		case 'u':
+			st.HasConflicts = true
 			fields := strings.SplitN(line, " ", 11)
 			if len(fields) == 11 {
 				ch = makeChange(strings.Trim(fields[1], "."), fields[10], prefix, st.VaultRelPath)
@@ -821,9 +856,20 @@ func SetRemote(ctx context.Context, repoRoot, name, url string) error {
 // Commit stages changes in scopeRelPath (or the entire repo if empty) and
 // creates a commit with message. Returns false if nothing was staged to commit.
 func Commit(ctx context.Context, repoRoot, scopeRelPath, message string) (bool, error) {
+	if isRebaseOrMergeInProgress(repoRoot) {
+		return false, fmt.Errorf("%w: merge or rebase is in progress — resolve conflicts in a terminal before committing", ErrInvalidInput)
+	}
 	msg := strings.TrimSpace(message)
 	if msg == "" {
 		return false, fmt.Errorf("%w: commit message is required", ErrInvalidInput)
+	}
+	// Guard against staging unresolved conflict markers even when no rebase/merge dir exists.
+	if stOut, _, err := runGit(ctx, repoRoot, "--no-optional-locks", "status", "--porcelain=v2"); err == nil {
+		for _, ln := range strings.Split(stOut, "\n") {
+			if strings.HasPrefix(ln, "u ") {
+				return false, fmt.Errorf("%w: unresolved merge conflicts detected — resolve conflicts before committing", ErrInvalidInput)
+			}
+		}
 	}
 	stageArg := "."
 	cleanScope := strings.Trim(filepath.ToSlash(strings.TrimSpace(scopeRelPath)), "/")
@@ -853,7 +899,31 @@ func Commit(ctx context.Context, repoRoot, scopeRelPath, message string) (bool, 
 
 // Pull fetches and rebases the current branch on top of its upstream.
 func Pull(ctx context.Context, repoRoot, token string) error {
-	if _, stderr, err := runGitWithAuth(ctx, repoRoot, "", token, "pull", "--rebase", "--autostash"); err != nil {
+	return PullWithRemote(ctx, repoRoot, defaultRemoteName, token)
+}
+
+// PullWithRemote fetches and rebases using the branch's configured upstream remote
+// (falling back to preferredRemote) so HTTPS PATs attach to the right host.
+func PullWithRemote(ctx context.Context, repoRoot, preferredRemote, token string) error {
+	if isRebaseOrMergeInProgress(repoRoot) {
+		return fmt.Errorf("%w: merge or rebase is in progress — resolve conflicts before pulling", ErrInvalidInput)
+	}
+	remote := strings.TrimSpace(preferredRemote)
+	if brOut, _, err := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD"); err == nil {
+		br := strings.TrimSpace(brOut)
+		if br != "" {
+			if rOut, _, rErr := runGit(ctx, repoRoot, "config", "--get", "branch."+br+".remote"); rErr == nil {
+				if configured := strings.TrimSpace(rOut); configured != "" {
+					remote = configured
+				}
+			}
+		}
+	}
+	if remote == "" {
+		remote = defaultRemoteName
+	}
+	remoteURL := resolveRemoteURL(ctx, repoRoot, remote)
+	if _, stderr, err := runGitWithAuth(ctx, repoRoot, remoteURL, token, "pull", "--rebase", "--autostash"); err != nil {
 		return gitErr("git pull failed", stderr, err)
 	}
 	return nil
@@ -861,12 +931,15 @@ func Pull(ctx context.Context, repoRoot, token string) error {
 
 // Push pushes the current branch to its upstream (or sets upstream on remoteName).
 func Push(ctx context.Context, repoRoot, remoteName, token string) error {
+	if isRebaseOrMergeInProgress(repoRoot) {
+		return fmt.Errorf("%w: merge or rebase is in progress — resolve conflicts before pushing", ErrInvalidInput)
+	}
 	if _, _, err := runGit(ctx, repoRoot, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
 		return pushKnown(ctx, repoRoot, remoteName, "", token, true)
 	}
 	brOut, stderr, err := runGit(ctx, repoRoot, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
-		return gitErr("cannot determine current branch", stderr, err)
+		return gitErr("cannot determine current branch (detached HEAD?)", stderr, err)
 	}
 	return pushKnown(ctx, repoRoot, remoteName, strings.TrimSpace(brOut), token, false)
 }
@@ -899,6 +972,12 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message
 	if !st.IsRepo {
 		return SyncResult{Status: st}, ErrNotARepo
 	}
+	if st.HasConflicts || st.InRebaseOrMerge {
+		return SyncResult{Status: st}, fmt.Errorf("%w: merge or rebase conflict in progress — resolve conflicts before syncing", ErrInvalidInput)
+	}
+	if st.Detached {
+		return SyncResult{Status: st}, fmt.Errorf("%w: repository is in a detached HEAD state — switch to a branch before syncing", ErrInvalidInput)
+	}
 
 	scopeRel := ""
 	if scope != ScopeRepo && st.IsSharedRepo {
@@ -930,13 +1009,13 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message
 	}
 
 	if st.HasUpstream {
-		if err := Pull(ctx, st.RepoRoot, token); err != nil {
+		if err := PullWithRemote(ctx, st.RepoRoot, st.RemoteName, token); err != nil {
 			res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 			return res, err
 		}
 		res.Pulled = true
 		parts = append(parts, "pulled")
-	} else if st.RemoteName != "" && st.Branch != "" {
+	} else if st.RemoteName != "" && st.Branch != "" && !st.Detached {
 		// If connecting to an existing non-empty remote (e.g. GitHub repo with README),
 		// fetch and integrate its matching branch before pushing.
 		_, _, _ = runGitWithAuth(ctx, st.RepoRoot, st.RemoteURL, token, "fetch", "--", st.RemoteName)
@@ -951,7 +1030,7 @@ func Sync(ctx context.Context, vaultPath, scope, preferredRemote, token, message
 		}
 	}
 
-	if st.RemoteName != "" && st.Branch != "" && (!st.HasUpstream || res.Committed || st.Ahead > 0) {
+	if st.RemoteName != "" && st.Branch != "" && !st.Detached && (!st.Unborn || res.Committed) && (!st.HasUpstream || res.Committed || st.Ahead > 0) {
 		if err := pushKnown(ctx, st.RepoRoot, st.RemoteName, st.Branch, token, st.HasUpstream); err != nil {
 			res.Status = DetectRepo(ctx, vaultPath, preferredRemote)
 			return res, err

@@ -283,7 +283,7 @@ func scanBugFiles(vaultPath string) (files []BugFileStatus, openTotal, allTotal 
 			return walkErr
 		}
 		if d.IsDir() {
-			if ignoredDirNames[d.Name()] {
+			if path != root && isIgnoredDirName(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil

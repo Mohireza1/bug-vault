@@ -21,9 +21,10 @@ func suitePayload(s ExportSuite, parentID int64) map[string]any {
 		"description":   s.Description,
 		"preconditions": s.Preconditions,
 	}
+	// parentID < 0 signals "leave parent_id unchanged" (e.g. updating a pulled root sub-suite).
 	if parentID > 0 {
 		p["parent_id"] = parentID
-	} else {
+	} else if parentID == 0 {
 		p["parent_id"] = nil
 	}
 	return p
@@ -192,7 +193,11 @@ func (c *Client) UploadAttachment(ctx context.Context, projectCode, fileName str
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	uploadHTTP := c.uploadClient
+	if uploadHTTP == nil {
+		uploadHTTP = c.httpClient
+	}
+	resp, err := uploadHTTP.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("upload qase attachment: %w", err)
 	}

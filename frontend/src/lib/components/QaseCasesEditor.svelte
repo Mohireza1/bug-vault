@@ -53,7 +53,6 @@
     legacyArchiveToRuns,
     nextRunNumber,
     renameRun as renameRunInList,
-    scopeCasesForRun,
     type RetestStatus,
     type TestRun,
   } from "../editor/runs";
@@ -683,7 +682,8 @@
 
   const pushResults = $derived.by<QaseResultInput[]>(() => {
     const out: QaseResultInput[] = [];
-    for (const item of scopeCasesForRun(flatCases, activeRun)) {
+    for (const item of scopedFlatCases) {
+      if (item.tc.id <= 0) continue;
       const state = runMap[item.tc.id];
       if (!state || state.status === "untested") continue;
       const steps: QaseStepResultInput[] = [];

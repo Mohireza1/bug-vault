@@ -215,7 +215,7 @@ func (s *GitService) Pull() (git.Status, error) {
 	if !ok {
 		return git.Status{}, mapGitError(git.ErrNotARepo)
 	}
-	if err := git.Pull(context.Background(), repoRoot, cfg.Token); err != nil {
+	if err := git.PullWithRemote(context.Background(), repoRoot, cfg.RemoteName, cfg.Token); err != nil {
 		return git.DetectRepo(context.Background(), active, cfg.RemoteName), mapGitError(err)
 	}
 	return git.DetectRepo(context.Background(), active, cfg.RemoteName), nil

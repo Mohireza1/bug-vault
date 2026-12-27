@@ -181,7 +181,7 @@
   function handleKeydown(e: KeyboardEvent): void {
     if (e.key === "Escape") {
       e.preventDefault();
-      onClose();
+      if (!busy) onClose();
     }
   }
 </script>

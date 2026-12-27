@@ -62,7 +62,7 @@
     loading = true;
     error = null;
     try {
-      plan = await call(QaseService.SyncPreview(relPath, localJSON));
+      plan = await call(QaseService.SyncPreview(relPath, currentLocalJSON));
       if (plan && !plan.hasBaseline) {
         void loadProjects();
       }

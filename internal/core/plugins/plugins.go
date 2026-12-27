@@ -161,11 +161,13 @@ func SetEnabled(dataDir, id string, enabled bool) ([]Plugin, error) {
 
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	st := loadState(dataDir)
-	if st.Enabled == nil {
-		st.Enabled = map[string]bool{}
+	cur := loadState(dataDir)
+	nextEnabled := make(map[string]bool, len(cur.Enabled)+1)
+	for k, v := range cur.Enabled {
+		nextEnabled[k] = v
 	}
-	st.Enabled[id] = enabled
+	nextEnabled[id] = enabled
+	st := stateFile{Enabled: nextEnabled}
 	if err := saveState(dataDir, st); err != nil {
 		return nil, err
 	}
@@ -194,15 +196,14 @@ func loadState(dataDir string) stateFile {
 			if _, qErr := os.Stat(filepath.Join(key, "qase.json")); qErr == nil {
 				st.Enabled[IDQase] = true
 			}
+			stateCache[key] = st
 		}
-		stateCache[key] = st
+		// Do not cache transient read errors (e.g. AV/backup lock) so subsequent calls retry.
 		return st
 	}
 	var st stateFile
 	if err := json.Unmarshal(b, &st); err != nil || st.Enabled == nil {
-		st = stateFile{Enabled: map[string]bool{}}
-		stateCache[key] = st
-		return st
+		return stateFile{Enabled: map[string]bool{}}
 	}
 	stateCache[key] = st
 	return st

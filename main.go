@@ -233,35 +233,33 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 		closed bool
 	)
 
-	snapshot := func() platform.WindowState {
+	// captureSnapshot MUST only be called from UI-thread window event callbacks
+	// and never while holding mu, avoiding an AB-BA deadlock with WindowClosing.
+	captureSnapshot := func(prev platform.WindowState) platform.WindowState {
 		if w.IsMinimised() {
-			return cur
+			return prev
 		}
-		cur.Maximised = w.IsMaximised()
-		if !cur.Maximised {
+		next := prev
+		next.Maximised = w.IsMaximised()
+		if !next.Maximised {
 			b := w.Bounds()
 			if b.Width >= 200 && b.Height >= 100 && b.X > -10000 && b.Y > -10000 {
-				cur.Rect = platform.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
-				cur.Placed = true
+				next.Rect = platform.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
+				next.Placed = true
 			}
 		}
-		return cur
+		return next
 	}
 
-	save := func(closing bool) {
+	flush := func() {
 		mu.Lock()
-		defer mu.Unlock()
 		if closed {
+			mu.Unlock()
 			return
 		}
-		if timer != nil {
-			timer.Stop()
-			timer = nil
-		}
-		if closing {
-			closed = true
-		}
-		s := snapshot()
+		s := cur
+		timer = nil
+		mu.Unlock()
 		if err := platform.SaveWindowState(dir, s); err != nil {
 			logger.Warn("save window state failed", "err", err)
 		}
@@ -269,14 +267,50 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 
 	schedule := func(*application.WindowEvent) {
 		mu.Lock()
-		defer mu.Unlock()
 		if closed {
+			mu.Unlock()
 			return
 		}
+		prev := cur
+		mu.Unlock()
+
+		next := captureSnapshot(prev)
+
+		mu.Lock()
+		if closed {
+			mu.Unlock()
+			return
+		}
+		cur = next
 		if timer != nil {
 			timer.Stop()
 		}
-		timer = time.AfterFunc(500*time.Millisecond, func() { save(false) })
+		timer = time.AfterFunc(500*time.Millisecond, flush)
+		mu.Unlock()
+	}
+
+	onClosing := func(*application.WindowEvent) {
+		mu.Lock()
+		if closed {
+			mu.Unlock()
+			return
+		}
+		prev := cur
+		mu.Unlock()
+
+		next := captureSnapshot(prev)
+
+		mu.Lock()
+		closed = true
+		cur = next
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
+		mu.Unlock()
+		if err := platform.SaveWindowState(dir, next); err != nil {
+			logger.Warn("save window state failed", "err", err)
+		}
 	}
 
 	w.OnWindowEvent(events.Common.WindowDidMove, schedule)
@@ -284,5 +318,5 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 	w.OnWindowEvent(events.Common.WindowMaximise, schedule)
 	w.OnWindowEvent(events.Common.WindowUnMaximise, schedule)
 	w.OnWindowEvent(events.Common.WindowRestore, schedule)
-	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save(true) })
+	w.OnWindowEvent(events.Common.WindowClosing, onClosing)
 }

@@ -48,12 +48,18 @@ class GitStore {
   }
 
   scheduleRefresh(delayMs = 600): void {
+    const now = Date.now();
+    const minWait =
+      !this.panelOpen && this.lastSilentRefreshAt > 0
+        ? Math.max(0, 2500 - (now - this.lastSilentRefreshAt))
+        : 0;
+    const wait = Math.max(delayMs, minWait);
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
       if (this.busy) return;
       void this.refresh(this.panelOpen, true);
-    }, delayMs);
+    }, wait);
   }
 
   async loadConfig(): Promise<void> {
@@ -109,7 +115,11 @@ class GitStore {
     if (silent) {
       if (this.busy || this.silentInFlight) return;
       const now = Date.now();
-      if (!this.panelOpen && now - this.lastSilentRefreshAt < 2500) return;
+      const elapsed = now - this.lastSilentRefreshAt;
+      if (!this.panelOpen && elapsed < 2500) {
+        this.scheduleRefresh(2500 - elapsed);
+        return;
+      }
       this.lastSilentRefreshAt = now;
       this.silentInFlight = true;
     }
@@ -238,6 +248,7 @@ class GitStore {
     this.busy = true;
     this.error = null;
     this.notice = null;
+    let failed = false;
     try {
       this.status = await call(GitService.Commit(this.scope, message));
       this.notice = "Changes committed.";
@@ -245,9 +256,11 @@ class GitStore {
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
+      failed = true;
       return false;
     } finally {
       this.busy = false;
+      if (failed) void this.refresh(this.panelOpen, true);
     }
   }
 
@@ -255,6 +268,7 @@ class GitStore {
     this.busy = true;
     this.error = null;
     this.notice = null;
+    let failed = false;
     try {
       this.status = await call(GitService.Pull());
       this.notice = "Pulled latest changes.";
@@ -262,9 +276,11 @@ class GitStore {
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
+      failed = true;
       return false;
     } finally {
       this.busy = false;
+      if (failed) void this.refresh(this.panelOpen, true);
     }
   }
 
@@ -272,6 +288,7 @@ class GitStore {
     this.busy = true;
     this.error = null;
     this.notice = null;
+    let failed = false;
     try {
       this.status = await call(GitService.Push());
       this.notice = "Pushed changes to remote.";
@@ -279,9 +296,11 @@ class GitStore {
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
+      failed = true;
       return false;
     } finally {
       this.busy = false;
+      if (failed) void this.refresh(this.panelOpen, true);
     }
   }
 
@@ -289,6 +308,7 @@ class GitStore {
     this.busy = true;
     this.error = null;
     this.notice = null;
+    let failed = false;
     try {
       const res = await call(GitService.Sync(this.scope, message));
       this.status = res.status;
@@ -297,9 +317,11 @@ class GitStore {
       return true;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
+      failed = true;
       return false;
     } finally {
       this.busy = false;
+      if (failed) void this.refresh(this.panelOpen, true);
     }
   }
 }

@@ -357,6 +357,23 @@
             {gitStore.notice}
           </div>
         {/if}
+        {#if isConnectedRepo && status && (status.hasConflicts || status.inRebaseOrMerge)}
+          <div
+            class="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-[12px] text-danger"
+            role="alert"
+          >
+            Merge or rebase conflict in progress. Resolve conflicts in a terminal before committing
+            or syncing.
+          </div>
+        {:else if isConnectedRepo && status?.detached}
+          <div
+            class="rounded border border-h3/40 bg-h3/10 px-3 py-2 text-[12px] text-h3"
+            role="status"
+          >
+            Detached HEAD ({status.branch || "commit"}). Switch to a branch before pulling or
+            pushing.
+          </div>
+        {/if}
 
         {#if gitStore.loading && !status && hasActiveVault}
           <p class="py-8 text-center text-[12px] text-subtle">Checking Git status…</p>

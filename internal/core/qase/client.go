@@ -37,9 +37,10 @@ var ErrMissingToken = errors.New("qase API token is not configured")
 
 // Client is a minimal stdlib HTTP client for the Qase REST API v1.
 type Client struct {
-	baseURL    string
-	token      string
-	httpClient *http.Client
+	baseURL      string
+	token        string
+	httpClient   *http.Client
+	uploadClient *http.Client
 }
 
 // sharedTransport allows parallel Qase fetches/syncs/uploads to reuse TLS connections.
@@ -62,16 +63,22 @@ func NewClient(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	noRedirect := func(_ *http.Request, _ []*http.Request) error {
+		// Never forward the custom Token header across redirects.
+		return http.ErrUseLastResponse
+	}
 	return &Client{
 		baseURL: baseURL,
 		token:   token,
 		httpClient: &http.Client{
-			Timeout:   20 * time.Second,
-			Transport: sharedTransport,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				// Never forward the custom Token header across redirects.
-				return http.ErrUseLastResponse
-			},
+			Timeout:       20 * time.Second,
+			Transport:     sharedTransport,
+			CheckRedirect: noRedirect,
+		},
+		// Dedicated client for large multipart uploads (up to 32 MB); relies on caller ctx timeout.
+		uploadClient: &http.Client{
+			Transport:     sharedTransport,
+			CheckRedirect: noRedirect,
 		},
 	}, nil
 }

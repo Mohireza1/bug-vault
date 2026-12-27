@@ -82,7 +82,6 @@ export type {
   Project as QaseProject,
   PushRunSummary as QasePushRunSummary,
   ResultInput as QaseResultInput,
-  RunSummary as QaseRunSummary,
   StepResultInput as QaseStepResultInput,
   SuiteSummary as QaseSuiteSummary,
   SyncApplyResult as QaseSyncApplyResult,

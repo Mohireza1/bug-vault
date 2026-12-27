@@ -60,6 +60,10 @@ export interface Status {
     "vaultRelPath": string;
     "isSharedRepo": boolean;
     "branch": string;
+    "detached": boolean;
+    "unborn": boolean;
+    "hasConflicts": boolean;
+    "inRebaseOrMerge": boolean;
     "remoteName": string;
     "remoteUrl": string;
     "hasUpstream": boolean;

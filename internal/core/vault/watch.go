@@ -440,10 +440,13 @@ func (w *FileWatcher) checkFile(relPath string) {
 				w.mu.Unlock()
 				return
 			}
-			if cur, exists := w.entries[relPath]; exists && cur.key == prev.key {
-				cur.missing = true
-				cur.hasHash = false
+			cur, exists := w.entries[relPath]
+			if !exists || cur.key != prev.key {
+				w.mu.Unlock()
+				return
 			}
+			cur.missing = true
+			cur.hasHash = false
 			cb := w.onChange
 			w.mu.Unlock()
 			if cb != nil {
@@ -480,20 +483,23 @@ func (w *FileWatcher) checkFile(relPath string) {
 		w.mu.Unlock()
 		return
 	}
-	if cur, exists := w.entries[relPath]; exists && cur.key == prev.key {
-		// Guard against a concurrent MarkWrittenContent that already recorded this exact content.
-		if !cur.missing && cur.hasHash && hasHash && cur.hash == hash {
-			cur.size = size
-			cur.modTime = modTime
-			w.mu.Unlock()
-			return
-		}
+	cur, exists := w.entries[relPath]
+	if !exists || cur.key != prev.key {
+		w.mu.Unlock()
+		return
+	}
+	// Guard against a concurrent MarkWrittenContent that already recorded this exact content.
+	if !cur.missing && cur.hasHash && hasHash && cur.hash == hash {
 		cur.size = size
 		cur.modTime = modTime
-		cur.hash = hash
-		cur.hasHash = hasHash
-		cur.missing = false
+		w.mu.Unlock()
+		return
 	}
+	cur.size = size
+	cur.modTime = modTime
+	cur.hash = hash
+	cur.hasHash = hasHash
+	cur.missing = false
 	cb := w.onChange
 	w.mu.Unlock()
 

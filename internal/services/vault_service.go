@@ -5,7 +5,6 @@ import (
 	"errors"
 	"mime"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"bug-vault/internal/apperr"
 	"bug-vault/internal/core/tests"
 	"bug-vault/internal/core/vault"
+	"bug-vault/internal/platform"
 )
 
 // DirPicker prompts the user to choose a directory and returns "" if cancelled.
@@ -129,6 +129,7 @@ func (s *VaultService) syncTreeRootsLocked(activePath string) {
 	if w == nil {
 		return
 	}
+	s.watchSeq++
 	s.treeSyncSeq++
 	seq := s.treeSyncSeq
 	// Run disk walk + fsnotify registration asynchronously outside s.mu so
@@ -143,6 +144,7 @@ func (s *VaultService) syncTreeRootsLocked(activePath string) {
 		if stale {
 			return
 		}
+		w.SetTargets(nil)
 		w.SetTreeRoots(roots)
 	}()
 }
@@ -299,12 +301,7 @@ func (s *VaultService) ExportMarkdownFile(suggestedName, content string) (string
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", apperr.Wrap(err)
 	}
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
-		return "", apperr.Wrap(err)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
+	if err := platform.WriteFileAtomic(target, []byte(content), 0o644); err != nil {
 		return "", apperr.Wrap(err)
 	}
 	return target, nil
@@ -373,9 +370,8 @@ func encodeVaultImageAsDataURI(cleanVault, rel string) (string, bool) {
 	if rel == "" || filepath.IsAbs(rel) {
 		return "", false
 	}
-	abs := filepath.Clean(filepath.Join(cleanVault, filepath.FromSlash(rel)))
-	relCheck, err := filepath.Rel(cleanVault, abs)
-	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+	abs, err := vault.ResolveFilePath(cleanVault, rel)
+	if err != nil {
 		return "", false
 	}
 	info, err := os.Stat(abs)
@@ -832,9 +828,8 @@ func PreviewHandler(s *VaultService, next http.Handler) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		rawRel := strings.TrimPrefix(r.URL.Path, PreviewRoutePrefix)
-		relPath, err := url.PathUnescape(rawRel)
-		if err != nil || relPath == "" || strings.ContainsRune(relPath, 0) {
+		relPath := strings.TrimPrefix(r.URL.Path, PreviewRoutePrefix)
+		if relPath == "" || strings.ContainsRune(relPath, 0) {
 			http.Error(w, "invalid path", http.StatusBadRequest)
 			return
 		}
@@ -856,16 +851,23 @@ func PreviewHandler(s *VaultService, next http.Handler) http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		info, err := os.Stat(full)
+		f, err := os.Open(full)
+		if err != nil {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		defer f.Close() //nolint:errcheck // read-only preview stream
+		info, err := f.Stat()
 		if err != nil || info.IsDir() {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
 		// Allow sandboxed opaque-origin previews to load ES modules, fonts, and fetch local assets.
+		// Use http.ServeContent (not http.ServeFile) so /index.html is never 301-redirected to ./.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeFile(w, r, full)
+		http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 	})
 }
 
