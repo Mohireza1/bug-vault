@@ -536,10 +536,10 @@
     {#if activeTab === "history"}
       {#if history.length === 0}
         <div class="py-12 text-center">
-          <p class="text-[12.5px] font-medium text-muted">No run history yet</p>
+          <p class="text-[12.5px] font-medium text-muted">No other runs yet</p>
           <p class="mt-1 text-[11.5px] text-subtle">
-            Use <span class="text-text">Rerun failed</span> or
-            <span class="text-text">New run</span> to archive previous results here.
+            Use <span class="text-text">Retest</span> or
+            <span class="text-text">New run</span> to track separate passes over time.
           </p>
         </div>
       {:else}
@@ -944,7 +944,7 @@
                                 : "Describe the actual behavior before adding another bug"}
                               class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
                             >
-                              + New bug
+                              Log &amp; another
                             </button>
                           {/if}
                           {#if linkedBugFile && onLogBug && stepLogState}
@@ -1135,7 +1135,7 @@
                   : "Describe the actual behavior before adding another bug"}
                 class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
               >
-                + New bug
+                Log &amp; another
               </button>
             {/if}
             {#if linkedBugFile && onLogBug && caseLogState}

@@ -48,7 +48,10 @@ export interface RunnerViewProps {
   onUpdateRun: (next: QaseRunMap) => void;
   onResetRun: () => void;
   onSelectRun?: (runId: string) => void;
-  onOpenNewRun?: () => void;
+  onOpenNewRun?: (initialMode?: NewRunMode) => void;
+  onRenameRun?: (runId: string, name: string) => void;
+  onCloneRun?: (runId: string) => void;
+  onClearRun?: () => void;
   onDeleteRun?: (runId: string) => void;
   onRerunFailed?: () => void;
   onSetStatusFilter?: (status: QaseRunStatus | "all") => void;
@@ -66,13 +69,16 @@ export interface RunnerViewProps {
 
 export interface NewRunModalProps {
   flatCases: QaseFlatCase[];
-  sourceRun: TestRun;
+  sourceRun: TestRun | null;
+  runs?: TestRun[];
+  initialMode?: NewRunMode;
   suggestedNumber: number;
   onCreate: (opts: {
     mode: NewRunMode;
     name: string;
     statuses: RetestStatus[];
     scopeCaseIds?: number[];
+    sourceRunId?: string;
   }) => void;
   onClose: () => void;
 }

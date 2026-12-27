@@ -52,6 +52,7 @@
     generateRunId,
     legacyArchiveToRuns,
     nextRunNumber,
+    renameRun as renameRunInList,
     scopeCasesForRun,
     type RetestStatus,
     type TestRun,
@@ -190,12 +191,13 @@
             const active = hydrated.find((r) => r.id === nextActiveId);
             if (active) {
               runMap = active.results;
+              saveRunMap(active.results);
             }
           } else {
-            runs = runs.map((r, i) => (i === 0 ? { ...r, results: runMap } : r));
-            if (Object.keys(runMap).length > 0 || linkedBugFile.trim() !== "") {
-              scheduleRunnerSave();
-            }
+            runs = [];
+            activeRunId = null;
+            runMap = {};
+            saveRunMap({});
           }
           if (st.linkedBugFile && !linkDirty) {
             linkedBugFile = st.linkedBugFile;
@@ -593,6 +595,7 @@
   ]);
   let activeRunId = $state<string | null>("initial-run");
   let newRunModalOpen = $state(false);
+  let newRunModalInitialMode = $state<NewRunMode | undefined>(undefined);
   const runnerEnabled = $derived(pluginsStore.isEnabled("test-runner"));
   const RunnerView = $derived(
     runnerEnabled ? (PLUGIN_UI_REGISTRY["test-runner"]?.runnerView ?? null) : null,
@@ -842,8 +845,9 @@
   }
 
   function updateRun(next: QaseRunMap): void {
-    const prevSummary = summarizeRun(flatCases, runMap);
-    const nextSummary = summarizeRun(flatCases, next);
+    const scope = scopeCasesForRun(flatCases, activeRun);
+    const prevSummary = summarizeRun(scope, runMap);
+    const nextSummary = summarizeRun(scope, next);
     runMap = next;
     saveRunMap(next);
     syncActiveRunResults(next);
@@ -851,9 +855,9 @@
       emitPluginEvent({ type: "case:executed" });
     }
     if (
-      flatCases.length > 0 &&
-      nextSummary.passed === flatCases.length &&
-      prevSummary.passed < flatCases.length
+      scope.length > 0 &&
+      nextSummary.passed === scope.length &&
+      prevSummary.passed < scope.length
     ) {
       emitPluginEvent({ type: "run:clean_sweep" });
     }
@@ -864,9 +868,15 @@
     if (!target) return;
     activeRunId = target.id;
     runMap = target.results;
+    saveRunMap(target.results);
     runnerCaseId = null;
     statusFilter = "all";
     scheduleRunnerSave();
+  }
+
+  function openNewRunModal(initialMode?: NewRunMode): void {
+    newRunModalInitialMode = initialMode;
+    newRunModalOpen = true;
   }
 
   function createIsolatedRun(opts: {
@@ -874,8 +884,12 @@
     name: string;
     statuses: RetestStatus[];
     scopeCaseIds?: number[];
+    sourceRunId?: string;
   }): void {
-    const source = activeRun ?? runs[0];
+    const source =
+      (opts.sourceRunId ? runs.find((r) => r.id === opts.sourceRunId) : undefined) ??
+      activeRun ??
+      runs[0];
     let created: TestRun;
     if (opts.mode === "retest" && source) {
       created = createRetestRun(opts.name, source, opts.statuses, flatCases);
@@ -887,21 +901,56 @@
     runs = [created, ...runs];
     activeRunId = created.id;
     runMap = created.results;
+    saveRunMap(created.results);
     runnerCaseId = null;
     statusFilter = "all";
     priorityFilter = "all";
     query = "";
     newRunModalOpen = false;
+    newRunModalInitialMode = undefined;
     scheduleRunnerSave();
   }
 
+  function handleRenameRun(id: string, name: string): void {
+    const next = renameRunInList(runs, id, name);
+    runs = next;
+    scheduleRunnerSave();
+  }
+
+  function handleCloneRun(id: string): void {
+    const source = runs.find((r) => r.id === id);
+    if (!source) return;
+    const created = cloneTestRun(`${source.name} (copy)`, source);
+    runs = [created, ...runs];
+    activeRunId = created.id;
+    runMap = created.results;
+    saveRunMap(created.results);
+    runnerCaseId = null;
+    statusFilter = "all";
+    scheduleRunnerSave();
+  }
+
+  function clearActiveRunResults(): void {
+    if (!activeRunId) return;
+    runMap = {};
+    statusFilter = "all";
+    saveRunMap({});
+    syncActiveRunResults({});
+  }
+
   function deleteRun(id: string): void {
-    if (runs.length <= 1) return;
     const next = runs.filter((r) => r.id !== id);
     runs = next;
-    if (activeRunId === id) {
+    if (next.length === 0) {
+      activeRunId = null;
+      runMap = {};
+      saveRunMap({});
+      runnerCaseId = null;
+      statusFilter = "all";
+    } else if (activeRunId === id) {
       activeRunId = next[0]!.id;
       runMap = next[0]!.results;
+      saveRunMap(next[0]!.results);
       runnerCaseId = null;
       statusFilter = "all";
     }
@@ -944,7 +993,7 @@
         : {}),
       results: cloneRunMap(pruned),
     };
-    runs = [...runs, snapshot];
+    runs = [snapshot, ...runs];
     scheduleRunnerSave();
   }
 
@@ -1507,7 +1556,10 @@
       onUpdateRun={updateRun}
       onResetRun={resetRun}
       onSelectRun={selectRun}
-      onOpenNewRun={() => (newRunModalOpen = true)}
+      onOpenNewRun={openNewRunModal}
+      onRenameRun={handleRenameRun}
+      onCloneRun={handleCloneRun}
+      onClearRun={clearActiveRunResults}
       onDeleteRun={deleteRun}
       onRerunFailed={rerunFailed}
       onSetStatusFilter={(s) => (statusFilter = s)}
@@ -1540,12 +1592,17 @@
   {/if}
 </div>
 
-{#if newRunModalOpen && activeRun && RunnerNewRunModal}
+{#if newRunModalOpen && RunnerNewRunModal}
   <RunnerNewRunModal
     {flatCases}
     sourceRun={activeRun}
+    {runs}
+    initialMode={newRunModalInitialMode}
     suggestedNumber={nextRunNumber(runs)}
     onCreate={createIsolatedRun}
-    onClose={() => (newRunModalOpen = false)}
+    onClose={() => {
+      newRunModalOpen = false;
+      newRunModalInitialMode = undefined;
+    }}
   />
 {/if}

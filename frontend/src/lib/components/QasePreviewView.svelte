@@ -22,6 +22,7 @@
   import { extractCaseRef, findBugsForCase, stripCaseRef } from "../editor/caseLinks";
   import { uiStore } from "../state/ui.svelte";
   import { getCaseHistoryAcrossRuns, type TestRun } from "../editor/runs";
+  import type { NewRunMode } from "./NewRunModal.svelte";
   import QaseRunnerPanel from "./QaseRunnerPanel.svelte";
 
   interface Props {
@@ -41,7 +42,10 @@
     onUpdateRun: (next: QaseRunMap) => void;
     onResetRun: () => void;
     onSelectRun?: (runId: string) => void;
-    onOpenNewRun?: () => void;
+    onOpenNewRun?: (initialMode?: NewRunMode) => void;
+    onRenameRun?: (runId: string, name: string) => void;
+    onCloneRun?: (runId: string) => void;
+    onClearRun?: () => void;
     onDeleteRun?: (runId: string) => void;
     onRerunFailed?: () => void;
     onSetStatusFilter?: (status: QaseRunStatus | "all") => void;
@@ -75,6 +79,9 @@
     onResetRun,
     onSelectRun,
     onOpenNewRun,
+    onRenameRun,
+    onCloneRun,
+    onClearRun,
     onDeleteRun,
     onRerunFailed,
     onSetStatusFilter,
@@ -85,10 +92,35 @@
   }: Props = $props();
 
   let confirmingDeleteRun = $state(false);
+  let confirmingClearRun = $state(false);
+  let confirmingResetModified = $state(false);
+  let runMenuOpen = $state(false);
+  let renamingRunId = $state<string | null>(null);
+  let renameDraft = $state("");
   const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
   const pushedExternalRefs = $derived(
     Object.entries(activeRun?.externalRefs ?? {}).filter(([, ref]) => Boolean(ref?.pushedAt)),
   );
+  const isScopedRun = $derived(
+    Boolean(activeRun?.scopeCaseIds && activeRun.scopeCaseIds.length > 0),
+  );
+
+  function startRenameRun(run: TestRun): void {
+    renamingRunId = run.id;
+    renameDraft = run.name;
+    confirmingDeleteRun = false;
+    confirmingClearRun = false;
+  }
+
+  function commitRenameRun(): void {
+    if (!renamingRunId || !onRenameRun) {
+      renamingRunId = null;
+      return;
+    }
+    const trimmed = renameDraft.trim();
+    if (trimmed) onRenameRun(renamingRunId, trimmed);
+    renamingRunId = null;
+  }
 
   let expandedPreview = $state<Record<number, boolean>>({});
   let autoAdvance = $state(true);
@@ -285,6 +317,7 @@
     const id = activeFlatCase.tc.id;
     const stepCount = (activeFlatCase.tc.steps ?? []).length;
     const nextState = ensureCaseState(id);
+    const prevStatus = nextState.status;
     nextState.steps[stepIndex] = nextState.steps[stepIndex] === status ? "untested" : status;
     const derived = deriveCaseStatusFromSteps(stepCount, nextState.steps);
     if (derived) {
@@ -307,6 +340,9 @@
     }
     nextState.updatedAt = new Date().toISOString();
     onUpdateRun({ ...runMap, [id]: nextState });
+    if (derived === "passed" && prevStatus !== "passed") {
+      onCasePassed?.(id);
+    }
   }
 
   function setNote(note: string): void {
@@ -523,18 +559,55 @@
               {summary.invalid} invalid
             </button>
           {/if}
-          {#if modifiedCount > 0}
+          {#if summary.total - summary.executed > 0}
             <button
               type="button"
-              onclick={resetModifiedCases}
-              title="Reset {modifiedCount} modified case{modifiedCount === 1
-                ? ''
-                : 's'} back to untested"
-              class="inline-flex items-center gap-1 rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/20"
+              onclick={() => toggleStatusPill("untested")}
+              class="rounded px-1.5 py-0.5 text-subtle transition-colors hover:bg-hover hover:text-text {statusFilter ===
+              'untested'
+                ? 'bg-surface ring-1 ring-border'
+                : ''}"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-h3" aria-hidden="true"></span>
-              {modifiedCount} modified · Reset
+              {summary.total - summary.executed} untested
             </button>
+          {/if}
+          {#if modifiedCount > 0}
+            {#if confirmingResetModified}
+              <span
+                class="inline-flex items-center gap-1 rounded border border-h3/50 bg-h3/15 px-1.5 py-0.5 text-h3"
+              >
+                Reset {modifiedCount}?
+                <button
+                  type="button"
+                  onclick={() => {
+                    confirmingResetModified = false;
+                    resetModifiedCases();
+                  }}
+                  class="py-0.2 rounded bg-h3 px-1.5 font-medium text-bg hover:opacity-90"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (confirmingResetModified = false)}
+                  class="rounded px-1 text-subtle hover:text-text"
+                >
+                  No
+                </button>
+              </span>
+            {:else}
+              <button
+                type="button"
+                onclick={() => (confirmingResetModified = true)}
+                title="Reset {modifiedCount} modified case{modifiedCount === 1
+                  ? ''
+                  : 's'} back to untested"
+                class="inline-flex items-center gap-1 rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/20"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-h3" aria-hidden="true"></span>
+                {modifiedCount} modified · Reset
+              </button>
+            {/if}
           {/if}
           {#if statusFilter !== "all" && onSetStatusFilter}
             <button
@@ -561,101 +634,271 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">
-        {#if runs.length > 0 && onSelectRun}
-          <div class="flex items-center gap-1">
-            <select
-              value={activeRunId ?? ""}
-              onchange={(e) => {
-                confirmingDeleteRun = false;
-                onSelectRun((e.currentTarget as HTMLSelectElement).value);
-              }}
-              aria-label="Active test run"
-              class="h-6 max-w-[170px] rounded border border-border bg-surface pr-6 pl-2 text-[11px] font-medium text-text focus:border-accent focus:outline-none"
-            >
-              {#each runs as r (r.id)}
-                <option value={r.id}>
-                  {r.name}{r.scopeCaseIds && r.scopeCaseIds.length > 0
-                    ? ` (${r.scopeCaseIds.length})`
-                    : ""}
-                </option>
-              {/each}
-            </select>
-            {#each pushedExternalRefs as [provider, ref] (provider)}
+        {#if runs.length > 0 && onSelectRun && activeRun}
+          <div class="relative flex items-center gap-1.5">
+            {#if isScopedRun}
               <span
-                class="inline-flex h-5 items-center rounded border border-h2/35 bg-h2/10 px-1.5 text-[10px] font-medium text-h2"
-                title={ref?.runId
-                  ? `Pushed to ${provider} run #${ref.runId}`
-                  : `Pushed to ${provider}`}
+                class="rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent tabular-nums"
+                title="Scoped run: showing {summary.total} of {flatCases.length} cases"
               >
-                Pushed
+                {summary.total}/{flatCases.length}
               </span>
-            {/each}
-            {#if runs.length > 1 && onDeleteRun && activeRunId}
-              {#if confirmingDeleteRun}
-                <button
-                  type="button"
-                  onclick={() => {
-                    confirmingDeleteRun = false;
-                    onDeleteRun(activeRunId);
-                  }}
-                  class="h-6 rounded bg-danger/20 px-1.5 text-[10.5px] font-medium text-danger hover:bg-danger/30"
+            {/if}
+
+            <button
+              type="button"
+              onclick={() => {
+                runMenuOpen = !runMenuOpen;
+                confirmingDeleteRun = false;
+                confirmingClearRun = false;
+                renamingRunId = null;
+              }}
+              aria-haspopup="menu"
+              aria-expanded={runMenuOpen}
+              class="inline-flex h-6 max-w-[200px] items-center gap-1.5 rounded border border-border bg-surface px-2 text-[11px] font-medium text-text hover:bg-hover focus:border-accent focus:outline-none"
+            >
+              <span class="truncate">{activeRun.name}</span>
+              {#each pushedExternalRefs as [provider, ref] (provider)}
+                <span
+                  class="shrink-0 rounded bg-h2/15 px-1 text-[9.5px] font-medium text-h2"
+                  title={ref?.runId
+                    ? `Pushed to ${provider} run #${ref.runId}`
+                    : `Pushed to ${provider}`}
                 >
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  onclick={() => (confirmingDeleteRun = false)}
-                  class="h-6 rounded px-1 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
-                >
-                  Cancel
-                </button>
-              {:else}
-                <button
-                  type="button"
-                  onclick={() => (confirmingDeleteRun = true)}
-                  title="Delete current run"
-                  aria-label="Delete current run"
-                  class="flex h-6 w-6 items-center justify-center rounded border border-border text-subtle hover:bg-danger/15 hover:text-danger"
-                >
-                  <svg
-                    class="h-3 w-3"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                  </svg>
-                </button>
-              {/if}
+                  Pushed
+                </span>
+              {/each}
+              <svg
+                class="h-3 w-3 shrink-0 text-subtle"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+
+            {#if runMenuOpen}
+              <div
+                role="presentation"
+                class="fixed inset-0 z-30"
+                onclick={() => {
+                  runMenuOpen = false;
+                  renamingRunId = null;
+                  confirmingDeleteRun = false;
+                  confirmingClearRun = false;
+                }}
+              ></div>
+              <div
+                class="absolute top-full right-0 z-40 mt-1 w-64 rounded-lg border border-border bg-sidebar p-1.5 shadow-2xl"
+                role="menu"
+                aria-label="Test runs"
+              >
+                <div class="max-h-56 space-y-0.5 overflow-y-auto">
+                  {#each runs as r (r.id)}
+                    {@const rDone = Object.values(r.results).filter(
+                      (x) => x.status !== "untested",
+                    ).length}
+                    {@const rTotal =
+                      r.scopeCaseIds && r.scopeCaseIds.length > 0
+                        ? r.scopeCaseIds.length
+                        : flatCases.length}
+                    {@const isCur = r.id === activeRunId}
+                    {#if renamingRunId === r.id}
+                      <form
+                        onsubmit={(e) => {
+                          e.preventDefault();
+                          commitRenameRun();
+                        }}
+                        class="flex items-center gap-1 px-1.5 py-1"
+                      >
+                        <input
+                          bind:value={renameDraft}
+                          dir="auto"
+                          aria-label="Run name"
+                          class="h-6 min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 text-[11.5px] text-text focus:outline-none"
+                          onkeydown={(e) => {
+                            if (e.key === "Escape") {
+                              e.stopPropagation();
+                              renamingRunId = null;
+                            }
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          class="h-6 shrink-0 rounded bg-accent px-1.5 text-[10.5px] font-medium text-bg"
+                        >
+                          Save
+                        </button>
+                      </form>
+                    {:else}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onclick={() => {
+                          onSelectRun(r.id);
+                          runMenuOpen = false;
+                          confirmingDeleteRun = false;
+                          confirmingClearRun = false;
+                        }}
+                        class="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px] transition-colors {isCur
+                          ? 'bg-accent/15 font-medium text-text'
+                          : 'text-muted hover:bg-hover hover:text-text'}"
+                      >
+                        <span class="min-w-0 flex-1 truncate">{r.name}</span>
+                        <span class="shrink-0 font-mono text-[10px] text-subtle tabular-nums">
+                          {rDone}/{rTotal}
+                        </span>
+                      </button>
+                    {/if}
+                  {/each}
+                </div>
+
+                <div class="my-1 border-t border-border/70"></div>
+
+                <div class="space-y-0.5 text-[11.5px]">
+                  {#if onRenameRun}
+                    <button
+                      type="button"
+                      onclick={() => startRenameRun(activeRun)}
+                      class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-muted hover:bg-hover hover:text-text"
+                    >
+                      Rename “{activeRun.name}”
+                    </button>
+                  {/if}
+                  {#if onCloneRun}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        onCloneRun(activeRun.id);
+                        runMenuOpen = false;
+                      }}
+                      class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-muted hover:bg-hover hover:text-text"
+                    >
+                      Duplicate run
+                    </button>
+                  {/if}
+                  {#if onClearRun && summary.executed > 0}
+                    {#if confirmingClearRun}
+                      <div
+                        class="flex items-center justify-between gap-2 rounded bg-h3/10 px-2 py-1"
+                      >
+                        <span class="text-[11px] text-h3">Clear all results?</span>
+                        <div class="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onclick={() => {
+                              confirmingClearRun = false;
+                              runMenuOpen = false;
+                              onClearRun();
+                            }}
+                            class="rounded bg-h3 px-1.5 py-0.5 text-[10.5px] font-medium text-bg"
+                          >
+                            Clear
+                          </button>
+                          <button
+                            type="button"
+                            onclick={() => (confirmingClearRun = false)}
+                            class="rounded px-1 py-0.5 text-[10.5px] text-subtle hover:text-text"
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={() => (confirmingClearRun = true)}
+                        class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-muted hover:bg-h3/15 hover:text-h3"
+                      >
+                        Clear results
+                      </button>
+                    {/if}
+                  {/if}
+                  {#if onDeleteRun}
+                    {#if confirmingDeleteRun}
+                      <div
+                        class="flex items-center justify-between gap-2 rounded bg-danger/10 px-2 py-1"
+                      >
+                        <span class="text-[11px] text-danger">Delete this run?</span>
+                        <div class="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onclick={() => {
+                              confirmingDeleteRun = false;
+                              runMenuOpen = false;
+                              onDeleteRun(activeRun.id);
+                            }}
+                            class="rounded bg-danger px-1.5 py-0.5 text-[10.5px] font-medium text-bg"
+                          >
+                            Delete
+                          </button>
+                          <button
+                            type="button"
+                            onclick={() => (confirmingDeleteRun = false)}
+                            class="rounded px-1 py-0.5 text-[10.5px] text-subtle hover:text-text"
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={() => (confirmingDeleteRun = true)}
+                        class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-danger/90 hover:bg-danger/15 hover:text-danger"
+                      >
+                        Delete run
+                      </button>
+                    {/if}
+                  {/if}
+                </div>
+              </div>
             {/if}
           </div>
+        {:else if runs.length === 0 && onOpenNewRun}
+          <span class="text-[11px] text-subtle">No active run</span>
         {/if}
+
         {#if onOpenNewRun}
+          {#if retestableCount > 0 && activeRun}
+            <button
+              type="button"
+              onclick={() => {
+                runMenuOpen = false;
+                onOpenNewRun("retest");
+              }}
+              title="Create a scoped retest run for failed, blocked, and invalid cases"
+              class="h-6 rounded border border-danger/40 bg-danger/10 px-2 text-[11px] font-medium text-danger hover:bg-danger/20"
+            >
+              Retest ({retestableCount})
+            </button>
+          {/if}
           <button
             type="button"
             onclick={() => {
-              confirmingDeleteRun = false;
-              onOpenNewRun();
+              runMenuOpen = false;
+              onOpenNewRun("empty");
             }}
-            title="Create a new isolated test run (fresh, retest selected statuses, or clone)"
-            aria-label="New run"
-            class="flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-hover hover:text-text"
+            title="Create a new isolated test run"
+            class="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] font-medium text-text hover:bg-hover"
           >
             <svg
-              class="h-3.5 w-3.5"
+              class="h-3 w-3"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="1.9"
+              stroke-width="2"
               stroke-linecap="round"
               aria-hidden="true"
             >
               <path d="M12 5v14M5 12h14" />
             </svg>
+            New run
           </button>
         {:else}
           {#if retestableCount > 0 && onRerunFailed}

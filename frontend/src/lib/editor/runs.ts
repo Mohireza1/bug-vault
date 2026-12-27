@@ -111,6 +111,13 @@ export function cloneTestRun(name: string, source: TestRun, id = generateRunId()
   };
 }
 
+/** Returns a new runs array with the matching run renamed (ignoring blank names). */
+export function renameRun(runs: readonly TestRun[], id: string, name: string): TestRun[] {
+  const trimmed = name.trim();
+  if (!trimmed) return [...runs];
+  return runs.map((r) => (r.id === id ? { ...r, name: trimmed } : r));
+}
+
 /** Returns only the cases that belong to `run` (all cases if unscoped). */
 export function scopeCasesForRun(
   flatCases: readonly QaseFlatCase[],
