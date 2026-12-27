@@ -1,0 +1,249 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  WAILS_VERSION: "v3.1.0"
+
+jobs:
+  windows:
+    name: Windows (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install NSIS
+        run: |
+          choco install nsis -y
+          echo "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Build Windows binary & NSIS installer (${{ matrix.arch }})
+        run: |
+          $tag = if ("${{ inputs.tag }}") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $arch = "${{ matrix.arch }}"
+          wails3 task windows:build ARCH=$arch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path "bin/bug-vault.exe" -DestinationPath "release/bug-vault-$tag-windows-$arch-portable.zip" -Force
+
+          wails3 task windows:create:nsis:installer ARCH=$arch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "bin/bug-vault-$arch-installer.exe" "release/bug-vault-$tag-windows-$arch-installer.exe" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: release/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            libfuse2 \
+            squashfs-tools \
+            desktop-file-utils \
+            file
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Build Linux binary, AppImage, DEB, and RPM (${{ matrix.arch }})
+        env:
+          GOARCH: ${{ matrix.arch }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          GIT_COMMITTER_NAME: "Bug Vault Release Bot"
+          GIT_COMMITTER_EMAIL: "releases@bug-vault.local"
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p release
+
+          wails3 task linux:build ARCH="$ARCH"
+          tar -C bin -czf "release/bug-vault-${TAG}-linux-${ARCH}.tar.gz" bug-vault
+
+          wails3 task linux:create:deb ARCH="$ARCH"
+          wails3 task linux:create:rpm ARCH="$ARCH"
+
+          # AppImage packaging (continue cleanly if appimagetool fails on a given arch)
+          if wails3 task linux:create:appimage ARCH="$ARCH"; then
+            APPIMG=$(find bin -maxdepth 1 -name '*.AppImage' | head -n 1)
+            if [ -n "$APPIMG" ]; then
+              cp "$APPIMG" "release/bug-vault-${TAG}-linux-${ARCH}.AppImage"
+            fi
+          else
+            echo "::warning::AppImage build failed for linux/${ARCH}; continuing with deb/rpm/tar.gz"
+          fi
+
+          DEB=$(find bin -maxdepth 1 -name '*.deb' | head -n 1)
+          if [ -n "$DEB" ]; then
+            cp "$DEB" "release/bug-vault-${TAG}-linux-${ARCH}.deb"
+          fi
+
+          RPM=$(find bin -maxdepth 1 -name '*.rpm' | head -n 1)
+          if [ -n "$RPM" ]; then
+            cp "$RPM" "release/bug-vault-${TAG}-linux-${ARCH}.rpm"
+          fi
+
+          ls -lh release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: release/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (universal)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Build macOS universal .app and .dmg
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          mkdir -p release
+
+          wails3 task darwin:package:universal
+          (cd bin && zip -ry "../release/bug-vault-${TAG}-macos-universal.app.zip" bug-vault.app)
+
+          if wails3 task darwin:create:dmg; then
+            DMG=$(find bin -maxdepth 1 -name '*.dmg' | head -n 1)
+            if [ -n "$DMG" ]; then
+              cp "$DMG" "release/bug-vault-${TAG}-macos-universal.dmg"
+            fi
+          else
+            echo "::warning::DMG creation failed; continuing with .app.zip"
+          fi
+
+          ls -lh release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-universal
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    needs: [windows, linux, macos]
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: artifacts
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: Bug Vault ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: artifacts/*
