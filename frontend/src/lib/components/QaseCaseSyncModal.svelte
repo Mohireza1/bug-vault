@@ -28,12 +28,15 @@
 
   // Target picker for unlinked files or when changing target suite/project
   let pickingTarget = $state(false);
+  let confirmRelink = $state(false);
   let projects = $state<QaseProject[]>([]);
   let projectsLoading = $state(false);
   let selectedProject = $state("");
   let suites = $state<QaseSuiteSummary[]>([]);
   let suitesLoading = $state(false);
+  let suitesError = $state<string | null>(null);
   let selectedSuiteId = $state(0);
+  let suiteSeq = 0;
   let linking = $state(false);
 
   const suitesToCreate = $derived(plan?.suitesToCreate ?? []);
@@ -70,7 +73,9 @@
 
   async function openTargetPicker(): Promise<void> {
     pickingTarget = true;
+    confirmRelink = false;
     error = null;
+    suitesError = null;
     const prefProject = plan?.projectCode || selectedProject;
     const prefSuite = plan?.rootSuiteId ?? selectedSuiteId;
     await loadProjects(prefProject, prefSuite);
@@ -112,30 +117,53 @@
     }
   }
 
-  async function loadSuites(code: string, keepSuiteId = 0): Promise<void> {
+  async function loadSuites(code: string, keepSuiteId = 0, forceRefresh = false): Promise<void> {
+    const seq = ++suiteSeq;
     suites = [];
+    suitesError = null;
     selectedSuiteId = keepSuiteId;
     if (!code) return;
     suitesLoading = true;
     try {
-      suites = (await call(QaseService.ListSuites(code))) ?? [];
+      if (forceRefresh) {
+        await call(QaseService.InvalidateCache());
+      }
+      const list = (await call(QaseService.ListSuites(code))) ?? [];
+      if (seq !== suiteSeq) return;
+      suites = list;
       if (keepSuiteId > 0 && !suites.some((s) => s.id === keepSuiteId)) {
         selectedSuiteId = 0;
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (seq !== suiteSeq) return;
+      suitesError = e instanceof Error ? e.message : String(e);
     } finally {
-      suitesLoading = false;
+      if (seq === suiteSeq) suitesLoading = false;
     }
   }
 
   async function linkAndPreview(): Promise<void> {
     if (!selectedProject || linking) return;
+    const unchanged =
+      plan?.hasBaseline &&
+      plan.projectCode.toUpperCase() === selectedProject.toUpperCase() &&
+      plan.rootSuiteId === selectedSuiteId;
+    if (unchanged) {
+      pickingTarget = false;
+      confirmRelink = false;
+      error = null;
+      return;
+    }
+    if (plan?.hasBaseline && !confirmRelink) {
+      confirmRelink = true;
+      return;
+    }
     linking = true;
     error = null;
     try {
       await call(QaseService.LinkSyncTarget(relPath, selectedProject, selectedSuiteId));
       pickingTarget = false;
+      confirmRelink = false;
       await loadPlan();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -251,6 +279,28 @@
           </button>
         </div>
       </div>
+    {:else if error && !plan}
+      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
+        <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          {error}
+        </p>
+        <div class="flex justify-end gap-1.5">
+          <button
+            type="button"
+            onclick={onClose}
+            class="h-8 rounded border border-border px-3 text-[12px] text-muted hover:bg-hover hover:text-text"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onclick={() => void loadPlan()}
+            class="h-8 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
     {:else if !plan?.hasBaseline || pickingTarget}
       <div class="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
         <p class="text-[12.5px] text-muted">
@@ -307,12 +357,23 @@
           <QaseSuitePicker
             {suites}
             loading={suitesLoading}
+            error={suitesError}
             {selectedSuiteId}
             rootLabel="Project root"
             showTotalOnRoot={false}
             note="(new suites created inside this target)"
-            onSelect={(id) => (selectedSuiteId = id)}
+            onSelect={(id) => {
+              selectedSuiteId = id;
+              confirmRelink = false;
+            }}
+            onRefresh={() => void loadSuites(selectedProject, selectedSuiteId, true)}
           />
+          {#if confirmRelink}
+            <p class="rounded border border-h3/40 bg-h3/10 px-2.5 py-1.5 text-[11.5px] text-h3">
+              Changing the target clears the previous sync baseline. Existing local suites and cases
+              will be created as new entries in Qase on the next sync. Click confirm to proceed.
+            </p>
+          {/if}
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-1">
@@ -336,6 +397,8 @@
               type="button"
               disabled={linking}
               onclick={() => {
+                confirmRelink = false;
+                error = null;
                 if (pickingTarget && plan?.hasBaseline) {
                   pickingTarget = false;
                 } else {
@@ -350,9 +413,17 @@
               type="button"
               disabled={linking || !selectedProject || suitesLoading}
               onclick={() => void linkAndPreview()}
-              class="h-8 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-40"
+              class="h-8 rounded px-3 text-[12px] font-medium text-bg hover:opacity-90 disabled:opacity-40 {confirmRelink
+                ? 'bg-danger'
+                : 'bg-accent'}"
             >
-              {linking ? "Linking…" : "Link & Preview Push"}
+              {#if linking}
+                Linking…
+              {:else if confirmRelink}
+                Confirm relink
+              {:else}
+                Link & Preview Push
+              {/if}
             </button>
           </div>
         </div>

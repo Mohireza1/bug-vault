@@ -38,6 +38,7 @@ type qaseSuitesCacheEntry struct {
 type QaseService struct {
 	mu            sync.Mutex
 	dataDir       string
+	cacheGen      uint64
 	projectsCache qaseProjectsCacheEntry
 	suitesCache   map[string]qaseSuitesCacheEntry
 }
@@ -59,11 +60,13 @@ func qaseConfigCacheKey(cfg qase.Config) string {
 func (s *QaseService) InvalidateCache() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.cacheGen++
 	s.projectsCache = qaseProjectsCacheEntry{}
 	clear(s.suitesCache)
 }
 
 func (s *QaseService) invalidateSuitesLocked(projectCode string) {
+	s.cacheGen++
 	delete(s.suitesCache, strings.ToUpper(strings.TrimSpace(projectCode)))
 }
 
@@ -91,6 +94,7 @@ func (s *QaseService) SaveConfig(token, defaultProject, baseURL string) (qase.Co
 	if err := qase.SaveConfig(s.dataDir, cur); err != nil {
 		return qase.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.cacheGen++
 	s.projectsCache = qaseProjectsCacheEntry{}
 	clear(s.suitesCache)
 	return cur.View(), nil
@@ -104,6 +108,7 @@ func (s *QaseService) ClearConfig() (qase.ConfigView, error) {
 	if err := qase.ClearConfig(s.dataDir); err != nil {
 		return qase.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.cacheGen++
 	s.projectsCache = qaseProjectsCacheEntry{}
 	clear(s.suitesCache)
 	return qase.LoadConfig(s.dataDir).View(), nil
@@ -117,6 +122,7 @@ func (s *QaseService) ListProjects() ([]qase.Project, error) {
 		return nil, err
 	}
 	s.mu.Lock()
+	gen := s.cacheGen
 	if s.projectsCache.key == cfgKey && time.Now().Before(s.projectsCache.expiresAt) {
 		cached := append([]qase.Project(nil), s.projectsCache.items...)
 		s.mu.Unlock()
@@ -129,10 +135,12 @@ func (s *QaseService) ListProjects() ([]qase.Project, error) {
 		return nil, mapQaseError(err)
 	}
 	s.mu.Lock()
-	s.projectsCache = qaseProjectsCacheEntry{
-		key:       cfgKey,
-		items:     append([]qase.Project(nil), list...),
-		expiresAt: time.Now().Add(qaseCacheTTL),
+	if s.cacheGen == gen {
+		s.projectsCache = qaseProjectsCacheEntry{
+			key:       cfgKey,
+			items:     append([]qase.Project(nil), list...),
+			expiresAt: time.Now().Add(qaseCacheTTL),
+		}
 	}
 	s.mu.Unlock()
 	return list, nil
@@ -147,6 +155,7 @@ func (s *QaseService) ListSuites(projectCode string) ([]qase.SuiteSummary, error
 	}
 	normCode := strings.ToUpper(strings.TrimSpace(projectCode))
 	s.mu.Lock()
+	gen := s.cacheGen
 	if entry, ok := s.suitesCache[normCode]; ok && entry.key == cfgKey && time.Now().Before(entry.expiresAt) {
 		cached := append([]qase.SuiteSummary(nil), entry.items...)
 		s.mu.Unlock()
@@ -159,13 +168,15 @@ func (s *QaseService) ListSuites(projectCode string) ([]qase.SuiteSummary, error
 		return nil, mapQaseError(err)
 	}
 	s.mu.Lock()
-	if s.suitesCache == nil {
-		s.suitesCache = make(map[string]qaseSuitesCacheEntry)
-	}
-	s.suitesCache[normCode] = qaseSuitesCacheEntry{
-		key:       cfgKey,
-		items:     append([]qase.SuiteSummary(nil), list...),
-		expiresAt: time.Now().Add(qaseCacheTTL),
+	if s.cacheGen == gen {
+		if s.suitesCache == nil {
+			s.suitesCache = make(map[string]qaseSuitesCacheEntry)
+		}
+		s.suitesCache[normCode] = qaseSuitesCacheEntry{
+			key:       cfgKey,
+			items:     append([]qase.SuiteSummary(nil), list...),
+			expiresAt: time.Now().Add(qaseCacheTTL),
+		}
 	}
 	s.mu.Unlock()
 	return list, nil

@@ -133,13 +133,19 @@ export class AppError extends Error {
 export function toAppError(e: unknown): AppError {
   if (e instanceof AppError) return e;
 
-  const text = e instanceof Error ? e.message : String(e);
+  const text = e instanceof Error ? e.message : String(e ?? "");
   const json = extractJson(text);
-  if (json && typeof json.message === "string") {
+  if (json && typeof json.message === "string" && json.message.trim() !== "") {
     const kind = KINDS.find((k) => k === json.kind) ?? "internal";
     return new AppError(kind, json.message);
   }
-  return new AppError("internal", text);
+  const fallback = text.trim() || "Something went wrong. Please try again.";
+  return new AppError("internal", fallback);
+}
+
+/** Return a clean, user-facing error message from any thrown value. */
+export function errorMessage(e: unknown): string {
+  return toAppError(e).message;
 }
 
 /** Await a Go call and rethrow failures as a typed AppError. */

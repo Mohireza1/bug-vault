@@ -606,6 +606,9 @@ func CloneAndDiscover(ctx context.Context, repoURL, targetDir, token string) (Cl
 	if cleanTarget == "" || cleanTarget == "." {
 		return CloneResult{}, fmt.Errorf("%w: destination folder is required", ErrInvalidInput)
 	}
+	if abs, absErr := filepath.Abs(cleanTarget); absErr == nil {
+		cleanTarget = abs
+	}
 
 	if existingRoot, _, _, isRepo := FindRepoRoot(ctx, cleanTarget); isRepo {
 		return CloneResult{}, fmt.Errorf(
@@ -639,6 +642,24 @@ func CloneAndDiscover(ctx context.Context, repoURL, targetDir, token string) (Cl
 	}, nil
 }
 
+func hasVaultMarker(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		lower := strings.ToLower(name)
+		if name == ".bugvault" {
+			return true
+		}
+		if !e.IsDir() && (strings.HasSuffix(lower, ".bugs.md") || strings.HasSuffix(lower, ".cases.json")) {
+			return true
+		}
+	}
+	return false
+}
+
 func discoverVaults(repoRoot string) []DiscoveredVault {
 	entries, err := os.ReadDir(repoRoot)
 	if err != nil {
@@ -659,6 +680,9 @@ func discoverVaults(repoRoot string) []DiscoveredVault {
 		if e.IsDir() {
 			subPath := filepath.Join(repoRoot, name)
 			if _, gitErr := os.Stat(filepath.Join(subPath, ".git")); gitErr == nil {
+				continue
+			}
+			if !hasVaultMarker(subPath) {
 				continue
 			}
 			subdirs = append(subdirs, DiscoveredVault{

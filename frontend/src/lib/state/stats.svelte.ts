@@ -22,6 +22,7 @@ export interface XpFloat {
 export interface BadgeToast {
   id: number;
   badgeId: string;
+  sprite: string;
   name: string;
   description: string;
 }
@@ -146,10 +147,12 @@ class StatsStore {
           const badge = snap.badges?.find((b) => b.id === firstNew);
           if (badge) {
             if (this.badgeTimer) clearTimeout(this.badgeTimer);
+            const extra = (snap.newBadges?.length ?? 1) - 1;
             this.badgeToast = {
               id: this.nextId++,
               badgeId: badge.id,
-              name: badge.name,
+              sprite: badge.sprite || badge.id,
+              name: extra > 0 ? `${badge.name} (+${extra} more)` : badge.name,
               description: badge.description,
             };
             this.badgeTimer = setTimeout(() => {
@@ -165,17 +168,23 @@ class StatsStore {
     return task;
   }
 
-  async reset(): Promise<void> {
-    if (!this.enabled) return;
-    this.error = null;
-    try {
-      this.snapshot = await call(StatsService.Reset());
-      this.hasUnreadBadge = false;
-      this.dismissBadgeToast();
-      this.dismissLevelUpToast();
-    } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-    }
+  reset(): Promise<void> {
+    if (!this.enabled) return Promise.resolve();
+    const task = this.recordChain.then(async () => {
+      if (!this.enabled) return;
+      this.error = null;
+      try {
+        this.snapshot = await call(StatsService.Reset());
+        this.hasUnreadBadge = false;
+        this.xpFloats = [];
+        this.dismissBadgeToast();
+        this.dismissLevelUpToast();
+      } catch (e) {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
+    });
+    this.recordChain = task;
+    return task;
   }
 
   triggerCelebration(vaultName: string): void {

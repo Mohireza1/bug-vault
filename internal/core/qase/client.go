@@ -410,6 +410,9 @@ func fetchAllPaged[T any](ctx context.Context, c *Client, basePath string) ([]T,
 		}
 		wg.Wait()
 		can()
+		if firstErr == nil && ctx.Err() != nil {
+			firstErr = ctx.Err()
+		}
 		if firstErr != nil {
 			return nil, firstErr
 		}
@@ -550,6 +553,9 @@ func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuite
 				}
 				wg.Wait()
 				can()
+				if firstErr == nil && ctx.Err() != nil {
+					firstErr = ctx.Err()
+				}
 				if firstErr != nil {
 					return ExportDocument{}, firstErr
 				}

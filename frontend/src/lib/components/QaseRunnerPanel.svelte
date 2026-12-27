@@ -654,9 +654,7 @@
                   class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/60 px-2 py-1 text-left text-[11.5px] transition-colors enabled:hover:border-accent/40 enabled:hover:bg-hover disabled:cursor-default"
                 >
                   <span
-                    class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done
-                      ? 'bg-success'
-                      : 'bg-danger'}"
+                    class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done ? 'bg-h2' : 'bg-danger'}"
                     aria-label={bug.done ? "Closed" : "Open"}
                   ></span>
                   {#if ref?.stepPos !== undefined}
@@ -877,7 +875,7 @@
                         </label>
                         <div class="flex items-center gap-1">
                           <label
-                            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+                            class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
                             title="Attach image"
                             aria-label="Attach image to step {step.position ?? sIdx + 1}"
                           >
@@ -911,7 +909,7 @@
                             {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
                             <button
                               type="button"
-                              disabled={stepLogState === "saving"}
+                              disabled={stepLogState === "saving" || !stepNote.trim()}
                               onclick={() =>
                                 void startAnotherBug(
                                   stepKey,
@@ -924,8 +922,10 @@
                                   },
                                   `runner-step-note-${tc.id}-${sIdx}`,
                                 )}
-                              title="Save current bug and clear box to add another bug for this step"
-                              class="inline-flex h-6 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium text-accent transition-colors hover:bg-hover disabled:opacity-40"
+                              title={stepNote.trim()
+                                ? "Save current bug and clear box to add another bug for this step"
+                                : "Describe the actual behavior before adding another bug"}
+                              class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
                             >
                               + New bug
                             </button>
@@ -948,7 +948,7 @@
                                     `${stepBugKey} ${tc.title} — ${stepNote}`,
                                     stepAtts,
                                   )}
-                                class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+                                class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
                               >
                                 Retry
                               </button>
@@ -1070,7 +1070,7 @@
           </label>
           <div class="flex items-center gap-1">
             <label
-              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
+              class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border border-border bg-bg text-muted hover:bg-hover hover:text-text"
               title="Attach image"
               aria-label="Attach image to case note"
             >
@@ -1100,7 +1100,7 @@
               {@const caseBugKey = `[#${tc.id}]`}
               <button
                 type="button"
-                disabled={caseLogState === "saving"}
+                disabled={caseLogState === "saving" || !caseNote.trim()}
                 onclick={() =>
                   void startAnotherBug(
                     caseKey,
@@ -1113,8 +1113,10 @@
                     },
                     `runner-note-${tc.id}`,
                   )}
-                title="Save current bug and clear box to add another bug for this case"
-                class="inline-flex h-6 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium text-accent transition-colors hover:bg-hover disabled:opacity-40"
+                title={caseNote.trim()
+                  ? "Save current bug and clear box to add another bug for this case"
+                  : "Describe the actual behavior before adding another bug"}
+                class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
               >
                 + New bug
               </button>
@@ -1136,7 +1138,7 @@
                       `${caseBugKey} ${tc.title} — ${caseNote}`,
                       caseAttachments,
                     )}
-                  class="inline-flex h-6 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+                  class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-danger/40 bg-danger/10 px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
                 >
                   Retry
                 </button>

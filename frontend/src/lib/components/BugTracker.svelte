@@ -547,10 +547,13 @@
       const latestTab = editorStore.tabs.find((t) => t.relPath === targetFile);
       if (latestTab && !latestTab.dirty) {
         editorStore.setLoadedText(targetFile, nextJson);
+      } else if (!latestTab) {
+        editorStore.invalidateCache(targetFile);
       }
       const marker = buildCaseBugKey(newId);
       bugs = bugs.map((b) => (b.id === bug.id ? { ...b, title: `${marker} ${b.title}` } : b));
       commit();
+      emitPluginEvent({ type: "bug:linked" });
     } catch (e) {
       editorStore.saveError = e instanceof Error ? e.message : String(e);
     }
@@ -573,6 +576,13 @@
     }
     if (Object.keys(nextSelected).length > 0) {
       selectedIds = nextSelected;
+      const firstId = Object.keys(nextSelected)[0];
+      if (firstId) {
+        void tick().then(() => {
+          const card = bugListEl?.querySelector<HTMLElement>(`[data-bug-id="${firstId}"]`);
+          card?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+        });
+      }
     }
   });
 
@@ -689,8 +699,12 @@
     const next = editValue.trim();
     editingId = null;
     if (!next) return;
+    const prev = bugs.find((b) => b.id === id);
     bugs = bugs.map((b) => (b.id === id ? { ...b, title: next } : b));
     commit();
+    if (prev && !extractCaseRef(prev.title) && extractCaseRef(next)) {
+      emitPluginEvent({ type: "bug:linked" });
+    }
   }
 
   function removeBug(id: string): void {

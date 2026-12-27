@@ -331,7 +331,7 @@
                 </div>
               </div>
 
-              <!-- 5x3 Rank ladder showing all 15 ranks cleanly without clipping -->
+              <!-- 5x5 Rank ladder showing all 25 ranks cleanly without clipping -->
               <div class="mt-3 grid grid-cols-5 gap-1.5 border-t border-border/60 pt-2.5">
                 {#each RANKS as r (r.level)}
                   {@const reached = snap.level.level >= r.level}
@@ -426,7 +426,7 @@
                   <span class="text-subtle">Peak day</span>
                   <span class="font-mono text-accent tabular-nums">{snap.peakDayActions ?? 0}</span>
                 </div>
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
                   <span class="text-subtle">Active days</span>
                   <span class="font-mono text-text tabular-nums">
                     {snap.activeDays ?? 0} ({avgActionsPerDay}/d)
@@ -628,56 +628,64 @@
                   {snap.unlockedCount}/{badges.length}
                 </span>
               </div>
-              <div class="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-2">
-                {#each filteredBadges as badge (badge.id)}
-                  {@const goal = Math.max(1, badge.goal || 1)}
-                  {@const cur = Math.min(goal, badge.progress || 0)}
-                  {@const bPct = Math.round((cur / goal) * 100)}
-                  <div
-                    class="flex items-start gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
-                      ? 'border-h2/35 bg-h2/10 hover:bg-h2/15'
-                      : 'border-border bg-bg/30 opacity-75'}"
-                  >
+              {#if filteredBadges.length === 0}
+                <div
+                  class="rounded-md border border-dashed border-border bg-bg/30 px-3 py-6 text-center text-[11.5px] text-subtle"
+                >
+                  No badges in this filter yet.
+                </div>
+              {:else}
+                <div class="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-2">
+                  {#each filteredBadges as badge (badge.id)}
+                    {@const goal = Math.max(1, badge.goal || 1)}
+                    {@const cur = Math.min(goal, badge.progress || 0)}
+                    {@const bPct = Math.round((cur / goal) * 100)}
                     <div
-                      class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
-                        ? 'border-border/80 bg-surface'
-                        : 'border-border/40 bg-bg/60'} {badgeColorClass(
-                        badge.category,
-                        badge.unlocked,
-                      )}"
+                      class="flex items-start gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
+                        ? 'border-h2/35 bg-h2/10'
+                        : 'border-border bg-bg/30 opacity-75'}"
                     >
-                      <PixelSprite name={badge.sprite || badge.id} size={20} />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-start justify-between gap-1">
-                        <span
-                          class="text-[12px] leading-tight font-medium {badge.unlocked
-                            ? 'text-text'
-                            : 'text-muted'}"
-                        >
-                          {badge.name}
-                        </span>
-                        {#if !badge.unlocked && goal > 1}
-                          <span class="shrink-0 font-mono text-[9.5px] text-subtle">
-                            {cur}/{goal}
+                      <div
+                        class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
+                          ? 'border-border/80 bg-surface'
+                          : 'border-border/40 bg-bg/60'} {badgeColorClass(
+                          badge.category,
+                          badge.unlocked,
+                        )}"
+                      >
+                        <PixelSprite name={badge.sprite || badge.id} size={20} />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-1">
+                          <span
+                            class="text-[12px] leading-tight font-medium {badge.unlocked
+                              ? 'text-text'
+                              : 'text-muted'}"
+                          >
+                            {badge.name}
                           </span>
+                          {#if !badge.unlocked && goal > 1}
+                            <span class="shrink-0 font-mono text-[9.5px] text-subtle">
+                              {cur}/{goal}
+                            </span>
+                          {/if}
+                        </div>
+                        <div class="mt-0.5 text-[10.5px] leading-snug text-subtle">
+                          {badge.description}
+                        </div>
+                        {#if !badge.unlocked && goal > 1}
+                          <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
+                            <div
+                              class="h-full rounded-full bg-accent transition-all duration-500"
+                              style="width: {bPct}%"
+                            ></div>
+                          </div>
                         {/if}
                       </div>
-                      <div class="mt-0.5 text-[10.5px] leading-snug text-subtle">
-                        {badge.description}
-                      </div>
-                      {#if !badge.unlocked && goal > 1}
-                        <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
-                          <div
-                            class="h-full rounded-full bg-accent transition-all duration-500"
-                            style="width: {bPct}%"
-                          ></div>
-                        </div>
-                      {/if}
                     </div>
-                  </div>
-                {/each}
-              </div>
+                  {/each}
+                </div>
+              {/if}
             </div>
 
             <!-- Wrapped tab -->

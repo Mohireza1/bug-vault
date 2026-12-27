@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onFileChanged, onTreeChanged } from "../ipc";
   import { gitStore } from "../state/git.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
@@ -9,6 +10,24 @@
       return;
     }
     void gitStore.refresh();
+
+    const trigger = () => gitStore.scheduleRefresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") trigger();
+    };
+    const unsubFile = onFileChanged(trigger);
+    const unsubTree = onTreeChanged(trigger);
+    window.addEventListener("bugvault:file-saved", trigger);
+    window.addEventListener("focus", trigger);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      unsubFile();
+      unsubTree();
+      window.removeEventListener("bugvault:file-saved", trigger);
+      window.removeEventListener("focus", trigger);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   });
 </script>
 

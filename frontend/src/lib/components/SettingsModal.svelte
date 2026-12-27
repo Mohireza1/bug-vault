@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { AppService, call, type AppInfo, type StandardItem, type VaultProtocol } from "../ipc";
   import {
     AUTOSAVE_OPTIONS,
@@ -292,14 +292,13 @@
     editing = true;
   }
 
-  function addStandard(): void {
+  async function addStandard(): Promise<void> {
     const key = nextKey();
     draftStandards = [...draftStandards, { _key: key, id: "", title: "", subtasks: [] }];
-    queueMicrotask(() => {
-      const el = document.querySelector<HTMLElement>(`[data-proto-std-key="${key}"]`);
-      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      el?.querySelector<HTMLInputElement>("input[type='text'], input:not([type])")?.focus();
-    });
+    await tick();
+    const el = document.querySelector<HTMLElement>(`[data-proto-std-key="${key}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    el?.querySelector<HTMLInputElement>("input[type='text'], input:not([type])")?.focus();
   }
 
   function removeStandard(index: number): void {
@@ -311,10 +310,15 @@
     if (item) item.title = value;
   }
 
-  function addSubtask(stdIndex: number): void {
+  async function addSubtask(stdIndex: number): Promise<void> {
     const item = draftStandards[stdIndex];
     if (item) {
-      item.subtasks = [...item.subtasks, { _key: nextKey(), id: "", title: "" }];
+      const key = nextKey();
+      item.subtasks = [...item.subtasks, { _key: key, id: "", title: "" }];
+      await tick();
+      const el = document.querySelector<HTMLElement>(`[data-proto-sub-key="${key}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      el?.querySelector<HTMLInputElement>("input[type='text'], input:not([type])")?.focus();
     }
   }
 
@@ -1325,7 +1329,10 @@
                   >
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5">
-                        <span dir="auto" class="truncate text-[13px] font-medium text-text">
+                        <span
+                          dir="auto"
+                          class="min-w-0 text-[13px] leading-snug font-medium break-words text-text"
+                        >
                           {proto.name}
                         </span>
                         {#if proto.builtIn}
@@ -1415,7 +1422,10 @@
                         </div>
                       </div>
                       {#if proto.description}
-                        <p dir="auto" class="mt-0.5 truncate text-[11.5px] text-subtle">
+                        <p
+                          dir="auto"
+                          class="mt-0.5 text-[11.5px] leading-snug break-words text-subtle"
+                        >
                           {proto.description}
                         </p>
                       {/if}
@@ -1631,6 +1641,12 @@
                                     sIdx,
                                     (e.currentTarget as HTMLInputElement).value,
                                   )}
+                                onkeydown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    void addStandard();
+                                  }
+                                }}
                                 placeholder="Standard title"
                                 aria-label="Standard {sIdx + 1} title"
                                 class="h-7 min-w-0 flex-1 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
@@ -1671,6 +1687,7 @@
                                     dragSub.subIndex < subIdx}
                                   <!-- svelte-ignore a11y_no_static_element_interactions -->
                                   <div
+                                    data-proto-sub-key={sub._key}
                                     draggable={dragSubArmedKey === sub._key}
                                     ondragstart={(e) => onSubDragStart(e, sIdx, subIdx)}
                                     ondragover={(e) => onSubDragOver(e, sIdx, subIdx)}
@@ -1715,6 +1732,12 @@
                                           subIdx,
                                           (e.currentTarget as HTMLInputElement).value,
                                         )}
+                                      onkeydown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          void addSubtask(sIdx);
+                                        }
+                                      }}
                                       placeholder="Subtask title"
                                       aria-label="Standard {sIdx + 1} subtask {subIdx + 1}"
                                       class="h-6 min-w-0 flex-1 rounded border border-border bg-bg px-2 text-[11.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"

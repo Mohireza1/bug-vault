@@ -79,14 +79,18 @@
     }
   }
 
-  async function loadSuites(code: string): Promise<void> {
+  async function loadSuites(code: string, forceRefresh = false): Promise<void> {
     if (!code) return;
     const seq = ++suiteSeq;
     suitesLoading = true;
     confirmingOverwrite = false;
+    error = null;
     suites = [];
     selectedSuiteId = 0;
     try {
+      if (forceRefresh) {
+        await call(QaseService.InvalidateCache());
+      }
       const list = (await call(QaseService.ListSuites(code))) ?? [];
       if (seq === suiteSeq) suites = list;
     } catch (e) {
@@ -116,7 +120,29 @@
     try {
       const text = await call(QaseService.PullCases(projectCode.trim(), selectedSuiteId, relPath));
       onPulled?.(text);
-      onClose();
+      try {
+        const parsed = JSON.parse(text) as { suites?: { cases?: unknown[]; suites?: unknown[] }[] };
+        const countTree = (
+          list: { cases?: unknown[]; suites?: unknown[] }[] = [],
+        ): [number, number] => {
+          let sc = 0;
+          let cc = 0;
+          for (const s of list) {
+            sc++;
+            cc += s.cases?.length ?? 0;
+            if (Array.isArray(s.suites)) {
+              const [cs, ccc] = countTree(s.suites as { cases?: unknown[]; suites?: unknown[] }[]);
+              sc += cs;
+              cc += ccc;
+            }
+          }
+          return [sc, cc];
+        };
+        const [suiteCount, caseCount] = countTree(parsed.suites ?? []);
+        statusMsg = `Pulled ${caseCount} case${caseCount === 1 ? "" : "s"} across ${suiteCount} suite${suiteCount === 1 ? "" : "s"}.`;
+      } catch {
+        onClose();
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -272,6 +298,15 @@
             <input
               bind:value={projectCode}
               placeholder="S52"
+              onblur={() => {
+                if (mode === "pull" && projectCode.trim()) void loadSuites(projectCode.trim());
+              }}
+              onkeydown={(e) => {
+                if (e.key === "Enter" && mode === "pull" && projectCode.trim()) {
+                  e.preventDefault();
+                  void loadSuites(projectCode.trim());
+                }
+              }}
               class="h-8 w-full rounded border border-border bg-bg px-2.5 font-mono text-[12.5px] text-text uppercase focus:border-accent focus:outline-none"
             />
           {/if}
@@ -282,11 +317,13 @@
             <QaseSuitePicker
               {suites}
               loading={suitesLoading}
+              {error}
               {selectedSuiteId}
               onSelect={(id) => {
                 selectedSuiteId = id;
                 confirmingOverwrite = false;
               }}
+              onRefresh={() => void loadSuites(projectCode.trim(), true)}
             />
             <p class="text-[11px] text-subtle">
               Replaces <span class="font-mono text-muted">{relPath}</span> with the pulled Qase

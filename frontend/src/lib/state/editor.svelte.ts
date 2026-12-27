@@ -64,7 +64,11 @@ class EditorStore {
   private fileCacheOrder: string[] = [];
 
   private putCache(fc: FileContent): void {
-    if (!fc.relPath || fc.text.length > MAX_FILE_CACHE_BYTES) return;
+    if (!fc.relPath) return;
+    if (fc.text.length > MAX_FILE_CACHE_BYTES) {
+      this.removeCache(fc.relPath);
+      return;
+    }
     this.fileCache[fc.relPath] = fc;
     const idx = this.fileCacheOrder.indexOf(fc.relPath);
     if (idx !== -1) this.fileCacheOrder.splice(idx, 1);
@@ -264,7 +268,13 @@ class EditorStore {
     this.savedAt = null;
   }
 
+  invalidateCache(relPath: string): void {
+    this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1;
+    this.removeCache(relPath);
+  }
+
   setLoadedText(relPath: string, text: string): void {
+    this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1;
     if (this.file?.relPath === relPath) {
       this.clearSaveTimer();
       const updated = { ...this.file, text };
@@ -285,6 +295,8 @@ class EditorStore {
         dirty: false,
       };
       this.putCache(updated);
+    } else if (this.fileCache[relPath]) {
+      this.putCache({ ...this.fileCache[relPath]!, text });
     }
   }
 
@@ -297,6 +309,8 @@ class EditorStore {
     for (const key of Object.keys(this.fileCache)) {
       const updated = rewrite(key);
       if (updated !== key) {
+        this.reloadSeqs[key] = (this.reloadSeqs[key] ?? 0) + 1;
+        this.reloadSeqs[updated] = (this.reloadSeqs[updated] ?? 0) + 1;
         const entry = this.fileCache[key]!;
         this.removeCache(key);
         const parts = updated.split("/");
@@ -331,7 +345,10 @@ class EditorStore {
   closeByPrefix(prefix: string): string | null {
     const matches = (p: string): boolean => p === prefix || p.startsWith(prefix + "/");
     for (const key of Object.keys(this.fileCache)) {
-      if (matches(key)) this.removeCache(key);
+      if (matches(key)) {
+        this.reloadSeqs[key] = (this.reloadSeqs[key] ?? 0) + 1;
+        this.removeCache(key);
+      }
     }
     const removedActive = this.file ? matches(this.file.relPath) : false;
     const prevIdx = this.file ? this.tabs.findIndex((t) => t.relPath === this.file?.relPath) : -1;
@@ -383,6 +400,7 @@ class EditorStore {
     const isActive = this.file?.relPath === relPath;
 
     if (deleted) {
+      this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1;
       this.removeCache(relPath);
       const msg = "File was removed externally.";
       this.tabs[idx] = { ...tab, externalConflict: msg };
@@ -406,7 +424,6 @@ class EditorStore {
     try {
       const fc = await call(VaultService.ReadFile(relPath));
       if (epoch !== this.reloadEpoch || seq !== this.reloadSeqs[relPath]) return;
-      this.putCache(fc);
       const curIdx = this.tabs.findIndex((t) => t.relPath === relPath);
       if (curIdx === -1) return;
       const curTab = this.tabs[curIdx]!;
@@ -419,6 +436,7 @@ class EditorStore {
         }
         return;
       }
+      this.putCache(fc);
 
       this.tabs[curIdx] = {
         ...curTab,
@@ -523,6 +541,10 @@ class EditorStore {
     this.saveError = null;
     try {
       await call(VaultService.WriteFile(current.relPath, payload));
+      this.reloadSeqs[current.relPath] = (this.reloadSeqs[current.relPath] ?? 0) + 1;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("bugvault:file-saved"));
+      }
       if (this.file?.relPath === current.relPath) {
         const updated = { ...this.file, text: payload };
         this.file = updated;

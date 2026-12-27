@@ -768,7 +768,7 @@
                                 ? 'bg-danger'
                                 : 'bg-h2'}"
                             ></span>
-                            {openRowBugs > 0 ? openRowBugs : rowBugs.length}
+                            {openRowBugs}/{rowBugs.length}
                           </button>
                         {/if}
                       {/if}
@@ -845,16 +845,17 @@
                   {#if linkedBugFile}
                     {@const inlineBugs = findBugsForCase(linkedBugs, tc.id)}
                     {#if inlineBugs.length > 0}
-                      <ul class="space-y-1 border-t border-border/50 bg-bg/35 px-9 py-2">
+                      <ul class="space-y-1 border-t border-border/50 bg-bg/35 py-2 pr-3 pl-9">
                         {#each inlineBugs as bug (bug.id)}
                           {@const ref = extractCaseRef(bug.title)}
                           {@const displayTitle = stripCaseRef(bug.title) || bug.title}
                           <li>
                             <button
                               type="button"
+                              disabled={!onOpenLinkedBug}
                               onclick={() => onOpenLinkedBug?.(tc.id)}
                               title="Open in {linkedBugFile}"
-                              class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/50 px-2 py-1 text-left text-[11.5px] transition-colors hover:border-accent/40 hover:bg-hover"
+                              class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/50 px-2 py-1 text-left text-[11.5px] transition-colors enabled:hover:border-accent/40 enabled:hover:bg-hover disabled:cursor-default"
                             >
                               <span
                                 class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done

@@ -296,7 +296,7 @@ func computeBadges(st State) []Badge {
 		makeBadge("early-bird", "Early Bird", "Complete 5 actions between 05:00–07:59", "time", "early-bird", st.EarlyBirdActions, 5),
 		makeBadge("sunrise-sentinel", "Sunrise Sentinel", "Complete 25 actions between 05:00–07:59", "time", "early-bird", st.EarlyBirdActions, 25),
 
-		// Special, cadence & combo achievements (11 + 1 meta = 12 -> 62 total)
+		// Special, cadence & combo achievements (13 + 1 meta = 14 -> 70 total)
 		makeBadge("weekend-warrior", "Weekend Warrior", "Complete 10 QA actions on weekends", "special", "weekend-warrior", st.WeekendActions, 10),
 		makeBadge("no-days-off", "No Days Off", "Complete 50 QA actions on weekends", "special", "weekend-warrior", st.WeekendActions, 50),
 		makeBadge("blitz-day", "Blitz Day", "Complete 15 QA actions in a single day", "special", "blitz-day", st.PeakDayActions, 15),

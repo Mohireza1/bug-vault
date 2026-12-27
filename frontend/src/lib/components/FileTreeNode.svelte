@@ -161,10 +161,11 @@
 
 <div role="none">
   <div
+    data-tree-path={node.relPath}
+    data-tree-dir={node.isDir ? "true" : "false"}
     class="group flex h-[26px] items-center gap-1 rounded pr-1.5 text-[12.5px] transition-colors {isSelected
       ? 'bg-surface text-text'
       : 'text-muted hover:bg-hover/80 hover:text-text'}"
-    style="padding-left: {indentPx}px"
   >
     {#if renaming}
       <input
@@ -172,6 +173,7 @@
         bind:value={renameValue}
         onblur={commitRename}
         onkeydown={handleRenameKey}
+        style="margin-left: {indentPx}px"
         class="h-5 w-full rounded border border-accent bg-bg px-1.5 text-[12.5px] text-text outline-none"
         aria-label="Rename {node.name}"
       />
@@ -186,6 +188,7 @@
         data-tree-path={node.relPath}
         data-tree-dir={node.isDir ? "true" : "false"}
         onclick={handlePrimaryClick}
+        style="padding-left: {indentPx}px"
         class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left"
       >
         {#if node.isDir}

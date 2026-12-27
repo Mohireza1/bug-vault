@@ -450,6 +450,8 @@
           const latestTab = editorStore.tabs.find((t) => t.relPath === target);
           if (latestTab && !latestTab.dirty) {
             editorStore.setLoadedText(target, nextText);
+          } else if (!latestTab) {
+            editorStore.invalidateCache(target);
           }
           linkedBugs = nextBugs;
           if (isNewBug) {

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +24,19 @@ var assets embed.FS
 // bgColour matches the --color-bg theme token, so there is no white flash
 // while the webview loads.
 var bgColour = application.NewRGB(22, 22, 24)
+
+// ignoreDialogCancel normalizes native dialog cancel errors into ("", nil)
+// because Wails v3 on Windows returns a "cancelled by user" error instead of
+// an empty selection when the user dismisses a file or folder picker.
+func ignoreDialogCancel(path string, err error) (string, error) {
+	if err == nil {
+		return path, nil
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "cancel") {
+		return "", nil
+	}
+	return "", err
+}
 
 func main() {
 	dataDir, err := platform.DataDir()
@@ -53,7 +67,7 @@ func main() {
 		if win != nil {
 			dlg.AttachToWindow(win)
 		}
-		return dlg.PromptForSingleSelection()
+		return ignoreDialogCancel(dlg.PromptForSingleSelection())
 	}
 
 	pickFile := func(title, startDir string) (string, error) {
@@ -67,7 +81,7 @@ func main() {
 		if win != nil {
 			dlg.AttachToWindow(win)
 		}
-		return dlg.PromptForSingleSelection()
+		return ignoreDialogCancel(dlg.PromptForSingleSelection())
 	}
 
 	vaultSvc := services.NewVaultServiceWithPickers(dataDir, pickDir, pickFile)
@@ -82,7 +96,7 @@ func main() {
 		if win != nil {
 			dlg.AttachToWindow(win)
 		}
-		return dlg.PromptForSingleSelection()
+		return ignoreDialogCancel(dlg.PromptForSingleSelection())
 	})
 
 	app = application.New(application.Options{

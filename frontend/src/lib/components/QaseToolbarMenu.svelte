@@ -74,6 +74,17 @@
         role="menuitem"
         onclick={() => {
           menuOpen = false;
+          syncModal = "pull";
+        }}
+        class="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] text-text hover:bg-hover"
+      >
+        <span>Pull from Qase</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => {
+          menuOpen = false;
           diffLocalJSON = getLocalJSON();
           diffSyncOpen = true;
         }}

@@ -3,8 +3,11 @@
 package apperr
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"strings"
 )
 
 // Kind classifies an error so the UI can react without parsing messages.
@@ -39,8 +42,20 @@ func New(kind Kind, message string) *Error {
 	return &Error{Kind: kind, Message: message}
 }
 
+// IsCanceled reports whether err represents a user- or context-initiated cancellation.
+func IsCanceled(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "cancelled by user") || strings.Contains(msg, "canceled by user")
+}
+
 // Wrap converts any error into an *Error. Existing *Error values pass through
-// unchanged; anything else becomes KindInternal.
+// unchanged; common stdlib errors are classified with user-friendly kinds.
 func Wrap(err error) *Error {
 	if err == nil {
 		return nil
@@ -49,5 +64,14 @@ func Wrap(err error) *Error {
 	if errors.As(err, &ae) {
 		return ae
 	}
-	return New(KindInternal, err.Error())
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return New(KindIO, "The operation timed out. Please try again.")
+	case errors.Is(err, os.ErrNotExist):
+		return New(KindNotFound, err.Error())
+	case errors.Is(err, os.ErrPermission):
+		return New(KindIO, "Permission denied: "+err.Error())
+	default:
+		return New(KindInternal, err.Error())
+	}
 }

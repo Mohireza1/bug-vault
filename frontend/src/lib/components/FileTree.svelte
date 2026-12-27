@@ -371,9 +371,7 @@ def test_example(page: Page) -> None:
   function handleTreeContextMenu(e: MouseEvent): void {
     if (!vaultStore.activePath) return;
     e.preventDefault();
-    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-      "button[data-tree-path]",
-    );
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-tree-path]");
     const path = target?.dataset.treePath ?? null;
     const isDir = target?.dataset.treeDir === "true";
     if (path) {
@@ -385,9 +383,7 @@ def test_example(page: Page) -> None:
   function handleSourcesContextMenu(e: MouseEvent): void {
     if (!vaultStore.activePath) return;
     e.preventDefault();
-    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-      "button[data-tree-path]",
-    );
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-tree-path]");
     const path = target?.dataset.treePath ?? null;
     const isDir = target?.dataset.treeDir === "true";
     if (path) {
@@ -1046,7 +1042,7 @@ def test_example(page: Page) -> None:
               <div role="none">
                 <div
                   class="group flex h-[26px] items-center gap-1 rounded pr-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
-                    key && !src.isDir
+                  key
                     ? 'bg-surface text-text'
                     : 'text-muted hover:bg-hover/80 hover:text-text'}"
                   title={src.path}
@@ -1054,7 +1050,7 @@ def test_example(page: Page) -> None:
                   <button
                     type="button"
                     role="treeitem"
-                    aria-selected={!src.isDir && vaultStore.selectedPath === key}
+                    aria-selected={vaultStore.selectedPath === key}
                     aria-expanded={src.isDir ? isOpen : undefined}
                     aria-level={1}
                     tabindex={-1}

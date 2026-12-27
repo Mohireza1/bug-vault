@@ -28,13 +28,30 @@ class GitStore {
   notice = $state<string | null>(null);
   scope = $state<GitScope>("vault");
 
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshSeq = 0;
+
   clear(): void {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+    this.refreshSeq++;
     this.status = null;
     this.commits = [];
     this.cloneResult = null;
     this.error = null;
     this.notice = null;
     this.panelOpen = false;
+  }
+
+  scheduleRefresh(delayMs = 600): void {
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      if (this.busy) return;
+      void this.refresh(this.panelOpen, true);
+    }, delayMs);
   }
 
   async loadConfig(): Promise<void> {
@@ -86,24 +103,36 @@ class GitStore {
     }
   }
 
-  async refresh(includeCommits = this.panelOpen): Promise<void> {
-    this.loading = true;
-    this.error = null;
+  async refresh(includeCommits = this.panelOpen, silent = false): Promise<void> {
+    if (silent && this.busy) return;
+    const seq = ++this.refreshSeq;
+    if (!silent) {
+      this.loading = true;
+      this.error = null;
+    }
     try {
       if (includeCommits) {
         const [status, commits] = await Promise.all([
           call(GitService.Status()),
           call(GitService.RecentCommits(5)).catch(() => []),
         ]);
+        if (seq !== this.refreshSeq) return;
         this.status = status;
         this.commits = status?.isRepo ? (commits ?? []) : [];
       } else {
-        this.status = await call(GitService.Status());
+        const status = await call(GitService.Status());
+        if (seq !== this.refreshSeq) return;
+        this.status = status;
       }
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      if (seq !== this.refreshSeq) return;
+      if (!silent) {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
     } finally {
-      this.loading = false;
+      if (!silent && seq === this.refreshSeq) {
+        this.loading = false;
+      }
     }
   }
 

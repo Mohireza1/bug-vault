@@ -67,7 +67,7 @@
           <div
             class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-h2/35 bg-h2/10 text-h2"
           >
-            <PixelSprite name={b.badgeId} size={22} />
+            <PixelSprite name={b.sprite || b.badgeId} size={22} />
           </div>
           <div>
             <div class="font-mono text-[10px] font-semibold tracking-wider text-h2 uppercase">

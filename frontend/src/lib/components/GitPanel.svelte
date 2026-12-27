@@ -107,6 +107,8 @@
     if (ok) {
       gitStore.closePanel();
       await gitStore.refresh();
+    } else if (vaultStore.error) {
+      gitStore.error = vaultStore.error;
     }
   }
 

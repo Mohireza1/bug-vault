@@ -4,21 +4,25 @@
   interface Props {
     suites: QaseSuiteSummary[];
     loading?: boolean;
+    error?: string | null;
     selectedSuiteId: number;
     rootLabel?: string;
     showTotalOnRoot?: boolean;
     note?: string;
     onSelect: (suiteId: number) => void;
+    onRefresh?: () => void;
   }
 
   let {
     suites,
     loading = false,
+    error = null,
     selectedSuiteId,
     rootLabel = "All suites",
     showTotalOnRoot = true,
     note = "(nested sub-suites preserved)",
     onSelect,
+    onRefresh,
   }: Props = $props();
 
   let suiteQuery = $state("");
@@ -130,8 +134,8 @@
 <div class="space-y-2">
   <div class="flex items-center justify-between gap-2">
     <span class="text-[12px] font-medium text-muted">Suites</span>
-    {#if suiteTreeMeta.hasNesting && !suiteQuery.trim()}
-      <div class="flex items-center gap-1.5 text-[10.5px]">
+    <div class="flex items-center gap-1.5 text-[10.5px]">
+      {#if suiteTreeMeta.hasNesting && !suiteQuery.trim()}
         <button
           type="button"
           onclick={expandAllSuites}
@@ -146,8 +150,32 @@
         >
           Collapse all
         </button>
-      </div>
-    {/if}
+      {/if}
+      {#if onRefresh}
+        <button
+          type="button"
+          disabled={loading}
+          onclick={onRefresh}
+          title="Refresh suites from Qase"
+          aria-label="Refresh suites from Qase"
+          class="flex h-5 w-5 items-center justify-center rounded text-subtle hover:bg-hover hover:text-text disabled:opacity-40"
+        >
+          <svg
+            class="h-3 w-3 {loading ? 'animate-spin' : ''}"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+        </button>
+      {/if}
+    </div>
   </div>
 
   {#if suites.length > 5}
@@ -194,6 +222,8 @@
 
     {#if loading}
       <p class="px-2 py-3 text-center text-[11.5px] text-subtle">Loading suites…</p>
+    {:else if error}
+      <p class="px-2 py-3 text-center text-[11.5px] text-danger">{error}</p>
     {:else if suites.length === 0}
       <p class="px-2 py-3 text-center text-[11.5px] text-subtle">No suites in this project yet.</p>
     {:else if suiteTreeMeta.visibleRows.length === 0}

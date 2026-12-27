@@ -334,7 +334,7 @@
               </svg>
             </span>
             <label
-              class="flex min-w-0 flex-1 items-center gap-2.5 {blocked
+              class="flex min-w-0 flex-1 items-start gap-2.5 {blocked
                 ? 'cursor-not-allowed'
                 : 'cursor-pointer'}"
               title={blocked ? "Complete all subtasks first" : undefined}
@@ -344,18 +344,18 @@
                 checked={item.done}
                 disabled={blocked}
                 onchange={() => void standardsStore.toggleItem(item.id)}
-                class="h-4 w-4 shrink-0 accent-accent disabled:opacity-45"
+                class="mt-0.5 h-4 w-4 shrink-0 accent-accent disabled:opacity-45"
               />
               <span
                 dir="auto"
-                class="truncate text-[13.5px] font-medium {item.done
+                class="min-w-0 text-[13.5px] leading-snug font-medium break-words {item.done
                   ? 'text-subtle line-through'
                   : 'text-text'}"
               >
                 {item.title}
               </span>
               {#if subs.length > 0}
-                <span class="shrink-0 font-mono text-[10.5px] text-subtle">
+                <span class="mt-0.5 shrink-0 font-mono text-[10.5px] text-subtle">
                   {subs.filter((s) => s.done).length}/{subs.length}
                 </span>
               {/if}
@@ -431,16 +431,16 @@
                     <circle cx="10.5" cy="12" r="1.2" />
                   </svg>
                 </span>
-                <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
                   <input
                     type="checkbox"
                     checked={sub.done}
                     onchange={() => void standardsStore.toggleSubtask(item.id, sub.id)}
-                    class="h-3.5 w-3.5 shrink-0 accent-accent"
+                    class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-accent"
                   />
                   <span
                     dir="auto"
-                    class="truncate text-[12.5px] {sub.done
+                    class="min-w-0 text-[12.5px] leading-snug break-words {sub.done
                       ? 'text-subtle line-through'
                       : 'text-muted'}"
                   >

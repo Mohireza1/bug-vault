@@ -46,6 +46,10 @@ func (s *QaseService) LinkSyncTarget(targetRelPath, projectCode string, rootSuit
 	if active == "" {
 		return apperr.New(apperr.KindNotFound, "no active vault")
 	}
+	if existing, ok := qase.LoadSyncBaseline(active, targetRelPath); ok &&
+		strings.EqualFold(existing.ProjectCode, code) && existing.RootSuiteID == rootSuiteID {
+		return nil
+	}
 	baseline := qase.SyncBaseline{
 		ProjectCode: code,
 		RootSuiteID: rootSuiteID,
@@ -199,7 +203,8 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		if bErr := qase.SaveSyncBaseline(active, targetRelPath, baseline); bErr != nil {
 			slog.Warn("save qase sync baseline failed", "path", targetRelPath, "err", bErr)
 		}
-		if res.SuitesCreated > 0 || res.SuitesUpdated > 0 || res.SuitesDeleted > 0 {
+		if res.SuitesCreated > 0 || res.SuitesUpdated > 0 || res.SuitesDeleted > 0 ||
+			res.CasesCreated > 0 || res.CasesDeleted > 0 {
 			s.mu.Lock()
 			s.invalidateSuitesLocked(project)
 			s.mu.Unlock()
@@ -411,6 +416,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		}
 		wg.Wait()
 		workCancel()
+		if firstErr == nil && ctx.Err() != nil {
+			firstErr = ctx.Err()
+		}
 		if n := int(updatedN.Load()); n > 0 {
 			mutated = true
 			res.CasesUpdated = n
@@ -457,6 +465,9 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 			}
 			wg.Wait()
 			delCancel()
+			if firstErr == nil && ctx.Err() != nil {
+				firstErr = ctx.Err()
+			}
 			if n := int(deletedN.Load()); n > 0 {
 				mutated = true
 				res.CasesDeleted = n

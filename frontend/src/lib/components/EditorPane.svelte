@@ -50,7 +50,7 @@
           {@const active = tab.relPath === file.relPath}
           <div
             role="presentation"
-            class="group flex max-w-[200px] min-w-[96px] shrink-0 items-center border-r border-border/60 pr-2 text-[12px] transition-colors {active
+            class="group flex max-w-[200px] min-w-[96px] shrink-0 items-center border-r border-border/60 pr-1 text-[12px] transition-colors {active
               ? 'border-b-2 border-b-accent bg-bg text-text'
               : 'text-muted hover:bg-hover/50 hover:text-text'}"
             onauxclick={(e) => {
@@ -66,7 +66,7 @@
               aria-selected={active}
               onclick={() => selectTab(tab.relPath)}
               title={tab.relPath}
-              class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1.5 pl-2.5 text-left"
+              class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2.5 text-left"
             >
               <FileIcon name={tab.name} class="h-3.5 w-3.5" />
               <span dir="auto" class="truncate">{tab.name}</span>
@@ -81,9 +81,9 @@
             <button
               type="button"
               onclick={() => void closeTab(tab.relPath)}
-              class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text {active
+              class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text {active
                 ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"
+                : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus:pointer-events-auto focus:opacity-100'}"
               title="Close tab"
               aria-label="Close {tab.name}"
             >
