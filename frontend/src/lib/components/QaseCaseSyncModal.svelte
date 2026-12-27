@@ -7,6 +7,7 @@
     type QaseSyncApplyResult,
     type QaseSyncPlan,
   } from "../ipc";
+  import QaseSuitePicker from "./QaseSuitePicker.svelte";
 
   interface Props {
     relPath: string;
@@ -33,39 +34,7 @@
   let suites = $state<QaseSuiteSummary[]>([]);
   let suitesLoading = $state(false);
   let selectedSuiteId = $state(0);
-  let suiteQuery = $state("");
   let linking = $state(false);
-
-  const indentedSuites = $derived.by(() => {
-    const byParent: Record<number, QaseSuiteSummary[]> = {};
-    const ids: Record<number, boolean> = {};
-    for (const s of suites) ids[s.id] = true;
-    for (const s of suites) {
-      const p = s.parentId && ids[s.parentId] ? s.parentId : 0;
-      const arr = byParent[p] ?? (byParent[p] = []);
-      arr.push(s);
-    }
-    const out: { suite: QaseSuiteSummary; depth: number }[] = [];
-    const seen: Record<number, boolean> = {};
-    function walk(parentId: number, depth: number): void {
-      for (const s of byParent[parentId] ?? []) {
-        if (seen[s.id]) continue;
-        seen[s.id] = true;
-        out.push({ suite: s, depth });
-        walk(s.id, depth + 1);
-      }
-    }
-    walk(0, 0);
-    return out;
-  });
-
-  const filteredSuites = $derived.by(() => {
-    const q = suiteQuery.trim().toLowerCase();
-    if (!q) return indentedSuites;
-    return indentedSuites.filter(
-      (entry) => entry.suite.title.toLowerCase().includes(q) || String(entry.suite.id).includes(q),
-    );
-  });
 
   const suitesToCreate = $derived(plan?.suitesToCreate ?? []);
   const suitesToUpdate = $derived(plan?.suitesToUpdate ?? []);
@@ -102,7 +71,6 @@
   async function openTargetPicker(): Promise<void> {
     pickingTarget = true;
     error = null;
-    suiteQuery = "";
     const prefProject = plan?.projectCode || selectedProject;
     const prefSuite = plan?.rootSuiteId ?? selectedSuiteId;
     await loadProjects(prefProject, prefSuite);
@@ -303,77 +271,48 @@
           </p>
         {/if}
 
-        <div class="space-y-2.5">
-          <label class="block space-y-1">
-            <span class="text-[11.5px] font-medium text-muted">Project</span>
-            <select
-              bind:value={selectedProject}
-              disabled={projectsLoading || linking || projects.length === 0}
-              onchange={() => void loadSuites(selectedProject)}
-              class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[12px] text-text focus:border-accent focus:outline-none disabled:opacity-50"
-            >
-              {#if projectsLoading}
-                <option value="">Loading projects…</option>
-              {:else if projects.length === 0}
-                <option value="">No Qase projects found (check token in Settings)</option>
-              {:else}
+        <div class="space-y-3">
+          <div>
+            <span class="mb-1.5 block text-[12px] font-medium text-muted">Project</span>
+            {#if projectsLoading}
+              <p class="text-[11.5px] text-subtle">Loading projects…</p>
+            {:else if projects.length > 0}
+              <div class="flex flex-wrap gap-1.5">
                 {#each projects as p (p.code)}
-                  <option value={p.code}>{p.title} ({p.code})</option>
-                {/each}
-              {/if}
-            </select>
-          </label>
-
-          <div class="space-y-1.5">
-            <span class="block text-[11.5px] font-medium text-muted">
-              Target parent suite / subsuite
-            </span>
-            {#if suites.length > 5}
-              <input
-                bind:value={suiteQuery}
-                dir="auto"
-                placeholder="Filter suites by name or ID…"
-                aria-label="Filter Qase suites"
-                class="h-7 w-full rounded border border-border bg-bg px-2.5 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
-              />
-            {/if}
-            <div class="max-h-48 overflow-y-auto rounded-md border border-border bg-bg/40 p-1">
-              <button
-                type="button"
-                onclick={() => (selectedSuiteId = 0)}
-                aria-pressed={selectedSuiteId === 0}
-                class="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[12px] transition-colors {selectedSuiteId ===
-                0
-                  ? 'bg-surface font-medium text-accent'
-                  : 'text-muted hover:bg-hover/60 hover:text-text'}"
-              >
-                <span>Project root (create as top-level suites)</span>
-              </button>
-              {#if suitesLoading}
-                <p class="px-2 py-3 text-center text-[11.5px] text-subtle">Loading suites…</p>
-              {:else}
-                {#each filteredSuites as entry (entry.suite.id)}
                   <button
                     type="button"
-                    onclick={() => (selectedSuiteId = entry.suite.id)}
-                    aria-pressed={selectedSuiteId === entry.suite.id}
-                    style="padding-left: {8 + entry.depth * 14}px"
-                    class="flex w-full items-center justify-between gap-2 rounded py-1.5 pr-2 text-left text-[12px] transition-colors {selectedSuiteId ===
-                    entry.suite.id
-                      ? 'bg-surface font-medium text-accent'
-                      : 'text-text hover:bg-hover/60'}"
+                    disabled={linking}
+                    onclick={() => {
+                      selectedProject = p.code;
+                      void loadSuites(p.code);
+                    }}
+                    aria-pressed={selectedProject === p.code}
+                    class="rounded border px-2 py-1 text-[11.5px] transition-colors disabled:opacity-50 {selectedProject ===
+                    p.code
+                      ? 'border-accent bg-surface text-text'
+                      : 'border-border bg-bg/60 text-muted hover:text-text'}"
                   >
-                    <span dir="auto" class="min-w-0 truncate">
-                      {entry.depth > 0 ? "↳ " : ""}{entry.suite.title}
-                    </span>
-                    <span class="shrink-0 font-mono text-[10px] text-subtle tabular-nums">
-                      #{entry.suite.id}
-                    </span>
+                    <span class="font-mono text-[10.5px] text-accent">{p.code}</span>
+                    <span class="ml-1">{p.title}</span>
                   </button>
                 {/each}
-              {/if}
-            </div>
+              </div>
+            {:else}
+              <p class="text-[11.5px] text-subtle">
+                No Qase projects found (check token in Settings).
+              </p>
+            {/if}
           </div>
+
+          <QaseSuitePicker
+            {suites}
+            loading={suitesLoading}
+            {selectedSuiteId}
+            rootLabel="Project root"
+            showTotalOnRoot={false}
+            note="(new suites created inside this target)"
+            onSelect={(id) => (selectedSuiteId = id)}
+          />
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-1">

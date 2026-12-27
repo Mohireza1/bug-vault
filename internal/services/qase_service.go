@@ -18,17 +18,53 @@ import (
 	"bug-vault/internal/core/vault"
 )
 
+const qaseCacheTTL = 5 * time.Minute
+
+type qaseProjectsCacheEntry struct {
+	key       string
+	items     []qase.Project
+	expiresAt time.Time
+}
+
+type qaseSuitesCacheEntry struct {
+	key       string
+	items     []qase.SuiteSummary
+	expiresAt time.Time
+}
+
 // QaseService exposes optional Qase REST API integration (pulling suites/cases
 // into *.cases.json and pushing run results from the local Runner wizard).
 // Credentials are stored outside any vault in <dataDir>/qase.json.
 type QaseService struct {
-	mu      sync.Mutex
-	dataDir string
+	mu            sync.Mutex
+	dataDir       string
+	projectsCache qaseProjectsCacheEntry
+	suitesCache   map[string]qaseSuitesCacheEntry
 }
 
 // NewQaseService constructs a QaseService bound to app dataDir.
 func NewQaseService(dataDir string) *QaseService {
-	return &QaseService{dataDir: dataDir}
+	return &QaseService{
+		dataDir:     dataDir,
+		suitesCache: make(map[string]qaseSuitesCacheEntry),
+	}
+}
+
+func qaseConfigCacheKey(cfg qase.Config) string {
+	return strings.TrimSpace(cfg.BaseURL) + "\x00" + strings.TrimSpace(cfg.Token)
+}
+
+// InvalidateCache drops cached Qase project and suite lists so the next read
+// fetches fresh data from the Qase API.
+func (s *QaseService) InvalidateCache() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.projectsCache = qaseProjectsCacheEntry{}
+	clear(s.suitesCache)
+}
+
+func (s *QaseService) invalidateSuitesLocked(projectCode string) {
+	delete(s.suitesCache, strings.ToUpper(strings.TrimSpace(projectCode)))
 }
 
 // GetConfig returns the safe UI config view without exposing the raw API token.
@@ -55,6 +91,8 @@ func (s *QaseService) SaveConfig(token, defaultProject, baseURL string) (qase.Co
 	if err := qase.SaveConfig(s.dataDir, cur); err != nil {
 		return qase.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.projectsCache = qaseProjectsCacheEntry{}
+	clear(s.suitesCache)
 	return cur.View(), nil
 }
 
@@ -66,32 +104,70 @@ func (s *QaseService) ClearConfig() (qase.ConfigView, error) {
 	if err := qase.ClearConfig(s.dataDir); err != nil {
 		return qase.ConfigView{}, apperr.New(apperr.KindIO, err.Error())
 	}
+	s.projectsCache = qaseProjectsCacheEntry{}
+	clear(s.suitesCache)
 	return qase.LoadConfig(s.dataDir).View(), nil
 }
 
 // ListProjects verifies the API token and returns accessible Qase projects.
+// Results are cached in memory for 5 minutes per API URL/token.
 func (s *QaseService) ListProjects() ([]qase.Project, error) {
-	client, err := s.newClient()
+	client, cfgKey, err := s.newClientWithKey()
 	if err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	if s.projectsCache.key == cfgKey && time.Now().Before(s.projectsCache.expiresAt) {
+		cached := append([]qase.Project(nil), s.projectsCache.items...)
+		s.mu.Unlock()
+		return cached, nil
+	}
+	s.mu.Unlock()
+
 	list, err := client.ListProjects(context.Background())
 	if err != nil {
 		return nil, mapQaseError(err)
 	}
+	s.mu.Lock()
+	s.projectsCache = qaseProjectsCacheEntry{
+		key:       cfgKey,
+		items:     append([]qase.Project(nil), list...),
+		expiresAt: time.Now().Add(qaseCacheTTL),
+	}
+	s.mu.Unlock()
 	return list, nil
 }
 
 // ListSuites returns all test suites for a Qase project code.
+// Results are cached in memory for 5 minutes per project/API URL/token.
 func (s *QaseService) ListSuites(projectCode string) ([]qase.SuiteSummary, error) {
-	client, err := s.newClient()
+	client, cfgKey, err := s.newClientWithKey()
 	if err != nil {
 		return nil, err
 	}
+	normCode := strings.ToUpper(strings.TrimSpace(projectCode))
+	s.mu.Lock()
+	if entry, ok := s.suitesCache[normCode]; ok && entry.key == cfgKey && time.Now().Before(entry.expiresAt) {
+		cached := append([]qase.SuiteSummary(nil), entry.items...)
+		s.mu.Unlock()
+		return cached, nil
+	}
+	s.mu.Unlock()
+
 	list, err := client.ListSuites(context.Background(), projectCode)
 	if err != nil {
 		return nil, mapQaseError(err)
 	}
+	s.mu.Lock()
+	if s.suitesCache == nil {
+		s.suitesCache = make(map[string]qaseSuitesCacheEntry)
+	}
+	s.suitesCache[normCode] = qaseSuitesCacheEntry{
+		key:       cfgKey,
+		items:     append([]qase.SuiteSummary(nil), list...),
+		expiresAt: time.Now().Add(qaseCacheTTL),
+	}
+	s.mu.Unlock()
 	return list, nil
 }
 
@@ -333,18 +409,23 @@ func (s *QaseService) PushRun(projectCode, runTitle string, runID int64, results
 }
 
 func (s *QaseService) newClient() (*qase.Client, error) {
+	client, _, err := s.newClientWithKey()
+	return client, err
+}
+
+func (s *QaseService) newClientWithKey() (*qase.Client, string, error) {
 	s.mu.Lock()
 	enabled := plugins.IsEnabled(s.dataDir, plugins.IDQase)
 	cfg := qase.LoadConfig(s.dataDir)
 	s.mu.Unlock()
 	if !enabled {
-		return nil, apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
+		return nil, "", apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
 	}
 	client, err := qase.NewClient(cfg)
 	if err != nil {
-		return nil, mapQaseError(err)
+		return nil, "", mapQaseError(err)
 	}
-	return client, nil
+	return client, qaseConfigCacheKey(cfg), nil
 }
 
 func mapQaseError(err error) *apperr.Error {

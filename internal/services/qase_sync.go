@@ -199,6 +199,11 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		if bErr := qase.SaveSyncBaseline(active, targetRelPath, baseline); bErr != nil {
 			slog.Warn("save qase sync baseline failed", "path", targetRelPath, "err", bErr)
 		}
+		if res.SuitesCreated > 0 || res.SuitesUpdated > 0 || res.SuitesDeleted > 0 {
+			s.mu.Lock()
+			s.invalidateSuitesLocked(project)
+			s.mu.Unlock()
+		}
 	}
 	defer checkpoint()
 

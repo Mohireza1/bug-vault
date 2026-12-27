@@ -73,6 +73,13 @@ var questPool = []questTemplate{
 	{id: "traceability", title: "Traceability Boss", detail: "Link 2 bugs to cases", metric: EventBugLinked, goal: 2, bonusXP: 35},
 	{id: "warm-up", title: "Warm-Up", detail: "Execute 1 test case", metric: EventCaseExecuted, goal: 1, bonusXP: 15},
 	{id: "launch-day", title: "Launch Day", detail: "Ship a release", metric: EventReleaseShipped, goal: 1, bonusXP: 80},
+	{id: "blitz-10", title: "Momentum Check", detail: "Complete 10 QA actions today", metric: "total_today", goal: 10, bonusXP: 35},
+	{id: "blitz-20", title: "Full Throttle", detail: "Complete 20 QA actions today", metric: "total_today", goal: 20, bonusXP: 60},
+	{id: "dawn-patrol", title: "Dawn Patrol", detail: "Do QA work before 8 AM", metric: "early_bird", goal: 1, bonusXP: 30},
+	{id: "double-fire", title: "Double Alarm", detail: "Close 2 critical/P0 bugs today", metric: EventCriticalBugClosed, goal: 2, bonusXP: 75},
+	{id: "case-sprint", title: "Suite Blitz", detail: "Execute 25 test cases today", metric: EventCaseExecuted, goal: 25, bonusXP: 75},
+	{id: "clean-desk", title: "Clean Desk", detail: "Close 5 bugs today", metric: EventBugClosed, goal: 5, bonusXP: 50},
+	{id: "paper-trail", title: "Paper Trail", detail: "Attach 4 screenshots today", metric: EventScreenshotAdded, goal: 4, bonusXP: 40},
 }
 
 func dailyQuestTemplates(today string) []questTemplate {
@@ -221,13 +228,61 @@ var storyChapters = []storyChapterTemplate{
 	{
 		id:       "ch-8",
 		title:    "Hall of Legends",
-		subtitle: "The final chapter of QA mastery.",
+		subtitle: "Master every discipline of QA craftsmanship.",
 		sprite:   "lvl-15",
 		rewardXP: 400,
 		quests: []questTemplate{
 			{id: "st-8-close", title: "Centurion Sweep", detail: "Close 100 bugs", metric: EventBugClosed, goal: 100, bonusXP: 100},
 			{id: "st-8-ship", title: "Fleet Captain", detail: "Ship 10 releases", metric: EventReleaseShipped, goal: 10, bonusXP: 120},
 			{id: "st-8-streak", title: "Iron Discipline", detail: "Reach a 30-day streak", metric: "streak", goal: 30, bonusXP: 150},
+		},
+	},
+	{
+		id:       "ch-9",
+		title:    "Taming the Chaos",
+		subtitle: "Hunt down deep regressions and leave airtight trails.",
+		sprite:   "lvl-16",
+		rewardXP: 500,
+		quests: []questTemplate{
+			{id: "st-9-bugs", title: "Defect Archivist", detail: "Log 150 bugs", metric: EventBugLogged, goal: 150, bonusXP: 120},
+			{id: "st-9-link", title: "Red String Board", detail: "Link 25 bugs to test cases", metric: EventBugLinked, goal: 25, bonusXP: 110},
+			{id: "st-9-shots", title: "Visual Forensics", detail: "Attach 75 screenshots", metric: EventScreenshotAdded, goal: 75, bonusXP: 110},
+		},
+	},
+	{
+		id:       "ch-10",
+		title:    "Prod Shield",
+		subtitle: "Stand between users and high-severity disasters.",
+		sprite:   "lvl-19",
+		rewardXP: 650,
+		quests: []questTemplate{
+			{id: "st-10-crit", title: "DEFCON Zero", detail: "Close 35 critical/P0 bugs", metric: EventCriticalBugClosed, goal: 35, bonusXP: 160},
+			{id: "st-10-cases", title: "Regression Juggernaut", detail: "Execute 500 test cases", metric: EventCaseExecuted, goal: 500, bonusXP: 160},
+			{id: "st-10-sweep", title: "Green Wall", detail: "Finish 15 clean sweeps", metric: EventCleanSweep, goal: 15, bonusXP: 150},
+		},
+	},
+	{
+		id:       "ch-11",
+		title:    "Timeline Guardian",
+		subtitle: "Sustain elite execution day after day.",
+		sprite:   "lvl-22",
+		rewardXP: 850,
+		quests: []questTemplate{
+			{id: "st-11-days", title: "Year-Round Presence", detail: "Be active on 60 days", metric: "active_days", goal: 60, bonusXP: 200},
+			{id: "st-11-quests", title: "Quest Master", detail: "Complete 25 daily quests", metric: "daily_quests", goal: 25, bonusXP: 180},
+			{id: "st-11-ship", title: "Admiral of Prod", detail: "Ship 25 releases", metric: EventReleaseShipped, goal: 25, bonusXP: 220},
+		},
+	},
+	{
+		id:       "ch-12",
+		title:    "Cosmic Bugbane",
+		subtitle: "The final mythic summit of software quality.",
+		sprite:   "lvl-25",
+		rewardXP: 1200,
+		quests: []questTemplate{
+			{id: "st-12-close", title: "Extinction Event", detail: "Close 500 bugs", metric: EventBugClosed, goal: 500, bonusXP: 300},
+			{id: "st-12-cases", title: "Millennium Tester", detail: "Execute 1,000 test cases", metric: EventCaseExecuted, goal: 1000, bonusXP: 300},
+			{id: "st-12-peak", title: "Hyperfocus Legend", detail: "Hit 40 actions in one day", metric: "peak_day", goal: 40, bonusXP: 250},
 		},
 	},
 }
@@ -254,6 +309,16 @@ func lifetimeMetricValue(st State, metric string) int {
 		return st.BestStreak
 	case "night_owl":
 		return st.NightOwlActions
+	case "early_bird":
+		return st.EarlyBirdActions
+	case "weekend":
+		return st.WeekendActions
+	case "active_days":
+		return st.ActiveDays
+	case "peak_day":
+		return st.PeakDayActions
+	case "daily_quests":
+		return st.DailyQuestsDone
 	default:
 		return 0
 	}
@@ -341,14 +406,26 @@ func applyStoryRewards(st *State) {
 func computeWrapped(st State, lv LevelInfo, badgeCount int) WrappedCard {
 	archetype, tagline, sprite := "The Fresh Recruit", "Every great release starts with one bug report.", "lvl-1"
 	switch {
+	case lv.Level >= 25 || badgeCount >= 45:
+		archetype, tagline, sprite = "The Cosmic Bugbane", "Bugs whisper your name in fear before compile time.", "lvl-25"
+	case fullStackProgress(st) == 8 && st.ReleasesShipped >= 10:
+		archetype, tagline, sprite = "The Full-Stack Sentinel", "Master of every corner from repro to production ship.", "full-stack-qa"
 	case st.ReleasesShipped >= 5:
 		archetype, tagline, sprite = "The Serial Shipper", "Turns chaotic branches into calm releases.", "ship-it"
 	case st.CriticalBugsClosed >= 5:
 		archetype, tagline, sprite = "The Fire Warden", "Calmly extinguishes P0 disasters before launch.", "on-a-roll"
+	case st.PeakDayActions >= 40:
+		archetype, tagline, sprite = "The Blitz Runner", "Moves through entire test cycles at warp speed.", "blitz-day"
 	case st.CleanSweeps >= 3:
 		archetype, tagline, sprite = "The Clean Sweeper", "Nothing but green checkmarks left behind.", "clean-sweep"
+	case st.DailyQuestsDone >= 15:
+		archetype, tagline, sprite = "The Quest Hunter", "Never leaves a daily objective unchecked.", "quest-master"
 	case st.BestStreak >= 7:
 		archetype, tagline, sprite = "The Iron Streak", "Consistency is your sharpest testing tool.", "lightning"
+	case st.EarlyBirdActions >= 10:
+		archetype, tagline, sprite = "The Early Bird", "Catches regressions before the first standup.", "early-bird"
+	case st.WeekendActions >= 15:
+		archetype, tagline, sprite = "The Weekend Warrior", "Keeps quality sharp even off the clock.", "weekend-warrior"
 	case st.NightOwlActions >= 5:
 		archetype, tagline, sprite = "The Night Shift", "Finds the weirdest bugs after midnight.", "night-owl"
 	case st.CasesExecuted >= 50:

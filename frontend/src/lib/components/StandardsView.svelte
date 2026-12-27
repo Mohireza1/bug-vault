@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { standardsStore } from "../state/standards.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
   let newItemTitle = $state("");
+  let listEl = $state<HTMLDivElement | null>(null);
   let subtaskDrafts = $state<Record<string, string>>({});
 
   // Save current standards checklist as a reusable protocol template
@@ -162,6 +163,12 @@
     if (!title) return;
     if (await standardsStore.addItem(title)) {
       newItemTitle = "";
+      await tick();
+      const last = standardsStore.items[standardsStore.items.length - 1];
+      if (last && listEl) {
+        const el = listEl.querySelector<HTMLElement>(`[data-std-id="${CSS.escape(last.id)}"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     }
   }
 
@@ -279,7 +286,7 @@
 
   <!-- Checklist -->
   <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-    <div class="mx-auto max-w-2xl space-y-2.5">
+    <div bind:this={listEl} class="mx-auto max-w-2xl space-y-2.5">
       {#if standardsStore.error}
         <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
           {standardsStore.error}
@@ -295,6 +302,7 @@
         {@const isDropAfterItem =
           dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx < itemIdx}
         <section
+          data-std-id={item.id}
           draggable={dragItemArmedId === item.id}
           ondragstart={(e) => onItemDragStart(e, itemIdx)}
           ondragover={(e) => onItemDragOver(e, itemIdx)}

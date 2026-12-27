@@ -293,7 +293,13 @@
   }
 
   function addStandard(): void {
-    draftStandards = [...draftStandards, { _key: nextKey(), id: "", title: "", subtasks: [] }];
+    const key = nextKey();
+    draftStandards = [...draftStandards, { _key: key, id: "", title: "", subtasks: [] }];
+    queueMicrotask(() => {
+      const el = document.querySelector<HTMLElement>(`[data-proto-std-key="${key}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      el?.querySelector<HTMLInputElement>("input[type='text'], input:not([type])")?.focus();
+    });
   }
 
   function removeStandard(index: number): void {
@@ -1583,6 +1589,7 @@
                             dropStdIndex === sIdx && dragStdIndex !== null && dragStdIndex < sIdx}
                           <!-- svelte-ignore a11y_no_static_element_interactions -->
                           <div
+                            data-proto-std-key={std._key}
                             draggable={dragStdArmedKey === std._key}
                             ondragstart={(e) => onStdDragStart(e, sIdx)}
                             ondragover={(e) => onStdDragOver(e, sIdx)}

@@ -48,6 +48,14 @@ export function GetRunState(relPath: string): $CancellablePromise<qase$0.RunSide
 }
 
 /**
+ * InvalidateCache drops cached Qase project and suite lists so the next read
+ * fetches fresh data from the Qase API.
+ */
+export function InvalidateCache(): $CancellablePromise<void> {
+    return $Call.ByID(1017709865);
+}
+
+/**
  * LinkSyncTarget creates an empty sync baseline for a locally authored
  * *.cases.json file pointing at projectCode and an optional target parent
  * suite (rootSuiteID == 0 for project root), so the user can preview and push
@@ -59,6 +67,7 @@ export function LinkSyncTarget(targetRelPath: string, projectCode: string, rootS
 
 /**
  * ListProjects verifies the API token and returns accessible Qase projects.
+ * Results are cached in memory for 5 minutes per API URL/token.
  */
 export function ListProjects(): $CancellablePromise<qase$0.Project[] | null> {
     return $Call.ByID(2123676834);
@@ -73,6 +82,7 @@ export function ListRuns(projectCode: string): $CancellablePromise<qase$0.RunSum
 
 /**
  * ListSuites returns all test suites for a Qase project code.
+ * Results are cached in memory for 5 minutes per project/API URL/token.
  */
 export function ListSuites(projectCode: string): $CancellablePromise<qase$0.SuiteSummary[] | null> {
     return $Call.ByID(3721742005, projectCode);

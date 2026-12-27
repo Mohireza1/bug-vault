@@ -2,6 +2,9 @@ import { VaultService, call, type FileContent, type FileKind } from "../ipc";
 import { uiStore } from "./ui.svelte";
 import { vaultStore } from "./vault.svelte";
 
+const MAX_FILE_CACHE_ENTRIES = 30;
+const MAX_FILE_CACHE_BYTES = 512 * 1024;
+
 export interface EditorTab {
   relPath: string;
   name: string;
@@ -57,6 +60,31 @@ class EditorStore {
   private saveSeq = 0;
   private reloadEpoch = 0;
   private reloadSeqs: Record<string, number> = Object.create(null);
+  private fileCache: Record<string, FileContent> = Object.create(null);
+  private fileCacheOrder: string[] = [];
+
+  private putCache(fc: FileContent): void {
+    if (!fc.relPath || fc.text.length > MAX_FILE_CACHE_BYTES) return;
+    this.fileCache[fc.relPath] = fc;
+    const idx = this.fileCacheOrder.indexOf(fc.relPath);
+    if (idx !== -1) this.fileCacheOrder.splice(idx, 1);
+    this.fileCacheOrder.push(fc.relPath);
+    while (this.fileCacheOrder.length > MAX_FILE_CACHE_ENTRIES) {
+      const oldest = this.fileCacheOrder.shift();
+      if (oldest) delete this.fileCache[oldest];
+    }
+  }
+
+  private removeCache(relPath: string): void {
+    delete this.fileCache[relPath];
+    const idx = this.fileCacheOrder.indexOf(relPath);
+    if (idx !== -1) this.fileCacheOrder.splice(idx, 1);
+  }
+
+  private clearCache(): void {
+    this.fileCache = Object.create(null);
+    this.fileCacheOrder = [];
+  }
 
   private syncWatchList(): void {
     const paths = this.tabs.map((t) => t.relPath);
@@ -111,11 +139,64 @@ class EditorStore {
       if (!ok || seq !== this.loadSeq) return;
     }
 
+    const cached = this.fileCache[relPath];
+    if (cached) {
+      this.file = cached;
+      this.draftText = cached.text;
+      this.dirty = false;
+      this.loading = false;
+      this.saveError = null;
+      this.savedAt = null;
+      this.externalConflict = null;
+      const tab: EditorTab = {
+        relPath: cached.relPath,
+        name: cached.name,
+        kind: cached.kind,
+        file: cached,
+        draftText: cached.text,
+        dirty: false,
+      };
+      this.tabs = [...this.tabs, tab];
+      this.syncWatchList();
+      // Silently revalidate in the background in case the file changed while closed.
+      const epoch = this.reloadEpoch;
+      const rSeq = (this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1);
+      void call(VaultService.ReadFile(relPath))
+        .then((fresh) => {
+          if (epoch !== this.reloadEpoch || rSeq !== this.reloadSeqs[relPath]) return;
+          this.putCache(fresh);
+          if (fresh.text === cached.text) return;
+          const idx = this.tabs.findIndex((t) => t.relPath === relPath);
+          if (idx === -1) return;
+          const curTab = this.tabs[idx]!;
+          if (curTab.dirty) return;
+          this.tabs[idx] = {
+            ...curTab,
+            name: fresh.name,
+            kind: fresh.kind,
+            file: fresh,
+            draftText: fresh.text,
+            dirty: false,
+            externalConflict: null,
+          };
+          if (this.file?.relPath === relPath && !this.dirty) {
+            this.file = fresh;
+            this.draftText = fresh.text;
+            this.externalVersion++;
+          }
+        })
+        .catch(() => {
+          // Keep cached view on transient read errors.
+        });
+      return;
+    }
+
     this.loading = true;
     this.saveError = null;
     try {
       const fc = await call(VaultService.ReadFile(relPath));
       if (seq !== this.loadSeq) return;
+      this.putCache(fc);
       this.file = fc;
       this.draftText = fc.text;
       this.dirty = false;
@@ -186,20 +267,24 @@ class EditorStore {
   setLoadedText(relPath: string, text: string): void {
     if (this.file?.relPath === relPath) {
       this.clearSaveTimer();
-      this.file = { ...this.file, text };
+      const updated = { ...this.file, text };
+      this.file = updated;
       this.draftText = text;
       this.dirty = false;
       this.saveError = null;
+      this.putCache(updated);
     }
     const idx = this.tabs.findIndex((t) => t.relPath === relPath);
     if (idx !== -1) {
       const existing = this.tabs[idx]!;
+      const updated = { ...existing.file, text };
       this.tabs[idx] = {
         ...existing,
-        file: { ...existing.file, text },
+        file: updated,
         draftText: text,
         dirty: false,
       };
+      this.putCache(updated);
     }
   }
 
@@ -209,6 +294,16 @@ class EditorStore {
       if (p.startsWith(oldRel + "/")) return newRel + p.slice(oldRel.length);
       return p;
     };
+    for (const key of Object.keys(this.fileCache)) {
+      const updated = rewrite(key);
+      if (updated !== key) {
+        const entry = this.fileCache[key]!;
+        this.removeCache(key);
+        const parts = updated.split("/");
+        const newName = parts[parts.length - 1] ?? entry.name;
+        this.putCache({ ...entry, relPath: updated, name: newName });
+      }
+    }
     const nextTabs = this.tabs.map((t) => {
       const updated = rewrite(t.relPath);
       if (updated === t.relPath) return t;
@@ -235,6 +330,9 @@ class EditorStore {
 
   closeByPrefix(prefix: string): string | null {
     const matches = (p: string): boolean => p === prefix || p.startsWith(prefix + "/");
+    for (const key of Object.keys(this.fileCache)) {
+      if (matches(key)) this.removeCache(key);
+    }
     const removedActive = this.file ? matches(this.file.relPath) : false;
     const prevIdx = this.file ? this.tabs.findIndex((t) => t.relPath === this.file?.relPath) : -1;
     const nextTabs = this.tabs.filter((t) => !matches(t.relPath));
@@ -266,6 +364,7 @@ class EditorStore {
     this.loadSeq++;
     this.reloadEpoch++;
     this.reloadSeqs = Object.create(null);
+    this.clearCache();
     this.clearSaveTimer();
     this.tabs = [];
     this.file = null;
@@ -284,6 +383,7 @@ class EditorStore {
     const isActive = this.file?.relPath === relPath;
 
     if (deleted) {
+      this.removeCache(relPath);
       const msg = "File was removed externally.";
       this.tabs[idx] = { ...tab, externalConflict: msg };
       if (isActive) {
@@ -306,6 +406,7 @@ class EditorStore {
     try {
       const fc = await call(VaultService.ReadFile(relPath));
       if (epoch !== this.reloadEpoch || seq !== this.reloadSeqs[relPath]) return;
+      this.putCache(fc);
       const curIdx = this.tabs.findIndex((t) => t.relPath === relPath);
       if (curIdx === -1) return;
       const curTab = this.tabs[curIdx]!;
@@ -353,6 +454,7 @@ class EditorStore {
     try {
       const fc = await call(VaultService.ReadFile(relPath));
       if (epoch !== this.reloadEpoch || seq !== this.reloadSeqs[relPath]) return;
+      this.putCache(fc);
       if (this.file?.relPath !== relPath) return;
       this.file = fc;
       this.draftText = fc.text;
@@ -422,10 +524,12 @@ class EditorStore {
     try {
       await call(VaultService.WriteFile(current.relPath, payload));
       if (this.file?.relPath === current.relPath) {
-        this.file = { ...this.file, text: payload };
+        const updated = { ...this.file, text: payload };
+        this.file = updated;
         if (this.draftText === payload) {
           this.dirty = false;
         }
+        this.putCache(updated);
         this.syncActiveTab();
         this.savedAt = Date.now();
       }

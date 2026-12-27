@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { StatsSnapshot } from "../ipc";
   import { statsStore } from "../state/stats.svelte";
   import PixelSprite from "./PixelSprite.svelte";
 
@@ -19,13 +18,37 @@
     { level: 13, title: "Grand QA Master", minXP: 20500 },
     { level: 14, title: "Defect Legend", minXP: 27000 },
     { level: 15, title: "Mythic Shipper", minXP: 35000 },
+    { level: 16, title: "Chaos Tamer", minXP: 45000 },
+    { level: 17, title: "Heisenbug Whisperer", minXP: 58000 },
+    { level: 18, title: "Regression Slayer", minXP: 74000 },
+    { level: 19, title: "Prod Shield", minXP: 94000 },
+    { level: 20, title: "Zero-Defect Oracle", minXP: 118000 },
+    { level: 21, title: "Flake Annihilator", minXP: 148000 },
+    { level: 22, title: "Timeline Guardian", minXP: 185000 },
+    { level: 23, title: "QA Sovereign", minXP: 230000 },
+    { level: 24, title: "Eternal Verifier", minXP: 285000 },
+    { level: 25, title: "Cosmic Bugbane", minXP: 350000 },
   ] as const;
+
+  type BadgeFilter = "all" | "bugs" | "tests" | "time" | "special" | "unlocked";
+  let badgeFilter = $state<BadgeFilter>("all");
 
   let confirmingReset = $state(false);
   let activeTab = $state<"overview" | "quests" | "badges" | "wrapped">("overview");
   let wrappedCopied = $state(false);
   let snap = $derived(statsStore.snapshot);
   let badges = $derived(snap?.badges ?? []);
+  let filteredBadges = $derived.by(() => {
+    if (badgeFilter === "all") return badges;
+    if (badgeFilter === "unlocked") return badges.filter((b) => b.unlocked);
+    return badges.filter((b) => b.category === badgeFilter);
+  });
+  let squashRate = $derived(
+    snap && snap.bugsLogged > 0 ? Math.round((snap.bugsClosed / snap.bugsLogged) * 100) : 0,
+  );
+  let avgActionsPerDay = $derived(
+    snap && snap.activeDays > 0 ? Math.round((snap.totalActions / snap.activeDays) * 10) / 10 : 0,
+  );
   let quests = $derived(snap?.quests ?? []);
   let story = $derived(snap?.story ?? null);
   let storyQuests = $derived(story?.quests ?? []);
@@ -64,95 +87,15 @@
   );
   let filledSegments = $derived(Math.round((progressPct / 100) * 16));
 
-  function badgeProgress(id: string, s: StatsSnapshot): { cur: number; goal: number } {
-    switch (id) {
-      case "first-blood":
-        return { cur: Math.min(1, s.bugsLogged), goal: 1 };
-      case "bug-finder":
-        return { cur: Math.min(10, s.bugsLogged), goal: 10 };
-      case "bug-hunter-pro":
-        return { cur: Math.min(25, s.bugsLogged), goal: 25 };
-      case "bug-encyclopedia":
-        return { cur: Math.min(50, s.bugsLogged), goal: 50 };
-      case "quick-fix":
-        return { cur: Math.min(1, s.bugsClosed), goal: 1 };
-      case "bug-squasher":
-        return { cur: Math.min(10, s.bugsClosed), goal: 10 };
-      case "exterminator":
-        return { cur: Math.min(25, s.bugsClosed), goal: 25 };
-      case "centurion":
-        return { cur: Math.min(100, s.bugsClosed), goal: 100 };
-      case "firefighter":
-        return { cur: Math.min(1, s.criticalBugsClosed), goal: 1 };
-      case "crisis-manager":
-        return { cur: Math.min(5, s.criticalBugsClosed), goal: 5 };
-      case "disaster-averted":
-        return { cur: Math.min(15, s.criticalBugsClosed), goal: 15 };
-      case "reproducible":
-        return { cur: Math.min(1, s.bugsLinked), goal: 1 };
-      case "cartographer":
-        return { cur: Math.min(10, s.bugsLinked), goal: 10 };
-      case "shutterbug":
-        return { cur: Math.min(1, s.screenshotsAdded), goal: 1 };
-      case "screenshot-pro":
-        return { cur: Math.min(10, s.screenshotsAdded), goal: 10 };
-      case "paparazzi":
-        return { cur: Math.min(25, s.screenshotsAdded), goal: 25 };
-      case "first-check":
-        return { cur: Math.min(1, s.casesExecuted), goal: 1 };
-      case "marathon-runner":
-        return { cur: Math.min(50, s.casesExecuted), goal: 50 };
-      case "test-machine":
-        return { cur: Math.min(200, s.casesExecuted), goal: 200 };
-      case "clean-sweep":
-        return { cur: Math.min(1, s.cleanSweeps), goal: 1 };
-      case "flawless-streak":
-        return { cur: Math.min(5, s.cleanSweeps), goal: 5 };
-      case "on-a-roll":
-        return { cur: Math.min(3, s.bestStreak), goal: 3 };
-      case "weekly-warrior":
-        return { cur: Math.min(7, s.bestStreak), goal: 7 };
-      case "iron-streak":
-        return { cur: Math.min(30, s.bestStreak), goal: 30 };
-      case "night-owl":
-        return { cur: Math.min(1, s.nightOwlActions), goal: 1 };
-      case "insomniac":
-        return { cur: Math.min(10, s.nightOwlActions), goal: 10 };
-      case "ship-it":
-        return { cur: Math.min(1, s.releasesShipped), goal: 1 };
-      case "serial-shipper":
-        return { cur: Math.min(5, s.releasesShipped), goal: 5 };
-      case "release-captain":
-        return { cur: Math.min(10, s.releasesShipped), goal: 10 };
-      default:
-        return { cur: 0, goal: 1 };
-    }
-  }
-
-  function badgeColorClass(id: string, unlocked: boolean): string {
+  function badgeColorClass(category: string, unlocked: boolean): string {
     if (!unlocked) return "text-subtle";
-    switch (id) {
-      case "first-blood":
-      case "bug-finder":
-      case "bug-hunter-pro":
-      case "bug-encyclopedia":
-      case "firefighter":
-      case "crisis-manager":
-      case "disaster-averted":
+    switch (category) {
+      case "bugs":
         return "text-danger";
-      case "on-a-roll":
-      case "weekly-warrior":
-      case "iron-streak":
-      case "night-owl":
-      case "insomniac":
-      case "centurion":
-        return "text-h3";
-      case "clean-sweep":
-      case "flawless-streak":
-      case "ship-it":
-      case "serial-shipper":
-      case "release-captain":
+      case "tests":
         return "text-h2";
+      case "time":
+        return "text-h3";
       default:
         return "text-accent";
     }
@@ -176,6 +119,17 @@
         return "clean-sweep";
       case "night_owl":
         return "night-owl";
+      case "early_bird":
+        return "early-bird";
+      case "weekend":
+        return "weekend-warrior";
+      case "total_today":
+      case "peak_day":
+        return "blitz-day";
+      case "daily_quests":
+        return "quest-master";
+      case "active_days":
+        return "gem";
       case "release_shipped":
         return "ship-it";
       case "streak":
@@ -437,6 +391,64 @@
               </div>
             </div>
 
+            <!-- Detailed lifetime telemetry -->
+            <div class="rounded-md border border-border bg-bg/40 p-3">
+              <div
+                class="mb-2 flex items-center justify-between text-[11px] font-medium text-muted"
+              >
+                <span>Detailed stats</span>
+                <span class="font-mono text-[10px] text-subtle">
+                  {snap.totalActions ?? 0} total actions
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11.5px] @[440px]:grid-cols-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Squash rate</span>
+                  <span class="font-mono text-text tabular-nums">{squashRate}%</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Criticals</span>
+                  <span class="font-mono text-danger tabular-nums">{snap.criticalBugsClosed}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Clean sweeps</span>
+                  <span class="font-mono text-h2 tabular-nums">{snap.cleanSweeps}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Bugs linked</span>
+                  <span class="font-mono text-text tabular-nums">{snap.bugsLinked}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Screenshots</span>
+                  <span class="font-mono text-text tabular-nums">{snap.screenshotsAdded}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Peak day</span>
+                  <span class="font-mono text-accent tabular-nums">{snap.peakDayActions ?? 0}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Active days</span>
+                  <span class="font-mono text-text tabular-nums">
+                    {snap.activeDays ?? 0} ({avgActionsPerDay}/d)
+                  </span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Daily quests</span>
+                  <span class="font-mono text-text tabular-nums">{snap.dailyQuestsDone ?? 0}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-subtle">Off-hours</span>
+                  <span
+                    class="font-mono text-h3 tabular-nums"
+                    title="Night Owl / Early Bird / Weekend"
+                  >
+                    {snap.nightOwlActions}🌙 · {snap.earlyBirdActions ?? 0}🌅 · {snap.weekendActions ??
+                      0}⚡
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <!-- Quests tab: Story Campaign + 3 Daily Quests -->
           {:else if activeTab === "quests"}
             <div class="space-y-3">
@@ -588,18 +600,37 @@
 
             <!-- Badges tab -->
           {:else if activeTab === "badges"}
-            <!-- Badges grid with progress bars -->
+            <!-- Badges grid with category filters and live progress bars -->
             <div>
-              <div class="mb-2 flex items-center justify-between">
-                <span class="text-[12px] font-medium text-text">Badges</span>
+              <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  class="flex flex-wrap items-center gap-1"
+                  role="group"
+                  aria-label="Badge filter"
+                >
+                  {#each [{ id: "all", label: "All" }, { id: "bugs", label: "Bugs" }, { id: "tests", label: "Tests" }, { id: "time", label: "Time" }, { id: "special", label: "Special" }, { id: "unlocked", label: "Unlocked" }] as tab (tab.id)}
+                    <button
+                      type="button"
+                      onclick={() => (badgeFilter = tab.id as BadgeFilter)}
+                      aria-pressed={badgeFilter === tab.id}
+                      class="rounded px-2 py-0.5 text-[11px] transition-colors {badgeFilter ===
+                      tab.id
+                        ? 'bg-accent/15 font-medium text-accent'
+                        : 'text-subtle hover:bg-hover hover:text-text'}"
+                    >
+                      {tab.label}
+                    </button>
+                  {/each}
+                </div>
                 <span class="rounded bg-bg px-1.5 py-0.5 font-mono text-[10.5px] text-subtle">
                   {snap.unlockedCount}/{badges.length}
                 </span>
               </div>
               <div class="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-2">
-                {#each badges as badge (badge.id)}
-                  {@const prog = badgeProgress(badge.id, snap)}
-                  {@const bPct = Math.round((prog.cur / prog.goal) * 100)}
+                {#each filteredBadges as badge (badge.id)}
+                  {@const goal = Math.max(1, badge.goal || 1)}
+                  {@const cur = Math.min(goal, badge.progress || 0)}
+                  {@const bPct = Math.round((cur / goal) * 100)}
                   <div
                     class="flex items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
                       ? 'border-h2/35 bg-h2/10 hover:bg-h2/15'
@@ -608,9 +639,12 @@
                     <div
                       class="flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
                         ? 'border-border/80 bg-surface'
-                        : 'border-border/40 bg-bg/60'} {badgeColorClass(badge.id, badge.unlocked)}"
+                        : 'border-border/40 bg-bg/60'} {badgeColorClass(
+                        badge.category,
+                        badge.unlocked,
+                      )}"
                     >
-                      <PixelSprite name={badge.id} size={20} />
+                      <PixelSprite name={badge.sprite || badge.id} size={20} />
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center justify-between gap-1">
@@ -621,14 +655,14 @@
                         >
                           {badge.name}
                         </span>
-                        {#if !badge.unlocked && prog.goal > 1}
+                        {#if !badge.unlocked && goal > 1}
                           <span class="shrink-0 font-mono text-[9.5px] text-subtle">
-                            {prog.cur}/{prog.goal}
+                            {cur}/{goal}
                           </span>
                         {/if}
                       </div>
                       <div class="truncate text-[10.5px] text-subtle">{badge.description}</div>
-                      {#if !badge.unlocked && prog.goal > 1}
+                      {#if !badge.unlocked && goal > 1}
                         <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
                           <div
                             class="h-full rounded-full bg-accent transition-all duration-500"
