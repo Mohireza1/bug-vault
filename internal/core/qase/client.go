@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,6 +20,7 @@ const (
 	pageLimit     = 100
 	maxPages      = 100
 	bulkChunkSize = 200
+	fetchWorkers  = 4
 )
 
 // ErrUnauthorized is returned when Qase rejects the API token (401/403).
@@ -351,40 +353,100 @@ func (c *Client) ListSuites(ctx context.Context, projectCode string) ([]SuiteSum
 	return out, nil
 }
 
-func (c *Client) fetchAllSuites(ctx context.Context, projectCode string) ([]rawSuite, error) {
-	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
-	var all []rawSuite
-	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
-		var env apiEnvelope[pagedResult[rawSuite]]
-		q := fmt.Sprintf("/suite/%s?limit=%d&offset=%d", code, pageLimit, offset)
+func fetchAllPaged[T any](ctx context.Context, c *Client, basePath string) ([]T, error) {
+	sep := "?"
+	if strings.Contains(basePath, "?") {
+		sep = "&"
+	}
+	var first apiEnvelope[pagedResult[T]]
+	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("%s%slimit=%d&offset=0", basePath, sep, pageLimit), nil, &first); err != nil {
+		return nil, err
+	}
+	all := first.Result.Entities
+	target := pageTarget(first.Result.Filtered, first.Result.Total)
+	if len(all) < pageLimit || (target > 0 && len(all) >= target) {
+		return all, nil
+	}
+
+	// When total is known, fetch all remaining pages concurrently in a bounded pool.
+	if target > len(all) {
+		var offsets []int
+		for off := pageLimit; off < target && len(offsets)+1 < maxPages; off += pageLimit {
+			offsets = append(offsets, off)
+		}
+		if len(offsets) == 0 {
+			return all, nil
+		}
+		pages := make([][]T, len(offsets))
+		var (
+			wg        sync.WaitGroup
+			errMu     sync.Mutex
+			firstErr  error
+			sem       = make(chan struct{}, fetchWorkers)
+			pCtx, can = context.WithCancel(ctx)
+		)
+		for idx, off := range offsets {
+			if pCtx.Err() != nil {
+				break
+			}
+			sem <- struct{}{}
+			wg.Add(1)
+			go func(i, o int) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				var env apiEnvelope[pagedResult[T]]
+				q := fmt.Sprintf("%s%slimit=%d&offset=%d", basePath, sep, pageLimit, o)
+				if err := c.doJSON(pCtx, http.MethodGet, q, nil, &env); err != nil {
+					errMu.Lock()
+					if firstErr == nil {
+						firstErr = err
+						can()
+					}
+					errMu.Unlock()
+					return
+				}
+				pages[i] = env.Result.Entities
+			}(idx, off)
+		}
+		wg.Wait()
+		can()
+		if firstErr != nil {
+			return nil, firstErr
+		}
+		for _, p := range pages {
+			all = append(all, p...)
+		}
+		return all, nil
+	}
+
+	// Fallback sequential loop if the server omitted total/filtered counts.
+	for page, offset := 1, pageLimit; page < maxPages; page, offset = page+1, offset+pageLimit {
+		var env apiEnvelope[pagedResult[T]]
+		q := fmt.Sprintf("%s%slimit=%d&offset=%d", basePath, sep, pageLimit, offset)
 		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
 			return nil, err
 		}
 		all = append(all, env.Result.Entities...)
-		target := pageTarget(env.Result.Filtered, env.Result.Total)
-		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
+		if len(env.Result.Entities) < pageLimit {
 			break
 		}
 	}
 	return all, nil
 }
 
+func (c *Client) fetchAllSuites(ctx context.Context, projectCode string) ([]rawSuite, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	return fetchAllPaged[rawSuite](ctx, c, "/suite/"+code)
+}
+
 func (c *Client) fetchAllCases(ctx context.Context, projectCode string) ([]rawCase, error) {
 	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
-	var all []rawCase
-	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
-		var env apiEnvelope[pagedResult[rawCase]]
-		q := fmt.Sprintf("/case/%s?limit=%d&offset=%d", code, pageLimit, offset)
-		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
-			return nil, err
-		}
-		all = append(all, env.Result.Entities...)
-		target := pageTarget(env.Result.Filtered, env.Result.Total)
-		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
-			break
-		}
-	}
-	return all, nil
+	return fetchAllPaged[rawCase](ctx, c, "/case/"+code)
+}
+
+func (c *Client) fetchCasesForSuite(ctx context.Context, projectCode string, suiteID int64) ([]rawCase, error) {
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	return fetchAllPaged[rawCase](ctx, c, fmt.Sprintf("/case/%s?suite_id=%d", code, suiteID))
 }
 
 // PullDocument fetches suites and cases from Qase and builds a lossless
@@ -395,16 +457,14 @@ func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuite
 	if err != nil {
 		return ExportDocument{}, err
 	}
-	cases, err := c.fetchAllCases(ctx, projectCode)
-	if err != nil {
-		return ExportDocument{}, err
-	}
 
 	byID := make(map[int64]*ExportSuite, len(suites))
+	casesCountByID := make(map[int64]int, len(suites))
 	childrenOf := make(map[int64][]int64)
 	var rootIDs []int64
 
 	for _, s := range suites {
+		casesCountByID[s.ID] = s.CasesCount
 		byID[s.ID] = &ExportSuite{
 			ID:            s.ID,
 			Title:         s.Title,
@@ -419,6 +479,94 @@ func (c *Client) PullDocument(ctx context.Context, projectCode string, rootSuite
 			childrenOf[*s.ParentID] = append(childrenOf[*s.ParentID], s.ID)
 		} else {
 			rootIDs = append(rootIDs, s.ID)
+		}
+	}
+
+	var cases []rawCase
+	if rootSuiteID > 0 {
+		if byID[rootSuiteID] == nil {
+			return ExportDocument{}, fmt.Errorf("suite %d: %w", rootSuiteID, ErrNotFound)
+		}
+		// Collect only non-empty suites inside the requested subtree so pulling
+		// an empty or small subsuite skips scanning the entire project.
+		seenSub := map[int64]bool{}
+		var nonEmptySuites []int64
+		var collectSub func(id int64)
+		collectSub = func(id int64) {
+			if seenSub[id] {
+				return
+			}
+			seenSub[id] = true
+			if casesCountByID[id] > 0 {
+				nonEmptySuites = append(nonEmptySuites, id)
+			}
+			for _, cid := range childrenOf[id] {
+				collectSub(cid)
+			}
+		}
+		collectSub(rootSuiteID)
+
+		const maxTargetedSuiteFetches = 15
+		switch {
+		case len(nonEmptySuites) == 0:
+			// Subtree has 0 cases — skip case API calls entirely.
+		case len(nonEmptySuites) <= maxTargetedSuiteFetches:
+			if len(nonEmptySuites) == 1 {
+				suiteCases, cErr := c.fetchCasesForSuite(ctx, projectCode, nonEmptySuites[0])
+				if cErr != nil {
+					return ExportDocument{}, cErr
+				}
+				cases = suiteCases
+			} else {
+				buckets := make([][]rawCase, len(nonEmptySuites))
+				var (
+					wg        sync.WaitGroup
+					errMu     sync.Mutex
+					firstErr  error
+					sem       = make(chan struct{}, fetchWorkers)
+					sCtx, can = context.WithCancel(ctx)
+				)
+				for idx, sid := range nonEmptySuites {
+					if sCtx.Err() != nil {
+						break
+					}
+					sem <- struct{}{}
+					wg.Add(1)
+					go func(i int, suiteID int64) {
+						defer wg.Done()
+						defer func() { <-sem }()
+						sc, cErr := c.fetchCasesForSuite(sCtx, projectCode, suiteID)
+						if cErr != nil {
+							errMu.Lock()
+							if firstErr == nil {
+								firstErr = cErr
+								can()
+							}
+							errMu.Unlock()
+							return
+						}
+						buckets[i] = sc
+					}(idx, sid)
+				}
+				wg.Wait()
+				can()
+				if firstErr != nil {
+					return ExportDocument{}, firstErr
+				}
+				for _, b := range buckets {
+					cases = append(cases, b...)
+				}
+			}
+		default:
+			cases, err = c.fetchAllCases(ctx, projectCode)
+			if err != nil {
+				return ExportDocument{}, err
+			}
+		}
+	} else {
+		cases, err = c.fetchAllCases(ctx, projectCode)
+		if err != nil {
+			return ExportDocument{}, err
 		}
 	}
 

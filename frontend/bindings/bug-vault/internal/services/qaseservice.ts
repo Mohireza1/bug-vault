@@ -48,6 +48,16 @@ export function GetRunState(relPath: string): $CancellablePromise<qase$0.RunSide
 }
 
 /**
+ * LinkSyncTarget creates an empty sync baseline for a locally authored
+ * *.cases.json file pointing at projectCode and an optional target parent
+ * suite (rootSuiteID == 0 for project root), so the user can preview and push
+ * local suites & cases to Qase without pulling first.
+ */
+export function LinkSyncTarget(targetRelPath: string, projectCode: string, rootSuiteID: number): $CancellablePromise<void> {
+    return $Call.ByID(2848286214, targetRelPath, projectCode, rootSuiteID);
+}
+
+/**
  * ListProjects verifies the API token and returns accessible Qase projects.
  */
 export function ListProjects(): $CancellablePromise<qase$0.Project[] | null> {

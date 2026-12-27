@@ -105,6 +105,40 @@ func (c *Client) DeleteSuite(ctx context.Context, projectCode string, suiteID in
 	return c.doJSON(ctx, http.MethodDelete, path, nil, nil)
 }
 
+// BulkCaseInput pairs an ExportCase with its target Qase suite ID for bulk creation.
+type BulkCaseInput struct {
+	Case    ExportCase
+	SuiteID int64
+}
+
+// BulkCreateCases creates multiple test cases in Qase via POST /case/{code}/bulk
+// in a single request and returns their assigned numeric IDs in input order.
+func (c *Client) BulkCreateCases(ctx context.Context, projectCode string, items []BulkCaseInput) ([]int64, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))
+	payloads := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		payloads = append(payloads, casePayload(it.Case, it.SuiteID))
+	}
+	var env apiEnvelope[struct {
+		IDs []int64 `json:"ids"`
+	}]
+	if err := c.doJSON(ctx, http.MethodPost, "/case/"+code+"/bulk", map[string]any{"cases": payloads}, &env); err != nil {
+		return nil, err
+	}
+	if len(env.Result.IDs) != len(items) {
+		return nil, fmt.Errorf("qase bulk create returned %d IDs for %d cases", len(env.Result.IDs), len(items))
+	}
+	for i, id := range env.Result.IDs {
+		if id <= 0 {
+			return nil, fmt.Errorf("qase bulk create returned invalid case ID (%d) for %q", id, items[i].Case.Title)
+		}
+	}
+	return env.Result.IDs, nil
+}
+
 // CreateCase creates a new test case in Qase and returns its assigned numeric ID.
 func (c *Client) CreateCase(ctx context.Context, projectCode string, tc ExportCase, suiteID int64) (int64, error) {
 	code := url.PathEscape(strings.ToUpper(strings.TrimSpace(projectCode)))

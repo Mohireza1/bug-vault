@@ -156,16 +156,17 @@ func ComputeSyncPlan(baseline SyncBaseline, doc ExportDocument) SyncPlan {
 	var walk func(list []ExportSuite, parentID int64)
 	walk = func(list []ExportSuite, parentID int64) {
 		for _, s := range list {
+			prev, exists := baseline.Suites[s.ID]
 			effectiveParent := parentID
-			if effectiveParent == 0 && baseline.RootSuiteID > 0 && s.ID != baseline.RootSuiteID {
+			if effectiveParent == 0 && baseline.RootSuiteID > 0 && (!exists || s.ID != baseline.RootSuiteID) {
 				effectiveParent = baseline.RootSuiteID
 			}
 			// Keep the original root suite's parent as-is when already tracked.
-			if prev, exists := baseline.Suites[s.ID]; exists && s.ID == baseline.RootSuiteID {
+			if exists && s.ID == baseline.RootSuiteID {
 				effectiveParent = prev.ParentID
 			}
 
-			if prev, exists := baseline.Suites[s.ID]; !exists || s.ID <= 0 {
+			if !exists || s.ID <= 0 {
 				plan.SuitesToCreate = append(plan.SuitesToCreate, SyncDiffItem{
 					ID:       s.ID,
 					Title:    s.Title,

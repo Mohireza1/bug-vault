@@ -86,12 +86,20 @@ class GitStore {
     }
   }
 
-  async refresh(): Promise<void> {
+  async refresh(includeCommits = this.panelOpen): Promise<void> {
     this.loading = true;
     this.error = null;
     try {
-      this.status = await call(GitService.Status());
-      await this.loadCommits();
+      if (includeCommits) {
+        const [status, commits] = await Promise.all([
+          call(GitService.Status()),
+          call(GitService.RecentCommits(5)).catch(() => []),
+        ]);
+        this.status = status;
+        this.commits = status?.isRepo ? (commits ?? []) : [];
+      } else {
+        this.status = await call(GitService.Status());
+      }
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -105,9 +113,10 @@ class GitStore {
     this.notice = null;
     this.error = null;
     this.cloneResult = null;
-    await this.loadConfig();
     if (initialTab === "backup") {
-      await this.refresh();
+      await Promise.all([this.loadConfig(), this.refresh(true)]);
+    } else {
+      await this.loadConfig();
     }
   }
 

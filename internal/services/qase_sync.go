@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -19,6 +20,43 @@ import (
 const syncWorkerCount = 3
 
 var qaseSyncExecMu sync.Mutex
+
+// LinkSyncTarget creates an empty sync baseline for a locally authored
+// *.cases.json file pointing at projectCode and an optional target parent
+// suite (rootSuiteID == 0 for project root), so the user can preview and push
+// local suites & cases to Qase without pulling first.
+func (s *QaseService) LinkSyncTarget(targetRelPath, projectCode string, rootSuiteID int64) error {
+	if err := rejectSourceVirtualPath(targetRelPath); err != nil {
+		return err
+	}
+	code := strings.ToUpper(strings.TrimSpace(projectCode))
+	if code == "" {
+		return apperr.New(apperr.KindInvalid, "Qase project code is required")
+	}
+	if rootSuiteID < 0 {
+		rootSuiteID = 0
+	}
+	s.mu.Lock()
+	enabled := plugins.IsEnabled(s.dataDir, plugins.IDQase)
+	active := vault.LoadRegistry(s.dataDir).ActivePath
+	s.mu.Unlock()
+	if !enabled {
+		return apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
+	}
+	if active == "" {
+		return apperr.New(apperr.KindNotFound, "no active vault")
+	}
+	baseline := qase.SyncBaseline{
+		ProjectCode: code,
+		RootSuiteID: rootSuiteID,
+		Suites:      map[int64]qase.SuiteBaseline{},
+		Cases:       map[int64]qase.CaseBaseline{},
+	}
+	if err := qase.SaveSyncBaseline(active, targetRelPath, baseline); err != nil {
+		return apperr.New(apperr.KindIO, err.Error())
+	}
+	return nil
+}
 
 // SyncPreview computes an instant offline diff between localJSON and the last
 // pulled Qase baseline stored in .bugvault/qase-sync.json (0 API calls).
@@ -180,11 +218,12 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	walkSuites = func(list []qase.ExportSuite, parentID int64) error {
 		for i := range list {
 			su := &list[i]
+			prev, exists := baseline.Suites[su.ID]
 			effParent := parentID
-			if effParent == 0 && baseline.RootSuiteID > 0 && su.ID != baseline.RootSuiteID {
+			if effParent == 0 && baseline.RootSuiteID > 0 && (!exists || su.ID != baseline.RootSuiteID) {
 				effParent = baseline.RootSuiteID
 			}
-			if prev, exists := baseline.Suites[su.ID]; exists && su.ID == baseline.RootSuiteID {
+			if exists && su.ID == baseline.RootSuiteID {
 				effParent = prev.ParentID
 			}
 			// Never remap effParent == 0 through suiteIDMap (prevents reparenting siblings).
@@ -270,12 +309,10 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 	}
 	collectCases(doc.Suites)
 
-	// 2a. Create new cases sequentially so ID write-back & baseline updates stay exact.
-	for _, job := range createJobs {
-		newID, cErr := client.CreateCase(ctx, project, *job.tc, job.suiteID)
-		if cErr != nil {
-			return partialReturn("create-case", cErr)
-		}
+	// 2a. Create new cases in bulk chunks (up to 100/request) for speed, falling
+	// back to single-case creation if a server does not support the bulk endpoint.
+	const bulkCreateLimit = 100
+	recordCreatedCase := func(job caseJob, newID int64) {
 		job.tc.ID = newID
 		partial := qase.BuildBaseline(project, baseline.RootSuiteID, qase.ExportDocument{
 			Suites: []qase.ExportSuite{{ID: job.suiteID, Cases: []qase.ExportCase{*job.tc}}},
@@ -285,6 +322,47 @@ func (s *QaseService) ApplySync(targetRelPath, localJSON string, includeDeletes 
 		}
 		mutated = true
 		res.CasesCreated++
+	}
+	createOneByOne := func(jobs []caseJob) error {
+		for _, job := range jobs {
+			newID, cErr := client.CreateCase(ctx, project, *job.tc, job.suiteID)
+			if cErr != nil {
+				return cErr
+			}
+			recordCreatedCase(job, newID)
+		}
+		return nil
+	}
+	if len(createJobs) == 1 {
+		if err := createOneByOne(createJobs); err != nil {
+			return partialReturn("create-case", err)
+		}
+	} else if len(createJobs) > 1 {
+		for start := 0; start < len(createJobs); start += bulkCreateLimit {
+			end := start + bulkCreateLimit
+			if end > len(createJobs) {
+				end = len(createJobs)
+			}
+			chunk := createJobs[start:end]
+			inputs := make([]qase.BulkCaseInput, len(chunk))
+			for i, job := range chunk {
+				inputs[i] = qase.BulkCaseInput{Case: *job.tc, SuiteID: job.suiteID}
+			}
+			ids, bErr := client.BulkCreateCases(ctx, project, inputs)
+			if bErr != nil {
+				// Fall back to sequential single-case creates if bulk endpoint is unsupported.
+				if start == 0 && errors.Is(bErr, qase.ErrNotFound) {
+					if sErr := createOneByOne(createJobs); sErr != nil {
+						return partialReturn("create-case", sErr)
+					}
+					break
+				}
+				return partialReturn("create-case", bErr)
+			}
+			for i, job := range chunk {
+				recordCreatedCase(job, ids[i])
+			}
+		}
 	}
 
 	// 2b. Update modified cases concurrently with a bounded worker pool.

@@ -806,27 +806,7 @@ func (s *VaultService) OpenInExplorer(relPath string) error {
 	if err != nil {
 		return mapVaultError(err)
 	}
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		if info.IsDir() {
-			cmd = exec.Command("explorer.exe", abs)
-		} else {
-			cmd = exec.Command("explorer.exe", "/select,"+abs)
-		}
-	case "darwin":
-		if info.IsDir() {
-			cmd = exec.Command("open", abs)
-		} else {
-			cmd = exec.Command("open", "-R", abs)
-		}
-	default:
-		dir := abs
-		if !info.IsDir() {
-			dir = filepath.Dir(abs)
-		}
-		cmd = exec.Command("xdg-open", dir)
-	}
+	cmd := openExplorerCmd(abs, info.IsDir())
 	if err := cmd.Start(); err != nil {
 		return apperr.New(apperr.KindIO, err.Error())
 	}

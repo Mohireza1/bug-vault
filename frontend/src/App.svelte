@@ -52,6 +52,11 @@
     }
     const key = `${active}::${selected}`;
     if (key === lastSelectedKey) return;
+    if (vaultStore.skipAutoOpen) {
+      vaultStore.skipAutoOpen = false;
+      lastSelectedKey = key;
+      return;
+    }
     const isFileSource = vaultStore.sources.some(
       (s) => !s.isDir && !s.missing && `@src/${s.id}` === selected,
     );

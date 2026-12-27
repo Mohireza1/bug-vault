@@ -23,6 +23,7 @@ class VaultStore {
   tree = $state<TreeNode[]>([]);
   sources = $state<SourceNode[]>([]);
   selectedPath = $state<string | null>(null);
+  skipAutoOpen = false;
   expanded = $state<Record<string, boolean>>({});
   sourcesCopied = $state(false);
 
@@ -411,7 +412,8 @@ class VaultStore {
     }
   }
 
-  selectNode(relPath: string): void {
+  selectNode(relPath: string, autoOpen = true): void {
+    this.skipAutoOpen = !autoOpen;
     this.selectedPath = relPath;
   }
 

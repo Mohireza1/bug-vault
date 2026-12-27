@@ -377,7 +377,7 @@ def test_example(page: Page) -> None:
     const path = target?.dataset.treePath ?? null;
     const isDir = target?.dataset.treeDir === "true";
     if (path) {
-      vaultStore.selectNode(path);
+      vaultStore.selectNode(path, false);
     }
     ctxMenu = { x: e.clientX, y: e.clientY, path, isDir, area: "tree" };
   }
@@ -391,7 +391,7 @@ def test_example(page: Page) -> None:
     const path = target?.dataset.treePath ?? null;
     const isDir = target?.dataset.treeDir === "true";
     if (path) {
-      vaultStore.selectNode(path);
+      vaultStore.selectNode(path, false);
     }
     ctxMenu = { x: e.clientX, y: e.clientY, path, isDir, area: "sources" };
   }
