@@ -244,7 +244,7 @@
     if (exportedTimer) clearTimeout(exportedTimer);
   });
 
-  type BugSort = "manual" | "severity" | "priority" | "created";
+  type BugSort = "manual" | "severity" | "priority" | "created" | "completed";
   type SortDir = "desc" | "asc";
   const SORT_STORAGE_KEY = "bugvault:bug-sort";
   const SORT_DIR_STORAGE_KEY = "bugvault:bug-sort-dir";
@@ -266,7 +266,13 @@
     let dir: SortDir = "desc";
     try {
       const raw = localStorage.getItem(SORT_STORAGE_KEY);
-      if (raw === "manual" || raw === "severity" || raw === "priority" || raw === "created") {
+      if (
+        raw === "manual" ||
+        raw === "severity" ||
+        raw === "priority" ||
+        raw === "created" ||
+        raw === "completed"
+      ) {
         sort = raw;
       } else if (raw === "newest") {
         sort = "created";
@@ -356,6 +362,18 @@
           const t = compareTimestamps(b.created, a.created);
           if (t !== 0) return t * sign;
           // Tie-breaker for same-second additions: preserve exact creation order.
+          return (idxA - idxB) * sign;
+        }
+        case "completed": {
+          const aDone = a.completed ?? "";
+          const bDone = b.completed ?? "";
+          if (Boolean(aDone) !== Boolean(bDone)) {
+            return aDone ? -1 : 1;
+          }
+          if (aDone && bDone) {
+            const t = compareTimestamps(bDone, aDone);
+            if (t !== 0) return t * sign;
+          }
           return (idxA - idxB) * sign;
         }
       }
@@ -1231,11 +1249,11 @@
           <div>
             <span class="mb-1.5 block text-[11px] font-medium text-subtle">Sort by</span>
             <div
-              class="grid grid-cols-4 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
+              class="grid grid-cols-3 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11px]"
               role="group"
               aria-label="Sort bugs"
             >
-              {#each [{ id: "manual", label: "Manual" }, { id: "severity", label: "Severity" }, { id: "priority", label: "Priority" }, { id: "created", label: "Added" }] as opt (opt.id)}
+              {#each [{ id: "manual", label: "Manual" }, { id: "severity", label: "Severity" }, { id: "priority", label: "Priority" }, { id: "created", label: "Added" }, { id: "completed", label: "Completed" }] as opt (opt.id)}
                 <button
                   type="button"
                   onclick={() => setSortBy(opt.id as BugSort)}
