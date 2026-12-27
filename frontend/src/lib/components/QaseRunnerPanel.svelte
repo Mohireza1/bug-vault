@@ -5,6 +5,7 @@
   import {
     QASE_RUN_STATUSES,
     QASE_STEP_STATUSES,
+    isCaseRunStale,
     runStatusLabel,
     runStatusPillClass,
     runStatusSolidClass,
@@ -311,6 +312,7 @@
   }
 
   let activeTab = $state<"execution" | "history">("execution");
+  const isModifiedSinceRun = $derived(isCaseRunStale(tc, runState));
 
   function formatTimestamp(iso: string): string {
     const d = new Date(iso);
@@ -516,6 +518,21 @@
 
   <!-- Body -->
   <div bind:this={scrollEl} class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+    {#if activeTab !== "history" && isModifiedSinceRun}
+      <div
+        class="flex items-center justify-between gap-2 rounded-md border border-h3/40 bg-h3/10 px-3 py-2 text-[11.5px] text-h3"
+        role="status"
+      >
+        <span>Case was modified after you ran it. Re-run to verify.</span>
+        <button
+          type="button"
+          onclick={onResetCase}
+          class="shrink-0 rounded border border-h3/40 px-2 py-0.5 text-[11px] font-medium text-h3 hover:bg-h3/20"
+        >
+          Reset
+        </button>
+      </div>
+    {/if}
     {#if activeTab === "history"}
       {#if history.length === 0}
         <div class="py-12 text-center">

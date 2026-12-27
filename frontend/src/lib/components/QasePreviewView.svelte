@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
+    computeCaseHash,
     deriveCaseStatusFromSteps,
     getCaseHistory,
+    isCaseRunStale,
     priorityBadgeClass,
     runStatusDotClass,
     runStatusLabel,
@@ -123,6 +125,19 @@
   const retestableCount = $derived(
     totalSummary.failed + totalSummary.blocked + totalSummary.invalid,
   );
+  const modifiedCaseIds = $derived(
+    scopeCases.filter((c) => isCaseRunStale(c.tc, runMap[c.tc.id])).map((c) => c.tc.id),
+  );
+  const modifiedCount = $derived(modifiedCaseIds.length);
+
+  function resetModifiedCases(): void {
+    if (modifiedCaseIds.length === 0) return;
+    const next = { ...runMap };
+    for (const id of modifiedCaseIds) {
+      delete next[id];
+    }
+    onUpdateRun(next);
+  }
 
   function toggleStatusPill(status: QaseRunStatus): void {
     if (!onSetStatusFilter) return;
@@ -231,6 +246,7 @@
       note: cur.note,
       attachments: cur.attachments ? [...cur.attachments] : [],
       updatedAt: cur.updatedAt,
+      caseHash: cur.caseHash,
     };
   }
 
@@ -240,6 +256,7 @@
     const nextState = ensureCaseState(id);
     nextState.status = status;
     nextState.updatedAt = new Date().toISOString();
+    nextState.caseHash = computeCaseHash(activeFlatCase.tc);
     const nextRunMap: QaseRunMap = { ...runMap, [id]: nextState };
     onUpdateRun(nextRunMap);
     if (status === "passed") {
@@ -272,6 +289,7 @@
     const derived = deriveCaseStatusFromSteps(stepCount, nextState.steps);
     if (derived) {
       nextState.status = derived;
+      nextState.caseHash = computeCaseHash(activeFlatCase.tc);
     } else if (nextState.status !== "invalid") {
       let anyMarked = false;
       for (let i = 0; i < stepCount; i++) {
@@ -282,6 +300,9 @@
       }
       if (!anyMarked) {
         nextState.status = "untested";
+        delete nextState.caseHash;
+      } else {
+        nextState.caseHash = computeCaseHash(activeFlatCase.tc);
       }
     }
     nextState.updatedAt = new Date().toISOString();
@@ -500,6 +521,19 @@
                 : ''}"
             >
               {summary.invalid} invalid
+            </button>
+          {/if}
+          {#if modifiedCount > 0}
+            <button
+              type="button"
+              onclick={resetModifiedCases}
+              title="Reset {modifiedCount} modified case{modifiedCount === 1
+                ? ''
+                : 's'} back to untested"
+              class="inline-flex items-center gap-1 rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/20"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-h3" aria-hidden="true"></span>
+              {modifiedCount} modified · Reset
             </button>
           {/if}
           {#if statusFilter !== "all" && onSetStatusFilter}
@@ -771,6 +805,14 @@
                             {openRowBugs}/{rowBugs.length}
                           </button>
                         {/if}
+                      {/if}
+                      {#if isCaseRunStale(tc, runMap[tc.id])}
+                        <span
+                          class="rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-[10px] font-medium text-h3"
+                          title="Case was modified after this result was recorded — re-run to verify"
+                        >
+                          Modified
+                        </span>
                       {/if}
                       {#if st !== "untested"}
                         <span

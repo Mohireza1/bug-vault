@@ -251,6 +251,44 @@ export interface QaseCaseRunState {
   note?: string;
   attachments?: string[];
   updatedAt?: string;
+  /** FNV-1a fingerprint of the case content when the result was recorded. */
+  caseHash?: string;
+}
+
+/**
+ * Deterministic fingerprint of execution-relevant case fields so the runner
+ * can flag results that became outdated after a case edit or Qase pull.
+ */
+export function computeCaseHash(tc: QaseCase): string {
+  const parts: string[] = [
+    (tc.title ?? "").trim(),
+    (tc.description ?? "").trim(),
+    (tc.preconditions ?? "").trim(),
+    (tc.postconditions ?? "").trim(),
+  ];
+  for (const step of tc.steps ?? []) {
+    parts.push(
+      (step.action ?? "").trim(),
+      (step.data ?? "").trim(),
+      (step.expected_result ?? "").trim(),
+    );
+  }
+  const input = parts.join("\x1f");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Reports whether a recorded (non-untested) result is stale because the case
+ * content changed after execution. Legacy entries without caseHash return false.
+ */
+export function isCaseRunStale(tc: QaseCase, state: QaseCaseRunState | undefined): boolean {
+  if (!state || state.status === "untested" || !state.caseHash) return false;
+  return state.caseHash !== computeCaseHash(tc);
 }
 
 export type QaseRunMap = Record<number, QaseCaseRunState>;
@@ -418,6 +456,7 @@ export function cloneRunMap(map: QaseRunMap): QaseRunMap {
         ? { attachments: [...state.attachments] }
         : {}),
       ...(state.updatedAt ? { updatedAt: state.updatedAt } : {}),
+      ...(state.caseHash ? { caseHash: state.caseHash } : {}),
     };
   }
   return out;
