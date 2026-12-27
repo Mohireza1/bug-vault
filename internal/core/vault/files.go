@@ -207,6 +207,22 @@ func ReadFile(root, relPath string) (FileContent, error) {
 	}
 }
 
+// ResolveEntryPath validates relPath inside root and returns its absolute disk
+// path for either a file or a directory.
+func ResolveEntryPath(root, relPath string) (string, error) {
+	full, err := resolveInside(root, relPath)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(full); err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("%q: %w", relPath, ErrNotFound)
+		}
+		return "", fmt.Errorf("stat %q: %w", relPath, err)
+	}
+	return full, nil
+}
+
 // ResolveFilePath validates relPath inside root and returns its absolute disk path.
 func ResolveFilePath(root, relPath string) (string, error) {
 	full, err := resolveInside(root, relPath)

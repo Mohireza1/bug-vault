@@ -131,4 +131,7 @@ func TestReadWriteAndAttachments(t *testing.T) {
 	if _, err := ResolveFilePath(entry.Path, "bugs"); !errors.Is(err, ErrInvalidName) {
 		t.Fatalf("expected ErrInvalidName for directory, got %v", err)
 	}
+	if dirPath, err := ResolveEntryPath(entry.Path, "bugs"); err != nil || dirPath == "" {
+		t.Fatalf("expected ResolveEntryPath to allow directory, got %q, %v", dirPath, err)
+	}
 }

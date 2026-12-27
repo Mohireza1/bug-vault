@@ -791,7 +791,7 @@ func (s *VaultService) OpenInExplorer(relPath string) error {
 		if inner == "" || inner == "." {
 			target = base
 		} else {
-			full, err := vault.ResolveFilePath(base, inner)
+			full, err := vault.ResolveEntryPath(base, inner)
 			if err != nil {
 				return mapVaultError(err)
 			}
