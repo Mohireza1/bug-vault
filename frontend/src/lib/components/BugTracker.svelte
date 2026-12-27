@@ -1437,13 +1437,7 @@
           ? 'border-b border-border/60'
           : 'border-t border-border/60'}"
       >
-        <form
-          onsubmit={addBug}
-          class="space-y-3 rounded-lg border border-border bg-sidebar/50 p-3 {selectedCount > 0
-            ? 'invisible'
-            : ''}"
-          aria-hidden={selectedCount > 0}
-        >
+        <form onsubmit={addBug} class="space-y-3 rounded-lg border border-border bg-sidebar/50 p-3">
           <div class="flex items-end gap-2.5">
             <textarea
               bind:this={newTitleEl}
@@ -1568,175 +1562,6 @@
             </span>
           </div>
         </form>
-
-        <!-- Compact floating selection toolbar centered over composer so the bug list never shifts -->
-        {#if selectedCount > 0}
-          <div
-            class="absolute inset-0 flex items-center justify-center bg-bg/75 px-5 backdrop-blur-[2px]"
-            role="toolbar"
-            aria-label="Selected bugs"
-          >
-            <div
-              class="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-3.5 shadow-sm"
-            >
-              <span class="text-[12px] font-medium text-text tabular-nums">
-                {selectedCount} selected
-              </span>
-
-              <div class="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onclick={selectAllVisible}
-                  title="Select all visible"
-                  aria-label="Select all"
-                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="3" width="14" height="14" rx="2" />
-                    <path d="m7 10 2 2 4-4" />
-                    <path d="M7 21h12a2 2 0 0 0 2-2V7" />
-                  </svg>
-                </button>
-
-                <button
-                  type="button"
-                  onclick={() => void copyLines(selectedBugs, "selected")}
-                  title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-                  aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-                  class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover {copiedLabel ===
-                  'selected'
-                    ? 'text-h2'
-                    : 'text-muted hover:text-text'}"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    {#if copiedLabel === "selected"}
-                      <path d="M20 6 9 17l-5-5" />
-                    {:else}
-                      <rect x="9" y="9" width="13" height="13" rx="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    {/if}
-                  </svg>
-                </button>
-
-                <button
-                  type="button"
-                  onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
-                  disabled={exportedState === "saving"}
-                  title="Export selected to Markdown (.md) with embedded images"
-                  aria-label="Export selected"
-                  class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
-                  'saved'
-                    ? 'text-h2'
-                    : exportedState === 'error'
-                      ? 'text-danger'
-                      : 'text-muted hover:text-text'}"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    {#if exportedState === "saved"}
-                      <path d="M20 6 9 17l-5-5" />
-                    {:else}
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <path d="m7 10 5 5 5-5M12 15V3" />
-                    {/if}
-                  </svg>
-                </button>
-
-                <button
-                  type="button"
-                  onclick={() => (bulkConfirm = "complete")}
-                  disabled={selectedOpenCount === 0}
-                  title="Mark selected completed"
-                  aria-label="Complete"
-                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="m9 12 2 2 4-4" />
-                  </svg>
-                </button>
-
-                <button
-                  type="button"
-                  onclick={() => (bulkConfirm = "delete")}
-                  title="Delete selected"
-                  aria-label="Delete"
-                  class="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/15 hover:text-danger"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                  </svg>
-                </button>
-
-                <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
-
-                <button
-                  type="button"
-                  onclick={clearSelection}
-                  title="Clear selection (Esc)"
-                  aria-label="Clear"
-                  class="flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-text"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        {/if}
       </div>
     {/snippet}
 
@@ -1808,383 +1633,359 @@
     {/if}
 
     <!-- Bug entries -->
-    <div bind:this={bugListEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-      {#if pendingCasePassIds.length > 0}
-        <div class="mb-2 space-y-1.5">
-          {#each pendingCasePassIds as caseId (caseId)}
-            <div
-              class="flex items-center justify-between gap-2 rounded-md border border-h2/35 bg-h2/10 px-3 py-1.5 text-[11.5px] text-text"
-              role="status"
-            >
-              <span>
-                <span class="font-mono text-h2">#{caseId}</span> · all bugs closed
-              </span>
-              <div class="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onclick={() => void confirmMarkCasePassed(caseId)}
-                  title="Mark test case #{caseId} as Passed"
-                  aria-label="Mark test case #{caseId} as Passed"
-                  class="flex h-6 w-6 items-center justify-center rounded bg-h2 text-bg hover:opacity-90"
-                >
-                  <svg
-                    class="h-3.5 w-3.5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onclick={() => dismissMarkCasePassed(caseId)}
-                  title="Dismiss"
-                  aria-label="Dismiss"
-                  class="flex h-6 w-6 items-center justify-center rounded border border-border text-muted hover:text-text"
-                >
-                  <svg
-                    class="h-3 w-3"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          {/each}
-        </div>
-      {/if}
-      {#if visibleBugs.length === 0}
-        <p class="py-10 text-center text-[12.5px] text-subtle">
-          {hasDateFilter
-            ? "No bugs match the current filters."
-            : statusFilter === "open"
-              ? "No open bugs."
-              : statusFilter === "done"
-                ? "No completed bugs yet."
-                : "No bugs logged yet."}
-        </p>
-      {:else}
-        <div class="space-y-1.5">
-          {#each visibleBugs as bug, visIdx (bug.id)}
-            {@const isSelected = !!selectedIds[bug.id]}
-            {@const isDraggingBug = dragBugId === bug.id}
-            {@const isDropBefore =
-              dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex > visIdx}
-            {@const isDropAfter =
-              dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex < visIdx}
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-            <article
-              data-bug-id={bug.id}
-              ondragover={(e) => onBugDragOver(e, bug.id)}
-              ondragleave={(e) => onBugDragLeave(e, bug.id)}
-              ondrop={(e) => onBugDrop(e, bug.id)}
-              onmousedown={(e) => handleCardMouseDown(e, bug.id)}
-              onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
-              class="group rounded-md border px-2.5 py-1.5 transition-colors {isSelected
-                ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'
-                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {fileDropBugId ===
-              bug.id
-                ? 'ring-2 ring-accent/70'
-                : ''} {isDraggingBug ? 'opacity-45' : ''} {isDropBefore
-                ? 'border-t-2 border-t-accent'
-                : ''} {isDropAfter ? 'border-b-2 border-b-accent' : ''}"
-            >
-              <div class="flex items-center gap-2">
-                <!-- Drag handle to reorder (pointer-based, isolated from drag-select) -->
-                <span
-                  role="presentation"
-                  data-drag-handle
-                  title={sortBy === "manual"
-                    ? "Drag to reorder"
-                    : "Switch sort to Manual to reorder"}
-                  onmousedown={(e) => startBugReorder(e, bug.id)}
-                  class="-ml-0.5 flex h-5 w-3.5 shrink-0 items-center justify-center rounded text-subtle transition-opacity {sortBy ===
-                  'manual'
-                    ? 'cursor-grab opacity-35 group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing'
-                    : 'cursor-not-allowed opacity-15'}"
-                >
-                  <svg
-                    class="h-3.5 w-3.5"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3.5" r="1.2" />
-                    <circle cx="10.5" cy="3.5" r="1.2" />
-                    <circle cx="5.5" cy="8" r="1.2" />
-                    <circle cx="10.5" cy="8" r="1.2" />
-                    <circle cx="5.5" cy="12.5" r="1.2" />
-                    <circle cx="10.5" cy="12.5" r="1.2" />
-                  </svg>
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <div bind:this={bugListEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {#if pendingCasePassIds.length > 0}
+          <div class="mb-2 space-y-1.5">
+            {#each pendingCasePassIds as caseId (caseId)}
+              <div
+                class="flex items-center justify-between gap-2 rounded-md border border-h2/35 bg-h2/10 px-3 py-1.5 text-[11.5px] text-text"
+                role="status"
+              >
+                <span>
+                  <span class="font-mono text-h2">#{caseId}</span> · all bugs closed
                 </span>
-
-                <!-- Single Done/Completed checkbox (click card background or drag across rows to select) -->
-                <input
-                  type="checkbox"
-                  checked={bug.done}
-                  onchange={() => toggle(bug.id)}
-                  aria-label="Mark {bug.title} {bug.done ? 'open' : 'completed'}"
-                  class="h-3.5 w-3.5 shrink-0 accent-h2"
-                />
-
-                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pr-2">
-                  {#if editingId === bug.id}
-                    <input
-                      bind:this={editInput}
-                      bind:value={editValue}
-                      dir="auto"
-                      onblur={() => commitEdit(bug.id)}
-                      onpaste={(e) => void handleBugEditPaste(bug.id, e)}
-                      onkeydown={(e) => {
-                        handleFormatShortcut(e, (v) => (editValue = v));
-                        if (e.key === "Enter" && !e.isComposing) {
-                          commitEdit(bug.id);
-                        } else if (e.key === "Escape") {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          editingId = null;
-                        }
-                      }}
-                      aria-label="Edit bug title"
-                      class="h-6 min-w-[160px] flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
-                    />
-                  {:else}
-                    <button
-                      type="button"
-                      dir="auto"
-                      onclick={() => startEdit(bug)}
-                      class="min-w-0 text-start text-[13px] leading-snug font-medium {bug.done
-                        ? 'text-subtle line-through'
-                        : 'text-text'}"
+                <div class="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onclick={() => void confirmMarkCasePassed(caseId)}
+                    title="Mark test case #{caseId} as Passed"
+                    aria-label="Mark test case #{caseId} as Passed"
+                    class="flex h-6 w-6 items-center justify-center rounded bg-h2 text-bg hover:opacity-90"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
                     >
-                      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                      {@html renderInlineMarkdown(bug.title)}
-                    </button>
-                    {@const linkedCase = extractCaseRef(bug.title)}
-                    {#if linkedCase}
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => dismissMarkCasePassed(caseId)}
+                    title="Dismiss"
+                    aria-label="Dismiss"
+                    class="flex h-6 w-6 items-center justify-center rounded border border-border text-muted hover:text-text"
+                  >
+                    <svg
+                      class="h-3 w-3"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if visibleBugs.length === 0}
+          <p class="py-10 text-center text-[12.5px] text-subtle">
+            {hasDateFilter
+              ? "No bugs match the current filters."
+              : statusFilter === "open"
+                ? "No open bugs."
+                : statusFilter === "done"
+                  ? "No completed bugs yet."
+                  : "No bugs logged yet."}
+          </p>
+        {:else}
+          <div class="space-y-1.5">
+            {#each visibleBugs as bug, visIdx (bug.id)}
+              {@const isSelected = !!selectedIds[bug.id]}
+              {@const isDraggingBug = dragBugId === bug.id}
+              {@const isDropBefore =
+                dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex > visIdx}
+              {@const isDropAfter =
+                dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex < visIdx}
+              <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+              <article
+                data-bug-id={bug.id}
+                ondragover={(e) => onBugDragOver(e, bug.id)}
+                ondragleave={(e) => onBugDragLeave(e, bug.id)}
+                ondrop={(e) => onBugDrop(e, bug.id)}
+                onmousedown={(e) => handleCardMouseDown(e, bug.id)}
+                onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
+                class="group rounded-md border px-2.5 py-1.5 transition-colors {isSelected
+                  ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'
+                  : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'} {fileDropBugId ===
+                bug.id
+                  ? 'ring-2 ring-accent/70'
+                  : ''} {isDraggingBug ? 'opacity-45' : ''} {isDropBefore
+                  ? 'border-t-2 border-t-accent'
+                  : ''} {isDropAfter ? 'border-b-2 border-b-accent' : ''}"
+              >
+                <div class="flex items-center gap-2">
+                  <!-- Drag handle to reorder (pointer-based, isolated from drag-select) -->
+                  <span
+                    role="presentation"
+                    data-drag-handle
+                    title={sortBy === "manual"
+                      ? "Drag to reorder"
+                      : "Switch sort to Manual to reorder"}
+                    onmousedown={(e) => startBugReorder(e, bug.id)}
+                    class="-ml-0.5 flex h-5 w-3.5 shrink-0 items-center justify-center rounded text-subtle transition-opacity {sortBy ===
+                    'manual'
+                      ? 'cursor-grab opacity-35 group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing'
+                      : 'cursor-not-allowed opacity-15'}"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 16 16"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5.5" cy="3.5" r="1.2" />
+                      <circle cx="10.5" cy="3.5" r="1.2" />
+                      <circle cx="5.5" cy="8" r="1.2" />
+                      <circle cx="10.5" cy="8" r="1.2" />
+                      <circle cx="5.5" cy="12.5" r="1.2" />
+                      <circle cx="10.5" cy="12.5" r="1.2" />
+                    </svg>
+                  </span>
+
+                  <!-- Single Done/Completed checkbox (click card background or drag across rows to select) -->
+                  <input
+                    type="checkbox"
+                    checked={bug.done}
+                    onchange={() => toggle(bug.id)}
+                    aria-label="Mark {bug.title} {bug.done ? 'open' : 'completed'}"
+                    class="h-3.5 w-3.5 shrink-0 accent-h2"
+                  />
+
+                  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pr-2">
+                    {#if editingId === bug.id}
+                      <input
+                        bind:this={editInput}
+                        bind:value={editValue}
+                        dir="auto"
+                        onblur={() => commitEdit(bug.id)}
+                        onpaste={(e) => void handleBugEditPaste(bug.id, e)}
+                        onkeydown={(e) => {
+                          handleFormatShortcut(e, (v) => (editValue = v));
+                          if (e.key === "Enter" && !e.isComposing) {
+                            commitEdit(bug.id);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            editingId = null;
+                          }
+                        }}
+                        aria-label="Edit bug title"
+                        class="h-6 min-w-[160px] flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
+                      />
+                    {:else}
                       <button
                         type="button"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          void openCaseFromBug(linkedCase.caseId);
-                        }}
-                        title="Open test case #{linkedCase.caseId}"
-                        class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent transition-colors hover:bg-accent/20"
+                        dir="auto"
+                        onclick={() => startEdit(bug)}
+                        class="min-w-0 text-start text-[13px] leading-snug font-medium {bug.done
+                          ? 'text-subtle line-through'
+                          : 'text-text'}"
                       >
-                        #{linkedCase.caseId}{linkedCase.stepPos !== undefined
-                          ? `:S${linkedCase.stepPos}`
-                          : ""}
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        {@html renderInlineMarkdown(bug.title)}
+                      </button>
+                      {@const linkedCase = extractCaseRef(bug.title)}
+                      {#if linkedCase}
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            void openCaseFromBug(linkedCase.caseId);
+                          }}
+                          title="Open test case #{linkedCase.caseId}"
+                          class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent transition-colors hover:bg-accent/20"
+                        >
+                          #{linkedCase.caseId}{linkedCase.stepPos !== undefined
+                            ? `:S${linkedCase.stepPos}`
+                            : ""}
+                        </button>
+                      {/if}
+                    {/if}
+
+                    <!-- Inline click-to-edit Severity badge/picker (zero wasted vertical space) -->
+                    {#if editingMeta?.id === bug.id && editingMeta.kind === "severity"}
+                      <div
+                        data-meta-picker
+                        class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
+                        role="group"
+                        aria-label="Set severity for {bug.title}"
+                      >
+                        {#each SEVERITIES as s (s)}
+                          <button
+                            type="button"
+                            onclick={() => {
+                              setSeverity(bug.id, s);
+                              editingMeta = null;
+                            }}
+                            aria-pressed={bug.severity === s}
+                            class="rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors {bug.severity ===
+                            s
+                              ? severityClass(s)
+                              : 'text-subtle hover:bg-hover hover:text-text'}"
+                          >
+                            {s}
+                          </button>
+                        {/each}
+                      </div>
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={() => (editingMeta = { id: bug.id, kind: "severity" })}
+                        title="Change severity"
+                        aria-label="Severity {bug.severity} for {bug.title}"
+                        class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium transition-opacity hover:opacity-85 {severityClass(
+                          bug.severity,
+                        )}"
+                      >
+                        {bug.severity}
                       </button>
                     {/if}
-                  {/if}
 
-                  <!-- Inline click-to-edit Severity badge/picker (zero wasted vertical space) -->
-                  {#if editingMeta?.id === bug.id && editingMeta.kind === "severity"}
-                    <div
-                      data-meta-picker
-                      class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
-                      role="group"
-                      aria-label="Set severity for {bug.title}"
-                    >
-                      {#each SEVERITIES as s (s)}
-                        <button
-                          type="button"
-                          onclick={() => {
-                            setSeverity(bug.id, s);
-                            editingMeta = null;
-                          }}
-                          aria-pressed={bug.severity === s}
-                          class="rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors {bug.severity ===
-                          s
-                            ? severityClass(s)
-                            : 'text-subtle hover:bg-hover hover:text-text'}"
-                        >
-                          {s}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else}
-                    <button
-                      type="button"
-                      onclick={() => (editingMeta = { id: bug.id, kind: "severity" })}
-                      title="Change severity"
-                      aria-label="Severity {bug.severity} for {bug.title}"
-                      class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium transition-opacity hover:opacity-85 {severityClass(
-                        bug.severity,
-                      )}"
-                    >
-                      {bug.severity}
-                    </button>
-                  {/if}
-
-                  <!-- Inline click-to-edit Priority badge/picker -->
-                  {#if editingMeta?.id === bug.id && editingMeta.kind === "priority"}
-                    <div
-                      data-meta-picker
-                      class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
-                      role="group"
-                      aria-label="Set priority for {bug.title}"
-                    >
-                      {#each PRIORITIES as p (p)}
-                        <button
-                          type="button"
-                          onclick={() => {
-                            setPriority(bug.id, p);
-                            editingMeta = null;
-                          }}
-                          aria-pressed={bug.priority === p}
-                          class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {bug.priority ===
-                          p
-                            ? priorityClass(p)
-                            : 'text-subtle hover:bg-hover hover:text-text'}"
-                        >
-                          {p}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else}
-                    <button
-                      type="button"
-                      onclick={() => (editingMeta = { id: bug.id, kind: "priority" })}
-                      title="Change priority"
-                      aria-label="Priority {bug.priority} for {bug.title}"
-                      class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium uppercase transition-opacity hover:opacity-85 {priorityClass(
-                        bug.priority,
-                      )}"
-                    >
-                      {bug.priority}
-                    </button>
-                  {/if}
-                </div>
-
-                {#if shareState[bugShareKey(bug)]?.copied || shareState[bugShareKey(bug)]?.exported}
-                  {@const flags = shareState[bugShareKey(bug)]}
-                  <div class="flex shrink-0 items-center gap-1">
-                    {#if flags?.copied}
-                      <span class="inline-flex text-accent/80" title="Copied" aria-label="Copied">
-                        <svg
-                          class="h-3 w-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="9" y="9" width="13" height="13" rx="2" />
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                        </svg>
-                      </span>
-                    {/if}
-                    {#if flags?.exported}
-                      <span
-                        class="inline-flex text-h2/90"
-                        title="Exported to Markdown"
-                        aria-label="Exported to Markdown"
+                    <!-- Inline click-to-edit Priority badge/picker -->
+                    {#if editingMeta?.id === bug.id && editingMeta.kind === "priority"}
+                      <div
+                        data-meta-picker
+                        class="flex items-center gap-0.5 rounded border border-border bg-bg p-0.5"
+                        role="group"
+                        aria-label="Set priority for {bug.title}"
                       >
-                        <svg
-                          class="h-3 w-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
+                        {#each PRIORITIES as p (p)}
+                          <button
+                            type="button"
+                            onclick={() => {
+                              setPriority(bug.id, p);
+                              editingMeta = null;
+                            }}
+                            aria-pressed={bug.priority === p}
+                            class="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition-colors {bug.priority ===
+                            p
+                              ? priorityClass(p)
+                              : 'text-subtle hover:bg-hover hover:text-text'}"
+                          >
+                            {p}
+                          </button>
+                        {/each}
+                      </div>
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={() => (editingMeta = { id: bug.id, kind: "priority" })}
+                        title="Change priority"
+                        aria-label="Priority {bug.priority} for {bug.title}"
+                        class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium uppercase transition-opacity hover:opacity-85 {priorityClass(
+                          bug.priority,
+                        )}"
+                      >
+                        {bug.priority}
+                      </button>
+                    {/if}
+                  </div>
+
+                  {#if shareState[bugShareKey(bug)]?.copied || shareState[bugShareKey(bug)]?.exported}
+                    {@const flags = shareState[bugShareKey(bug)]}
+                    <div class="flex shrink-0 items-center gap-1">
+                      {#if flags?.copied}
+                        <span class="inline-flex text-accent/80" title="Copied" aria-label="Copied">
+                          <svg
+                            class="h-3 w-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <rect x="9" y="9" width="13" height="13" rx="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        </span>
+                      {/if}
+                      {#if flags?.exported}
+                        <span
+                          class="inline-flex text-h2/90"
+                          title="Exported to Markdown"
+                          aria-label="Exported to Markdown"
                         >
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <path d="m7 10 5 5 5-5M12 15V3" />
-                        </svg>
+                          <svg
+                            class="h-3 w-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <path d="m7 10 5 5 5-5M12 15V3" />
+                          </svg>
+                        </span>
+                      {/if}
+                    </div>
+                  {/if}
+
+                  <div
+                    class="hidden shrink-0 items-center gap-2 font-mono text-[10px] text-subtle sm:flex"
+                  >
+                    <span title="Created {bug.created}">{bug.created}</span>
+                    {#if bug.completed}
+                      <span class="text-h2" title="Completed {bug.completed}">
+                        ✓ {bug.completed}
                       </span>
                     {/if}
                   </div>
-                {/if}
 
-                <div
-                  class="hidden shrink-0 items-center gap-2 font-mono text-[10px] text-subtle sm:flex"
-                >
-                  <span title="Created {bug.created}">{bug.created}</span>
-                  {#if bug.completed}
-                    <span class="text-h2" title="Completed {bug.completed}">✓ {bug.completed}</span>
-                  {/if}
-                </div>
-
-                {#if confirmingDeleteId === bug.id}
-                  <div class="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onclick={() => removeBug(bug.id)}
-                      class="rounded bg-danger/20 px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/30"
-                    >
-                      Delete
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => (confirmingDeleteId = null)}
-                      class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-border hover:text-text"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                {:else}
-                  <div class="flex shrink-0 items-center gap-0.5">
-                    <input
-                      id="bug-attach-{bug.id}"
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      class="sr-only"
-                      onchange={(e) => void handleBugFilePick(bug.id, e)}
-                    />
-                    <button
-                      type="button"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        document.getElementById(`bug-attach-${bug.id}`)?.click();
-                      }}
-                      onmousedown={(e) => e.stopPropagation()}
-                      class="cursor-pointer rounded p-1 text-subtle opacity-50 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-text hover:opacity-100"
-                      title="Attach image (or drag & drop / paste)"
-                      aria-label="Attach image to {bug.title}"
-                    >
-                      <svg
-                        class="h-3.5 w-3.5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.7"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                  {#if confirmingDeleteId === bug.id}
+                    <div class="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onclick={() => removeBug(bug.id)}
+                        class="rounded bg-danger/20 px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/30"
                       >
-                        <path
-                          d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
-                        />
-                      </svg>
-                    </button>
-                    {#if !extractCaseRef(bug.title)}
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onclick={() => (confirmingDeleteId = null)}
+                        class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-border hover:text-text"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  {:else}
+                    <div class="flex shrink-0 items-center gap-0.5">
+                      <input
+                        id="bug-attach-{bug.id}"
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        class="sr-only"
+                        onchange={(e) => void handleBugFilePick(bug.id, e)}
+                      />
                       <button
                         type="button"
                         onclick={(e) => {
                           e.stopPropagation();
-                          void createTestCaseFromBug(bug);
+                          document.getElementById(`bug-attach-${bug.id}`)?.click();
                         }}
                         onmousedown={(e) => e.stopPropagation()}
-                        class="cursor-pointer rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-accent"
-                        title="Create test case from this bug"
-                        aria-label="Create test case from {bug.title}"
+                        class="cursor-pointer rounded p-1 text-subtle opacity-50 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-text hover:opacity-100"
+                        title="Attach image (or drag & drop / paste)"
+                        aria-label="Attach image to {bug.title}"
                       >
                         <svg
                           class="h-3.5 w-3.5"
@@ -2196,46 +1997,244 @@
                           stroke-linejoin="round"
                           aria-hidden="true"
                         >
-                          <path d="m9 11 3 3L22 4" />
-                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                          <path
+                            d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                          />
                         </svg>
                       </button>
-                    {:else}
-                      <span class="h-5.5 w-5.5 shrink-0" aria-hidden="true"></span>
-                    {/if}
-                    <button
-                      type="button"
-                      onclick={() => (confirmingDeleteId = bug.id)}
-                      class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
-                      title="Delete bug"
-                      aria-label="Delete {bug.title}"
-                    >
-                      <svg
-                        class="h-3.5 w-3.5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.7"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                      {#if !extractCaseRef(bug.title)}
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            void createTestCaseFromBug(bug);
+                          }}
+                          onmousedown={(e) => e.stopPropagation()}
+                          class="cursor-pointer rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-accent"
+                          title="Create test case from this bug"
+                          aria-label="Create test case from {bug.title}"
+                        >
+                          <svg
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 11 3 3L22 4" />
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                          </svg>
+                        </button>
+                      {:else}
+                        <span class="h-5.5 w-5.5 shrink-0" aria-hidden="true"></span>
+                      {/if}
+                      <button
+                        type="button"
+                        onclick={() => (confirmingDeleteId = bug.id)}
+                        class="rounded p-1 text-subtle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-danger/15 hover:text-danger"
+                        title="Delete bug"
+                        aria-label="Delete {bug.title}"
                       >
-                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                      </svg>
-                    </button>
+                        <svg
+                          class="h-3.5 w-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                        </svg>
+                      </button>
+                    </div>
+                  {/if}
+                </div>
+                {#if bug.attachments && bug.attachments.length > 0}
+                  <div class="mt-2 pl-7">
+                    <AttachmentChips
+                      paths={bug.attachments}
+                      onRemove={(p) => removeBugAttachment(bug.id, p)}
+                    />
                   </div>
                 {/if}
-              </div>
-              {#if bug.attachments && bug.attachments.length > 0}
-                <div class="mt-2 pl-7">
-                  <AttachmentChips
-                    paths={bug.attachments}
-                    onRemove={(p) => removeBugAttachment(bug.id, p)}
-                  />
-                </div>
-              {/if}
-            </article>
-          {/each}
+              </article>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Floating selection toolbar (matches MarkdownEditor's formatting pill) -->
+      {#if selectedCount > 0}
+        <div class="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-4">
+          <div
+            class="pointer-events-auto flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl"
+            role="toolbar"
+            aria-label="Selected bugs"
+          >
+            <span
+              class="px-2 font-mono text-[11.5px] font-medium text-text tabular-nums"
+              title="{selectedCount} selected"
+            >
+              {selectedCount} selected
+            </span>
+
+            <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
+
+            <button
+              type="button"
+              onclick={selectAllVisible}
+              title="Select all visible"
+              aria-label="Select all"
+              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="14" height="14" rx="2" />
+                <path d="m7 10 2 2 4-4" />
+                <path d="M7 21h12a2 2 0 0 0 2-2V7" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onclick={() => void copyLines(selectedBugs, "selected")}
+              title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+              aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+              class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover {copiedLabel ===
+              'selected'
+                ? 'text-h2'
+                : 'text-muted hover:text-text'}"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                {#if copiedLabel === "selected"}
+                  <path d="M20 6 9 17l-5-5" />
+                {:else}
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                {/if}
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
+              disabled={exportedState === "saving"}
+              title="Export selected to Markdown (.md) with embedded images"
+              aria-label="Export selected"
+              class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+              'saved'
+                ? 'text-h2'
+                : exportedState === 'error'
+                  ? 'text-danger'
+                  : 'text-muted hover:text-text'}"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                {#if exportedState === "saved"}
+                  <path d="M20 6 9 17l-5-5" />
+                {:else}
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <path d="m7 10 5 5 5-5M12 15V3" />
+                {/if}
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onclick={() => (bulkConfirm = "complete")}
+              disabled={selectedOpenCount === 0}
+              title="Mark selected completed"
+              aria-label="Complete"
+              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onclick={() => (bulkConfirm = "delete")}
+              title="Delete selected"
+              aria-label="Delete"
+              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-danger/15 hover:text-danger"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+              </svg>
+            </button>
+
+            <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
+
+            <button
+              type="button"
+              onclick={clearSelection}
+              title="Clear selection (Esc)"
+              aria-label="Clear"
+              class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
       {/if}
     </div>
