@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 
 const parseTestFileMock = vi.fn();
@@ -13,10 +13,14 @@ vi.mock("../../../bindings/bug-vault/internal/services", () => ({
 }));
 
 import { FileKind } from "../ipc";
-import EditorPane from "./EditorPane.svelte";
+import EditorPane, { preloadLazyEditors } from "./EditorPane.svelte";
 import { editorStore } from "../state/editor.svelte";
 
 describe("EditorPane", () => {
+  beforeAll(async () => {
+    await preloadLazyEditors();
+  });
+
   beforeEach(() => {
     editorStore.close();
   });
