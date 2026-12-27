@@ -23,7 +23,7 @@ export interface LevelInfo {
 }
 
 /**
- * Quest describes one of today's active Daily QA Quests.
+ * Quest describes a single active quest objective (daily or story).
  */
 export interface Quest {
     "id": string;
@@ -34,21 +34,6 @@ export interface Quest {
     "goal": number;
     "bonusXp": number;
     "done": boolean;
-}
-
-/**
- * StoryStage describes the user's current chapter in the multi-stage QA campaign.
- */
-export interface StoryStage {
-    "stage": number;
-    "totalStages": number;
-    "id": string;
-    "title": string;
-    "subtitle": string;
-    "sprite": string;
-    "rewardXp": number;
-    "quests": Quest[] | null;
-    "completed": boolean;
 }
 
 /**
@@ -80,6 +65,21 @@ export interface Snapshot {
     "quests": Quest[] | null;
     "story": StoryStage;
     "wrapped": WrappedCard;
+}
+
+/**
+ * StoryStage describes the user's current chapter in the multi-stage QA campaign.
+ */
+export interface StoryStage {
+    "stage": number;
+    "totalStages": number;
+    "id": string;
+    "title": string;
+    "subtitle": string;
+    "sprite": string;
+    "rewardXp": number;
+    "quests": Quest[] | null;
+    "completed": boolean;
 }
 
 /**

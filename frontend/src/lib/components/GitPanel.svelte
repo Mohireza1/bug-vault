@@ -201,51 +201,104 @@
         </div>
         <div class="flex items-center gap-1">
           {#if isConnectedRepo}
-            <button
-              type="button"
-              onclick={toggleRemoteEditor}
-              class="flex h-7 w-7 items-center justify-center rounded transition-colors {editingRemote
-                ? 'bg-accent/15 text-accent'
-                : 'text-subtle hover:bg-hover hover:text-text'}"
-              title="Edit remote URL"
-              aria-label="Edit remote URL"
-            >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+            {#if gitStore.setupTab === "restore"}
+              <button
+                type="button"
+                onclick={() => {
+                  gitStore.error = null;
+                  gitStore.notice = null;
+                  gitStore.setupTab = "backup";
+                }}
+                class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+                title="Back to active repo"
+                aria-label="Back to active repo"
               >
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              disabled={gitStore.loading || gitStore.busy}
-              onclick={() => void gitStore.refresh()}
-              class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-50"
-              title="Refresh Git status"
-              aria-label="Refresh Git status"
-            >
-              <svg
-                class="h-3.5 w-3.5 {gitStore.loading ? 'animate-spin' : ''}"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+            {:else}
+              <button
+                type="button"
+                onclick={() => {
+                  gitStore.cloneResult = null;
+                  gitStore.error = null;
+                  gitStore.notice = null;
+                  gitStore.setupTab = "restore";
+                }}
+                class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+                title="Clone another repository…"
+                aria-label="Clone another repository"
               >
-                <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-                <path d="M21 3v5h-5" />
-              </svg>
-            </button>
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <path d="m7 10 5 5 5-5M12 15V3" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onclick={toggleRemoteEditor}
+                class="flex h-7 w-7 items-center justify-center rounded transition-colors {editingRemote
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-subtle hover:bg-hover hover:text-text'}"
+                title="Edit remote URL"
+                aria-label="Edit remote URL"
+              >
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                disabled={gitStore.loading || gitStore.busy}
+                onclick={() => void gitStore.refresh()}
+                class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text disabled:opacity-50"
+                title="Refresh Git status"
+                aria-label="Refresh Git status"
+              >
+                <svg
+                  class="h-3.5 w-3.5 {gitStore.loading ? 'animate-spin' : ''}"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+              </button>
+            {/if}
           {/if}
           <button
             type="button"
@@ -295,9 +348,9 @@
           >
             Git is not installed or not on your PATH.
           </p>
-        {:else if !isConnectedRepo}
+        {:else if !isConnectedRepo || gitStore.setupTab === "restore"}
           <!-- Self-contained setup: Back up OR Restore / Clone -->
-          {#if hasActiveVault}
+          {#if hasActiveVault && !isConnectedRepo}
             <div
               class="grid grid-cols-2 gap-1 rounded-md border border-border bg-bg p-0.5 text-[11.5px]"
               role="tablist"

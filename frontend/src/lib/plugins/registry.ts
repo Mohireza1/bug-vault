@@ -8,6 +8,7 @@ import QaseToolbarMenu from "../components/QaseToolbarMenu.svelte";
 import GitSettingsForm from "../components/GitSettingsForm.svelte";
 import GitToolbarButton from "../components/GitToolbarButton.svelte";
 import GitWelcomeButton from "../components/GitWelcomeButton.svelte";
+import GitCloneMenuItem from "../components/GitCloneMenuItem.svelte";
 import GitPanel from "../components/GitPanel.svelte";
 import StatsToolbarButton from "../components/StatsToolbarButton.svelte";
 import StatsOverlays from "../components/StatsOverlays.svelte";
@@ -82,6 +83,7 @@ export interface PluginUIEntry {
   toolbarAction?: Component;
   sidebarFooterAction?: Component;
   welcomeAction?: Component;
+  vaultMenuAction?: Component<{ onClose: () => void }>;
   caseSyncAction?: Component<CaseSyncActionProps>;
   overlay?: Component;
   runnerView?: Component<RunnerViewProps>;
@@ -106,6 +108,7 @@ export const PLUGIN_UI_REGISTRY: Record<string, PluginUIEntry> = {
     settingsForm: GitSettingsForm,
     toolbarAction: GitToolbarButton,
     welcomeAction: GitWelcomeButton,
+    vaultMenuAction: GitCloneMenuItem,
     overlay: GitPanel,
   },
   "qa-stats": {

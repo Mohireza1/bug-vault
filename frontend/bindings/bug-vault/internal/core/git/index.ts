@@ -5,7 +5,6 @@ export type {
     Change,
     CloneResult,
     CommitInfo,
-    Config,
     ConfigView,
     DiscoveredVault,
     Status,

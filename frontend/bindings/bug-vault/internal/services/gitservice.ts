@@ -16,29 +16,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as git$0 from "../core/git/models.js";
 
+/**
+ * ClearToken removes any saved HTTPS Personal Access Token while preserving
+ * other Git preferences.
+ */
 export function ClearToken(): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByName("bug-vault/internal/services.GitService.ClearToken");
+    return $Call.ByID(135769922);
 }
 
 /**
- * Clone clones an existing remote repository into targetDir and discovers vaults inside it.
+ * Clone clones an existing remote repository into targetDir (works even when
+ * no vault is open yet, e.g. from the Welcome screen on a new computer) and
+ * returns discovered vault folders inside it. If token is non-empty, it is
+ * saved to <dataDir>/git.json (0600) so future syncs work without re-entering it.
  */
 export function Clone(url: string, targetDir: string, token: string): $CancellablePromise<git$0.CloneResult> {
-    return $Call.ByName("bug-vault/internal/services.GitService.Clone", url, targetDir, token);
-}
-
-/**
- * Connect initializes a Git repo in the active vault or its parent and optionally sets remoteURL.
- */
-export function Connect(target: string, remoteURL: string, token: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
-    return $Call.ByName("bug-vault/internal/services.GitService.Connect", target, remoteURL, token, createGitignore);
-}
-
-/**
- * RecentCommits returns up to limit recent commits for the active vault's repo.
- */
-export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitInfo[] | null> {
-    return $Call.ByName("bug-vault/internal/services.GitService.RecentCommits", limit);
+    return $Call.ByID(1067145413, url, targetDir, token);
 }
 
 /**
@@ -50,10 +43,20 @@ export function Commit(scope: string, message: string): $CancellablePromise<git$
 }
 
 /**
- * GetConfig returns the persisted Git plugin preferences.
+ * Connect initializes a Git repo in the active vault ("vault") or its parent
+ * folder ("parent"), optionally sets the remote URL (and saves token if given
+ * once Connect succeeds), and fetches remote refs.
+ */
+export function Connect(target: string, remoteURL: string, token: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
+    return $Call.ByID(555454142, target, remoteURL, token, createGitignore);
+}
+
+/**
+ * GetConfig returns the safe UI view of persisted Git plugin preferences
+ * (never exposing the raw HTTPS token).
  */
 export function GetConfig(): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByName("bug-vault/internal/services.GitService.GetConfig");
+    return $Call.ByID(3515885938);
 }
 
 /**
@@ -86,10 +89,19 @@ export function Push(): $CancellablePromise<git$0.Status> {
 }
 
 /**
- * SaveConfig persists default commit scope ("vault" or "repo") and remote name.
+ * RecentCommits returns up to limit recent commits for the active vault's repo.
+ */
+export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitInfo[] | null> {
+    return $Call.ByID(3621631019, limit);
+}
+
+/**
+ * SaveConfig persists default commit scope ("vault" or "repo"), remote name,
+ * and an optional HTTPS Personal Access Token (leaving token empty preserves
+ * any previously saved token).
  */
 export function SaveConfig(defaultScope: string, remoteName: string, token: string): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByName("bug-vault/internal/services.GitService.SaveConfig", defaultScope, remoteName, token);
+    return $Call.ByID(3736564711, defaultScope, remoteName, token);
 }
 
 /**

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { vaultStore } from "../state/vault.svelte";
+  import { pluginsStore } from "../state/plugins.svelte";
+  import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
 
   let open = $state(false);
   let containerEl = $state<HTMLElement | null>(null);
@@ -189,6 +191,12 @@
           </svg>
           <span>Open folder…</span>
         </button>
+        {#each Object.entries(PLUGIN_UI_REGISTRY) as [id, entry] (id)}
+          {#if entry.vaultMenuAction && pluginsStore.isEnabled(id)}
+            {@const VaultMenuAction = entry.vaultMenuAction}
+            <VaultMenuAction onClose={() => (open = false)} />
+          {/if}
+        {/each}
       </div>
     </div>
   {/if}

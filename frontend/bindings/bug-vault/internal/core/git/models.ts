@@ -12,21 +12,39 @@ export interface Change {
 }
 
 /**
- * Config holds user-level Git plugin preferences stored outside any vault
- * in <AppData>/BugVault/git.json.
+ * CloneResult is returned by CloneAndDiscover after cloning an existing backup.
  */
-export interface Config {
-    "defaultScope": string;
-    "remoteName": string;
-    "hasToken"?: boolean;
-    "maskedToken"?: string;
+export interface CloneResult {
+    "repoRoot": string;
+    "repoName": string;
+    "vaults": DiscoveredVault[] | null;
 }
 
+/**
+ * CommitInfo describes a recent commit in the enclosing repository.
+ */
+export interface CommitInfo {
+    "hash": string;
+    "subject": string;
+    "when": string;
+}
+
+/**
+ * ConfigView is the safe UI representation that never exposes the raw token.
+ */
 export interface ConfigView {
     "defaultScope": string;
     "remoteName": string;
     "hasToken": boolean;
     "maskedToken": string;
+}
+
+/**
+ * DiscoveredVault is a vault folder found inside a cloned Git repository.
+ */
+export interface DiscoveredVault {
+    "name": string;
+    "path": string;
 }
 
 /**
@@ -63,21 +81,4 @@ export interface SyncResult {
     "pushed": boolean;
     "summary": string;
     "status": Status;
-}
-
-export interface DiscoveredVault {
-    "name": string;
-    "path": string;
-}
-
-export interface CloneResult {
-    "repoRoot": string;
-    "repoName": string;
-    "vaults": DiscoveredVault[] | null;
-}
-
-export interface CommitInfo {
-    "hash": string;
-    "subject": string;
-    "when": string;
 }
