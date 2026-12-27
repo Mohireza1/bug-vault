@@ -83,3 +83,33 @@ func TestStandardsEnforcementAndFinishGate(t *testing.T) {
 		t.Fatalf("expected FinishedAt cleared, got %q", reopened.FinishedAt)
 	}
 }
+
+func TestNormalizeStandardsGuaranteesUniqueIDs(t *testing.T) {
+	items := normalizeStandards([]StandardItem{
+		{
+			ID:    "",
+			Title: "Shop Tab",
+			Subtasks: []StandardSubtask{
+				{ID: "", Title: "Buy"},
+				{ID: "", Title: "Buy"},
+			},
+		},
+		{
+			ID:    "",
+			Title: "Shop Tab",
+		},
+	})
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(items))
+	}
+	if items[0].ID == "" || items[1].ID == "" || items[0].ID == items[1].ID {
+		t.Fatalf("expected unique non-empty item IDs, got %q and %q", items[0].ID, items[1].ID)
+	}
+	if len(items[0].Subtasks) != 2 {
+		t.Fatalf("expected 2 subtasks, got %d", len(items[0].Subtasks))
+	}
+	s0, s1 := items[0].Subtasks[0].ID, items[0].Subtasks[1].ID
+	if s0 == "" || s1 == "" || s0 == s1 {
+		t.Fatalf("expected unique non-empty subtask IDs, got %q and %q", s0, s1)
+	}
+}

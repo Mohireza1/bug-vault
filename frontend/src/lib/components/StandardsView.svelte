@@ -49,11 +49,11 @@
       askSources: tplAskSources,
       requireZeroOpenBugs: tplZeroBugs,
       standards: standardsStore.items.map((item) => ({
-        id: "",
+        id: item.id,
         title: item.title,
         done: false,
         subtasks: (item.subtasks ?? []).map((st) => ({
-          id: "",
+          id: st.id,
           title: st.title,
           done: false,
         })),

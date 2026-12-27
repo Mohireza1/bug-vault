@@ -119,33 +119,62 @@ func SaveStandards(vaultPath string, items []StandardItem) ([]StandardItem, erro
 	return normalized, nil
 }
 
-// normalizeStandards enforces completion consistency: an item with subtasks is
-// complete only when every subtask is done.
+// normalizeStandards enforces completion consistency (an item with subtasks is
+// complete only when every subtask is done) and guarantees every standard item
+// and subtask has a non-empty unique ID so UI keyed lists never crash.
 func normalizeStandards(items []StandardItem) []StandardItem {
 	out := make([]StandardItem, 0, len(items))
-	for _, it := range items {
+	seenItems := make(map[string]bool, len(items))
+	for i, it := range items {
 		title := strings.TrimSpace(it.Title)
 		if title == "" {
 			continue
 		}
+		itemID := strings.TrimSpace(it.ID)
+		if itemID == "" {
+			itemID = sanitizeStem(title)
+			if itemID == "" {
+				itemID = fmt.Sprintf("std-%d", i+1)
+			}
+		}
+		baseItemID := itemID
+		for n := 2; seenItems[itemID]; n++ {
+			itemID = fmt.Sprintf("%s-%d", baseItemID, n)
+		}
+		seenItems[itemID] = true
+
 		subs := make([]StandardSubtask, 0, len(it.Subtasks))
+		seenSubs := make(map[string]bool, len(it.Subtasks))
 		allSubsDone := true
-		for _, sub := range it.Subtasks {
+		for j, sub := range it.Subtasks {
 			st := strings.TrimSpace(sub.Title)
 			if st == "" {
 				continue
 			}
+			subID := strings.TrimSpace(sub.ID)
+			if subID == "" {
+				stem := sanitizeStem(st)
+				if stem == "" {
+					stem = fmt.Sprintf("sub-%d", j+1)
+				}
+				subID = itemID + "-" + stem
+			}
+			baseSubID := subID
+			for n := 2; seenSubs[subID]; n++ {
+				subID = fmt.Sprintf("%s-%d", baseSubID, n)
+			}
+			seenSubs[subID] = true
 			if !sub.Done {
 				allSubsDone = false
 			}
-			subs = append(subs, StandardSubtask{ID: sub.ID, Title: st, Done: sub.Done})
+			subs = append(subs, StandardSubtask{ID: subID, Title: st, Done: sub.Done})
 		}
 		done := it.Done
 		if len(subs) > 0 {
 			done = allSubsDone
 		}
 		out = append(out, StandardItem{
-			ID:       it.ID,
+			ID:       itemID,
 			Title:    title,
 			Done:     done,
 			Subtasks: subs,
