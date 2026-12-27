@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { VaultService, call, type FileContent } from "../ipc";
+  import { VaultService, call, type FileContent, errorMessage } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import TextEditor from "./TextEditor.svelte";
 
@@ -50,7 +50,7 @@
       }
       await call(VaultService.OpenInBrowser(file.relPath));
     } catch (e) {
-      openError = e instanceof Error ? e.message : String(e);
+      openError = errorMessage(e);
     }
   }
 </script>

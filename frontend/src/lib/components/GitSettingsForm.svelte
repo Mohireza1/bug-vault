@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { GitService, call, type GitStatus } from "../ipc";
+  import { GitService, call, type GitStatus, errorMessage } from "../ipc";
   import { gitStore, type GitScope } from "../state/git.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
@@ -29,7 +29,7 @@
       hasSavedToken = cfg.hasToken;
       maskedToken = cfg.maskedToken;
     } catch (e) {
-      gitError = e instanceof Error ? e.message : String(e);
+      gitError = errorMessage(e);
     }
     if (vaultStore.activePath) {
       try {
@@ -64,7 +64,7 @@
       }
       gitNotice = "Git settings saved.";
     } catch (err) {
-      gitError = err instanceof Error ? err.message : String(err);
+      gitError = errorMessage(err);
     } finally {
       gitBusy = false;
     }

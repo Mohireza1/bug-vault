@@ -5,6 +5,7 @@ import {
   type GitCommitInfo,
   type GitConfig,
   type GitStatus,
+  errorMessage,
 } from "../ipc";
 
 export type GitScope = "vault" | "repo";
@@ -82,7 +83,7 @@ class GitStore {
       this.notice = "Git settings saved.";
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -94,7 +95,7 @@ class GitStore {
       this.notice = "Token removed.";
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -145,7 +146,7 @@ class GitStore {
     } catch (e) {
       if (seq !== this.refreshSeq) return;
       if (!silent) {
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = errorMessage(e);
       }
     } finally {
       if (silent) {
@@ -198,7 +199,7 @@ class GitStore {
       await this.loadCommits();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -217,7 +218,7 @@ class GitStore {
       this.notice = `Cloned ${res.repoName}. Pick a vault below to open it.`;
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -237,7 +238,7 @@ class GitStore {
       this.notice = "Remote updated.";
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -255,7 +256,7 @@ class GitStore {
       await this.loadCommits();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       failed = true;
       return false;
     } finally {
@@ -275,7 +276,7 @@ class GitStore {
       await this.loadCommits();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       failed = true;
       return false;
     } finally {
@@ -295,7 +296,7 @@ class GitStore {
       await this.loadCommits();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       failed = true;
       return false;
     } finally {
@@ -316,7 +317,7 @@ class GitStore {
       await this.loadCommits();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       failed = true;
       return false;
     } finally {

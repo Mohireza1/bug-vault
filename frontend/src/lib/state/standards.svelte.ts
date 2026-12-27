@@ -1,4 +1,4 @@
-import { VaultService, call, type ProjectReadiness, type StandardItem } from "../ipc";
+import { VaultService, call, type ProjectReadiness, type StandardItem, errorMessage } from "../ipc";
 
 let uidCounter = 1;
 function uid(prefix: string): string {
@@ -38,7 +38,7 @@ class StandardsStore {
       this.readiness = readiness;
     } catch (e) {
       if (seq !== this.loadSeq) return;
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     } finally {
       if (seq === this.loadSeq) {
         this.loading = false;
@@ -52,7 +52,7 @@ class StandardsStore {
       const next = await call(VaultService.ProjectReadiness());
       if (seq === this.loadSeq) this.readiness = next;
     } catch (e) {
-      if (seq === this.loadSeq) this.error = e instanceof Error ? e.message : String(e);
+      if (seq === this.loadSeq) this.error = errorMessage(e);
     }
   }
 
@@ -88,7 +88,7 @@ class StandardsStore {
         ok = true;
       } catch (e) {
         if (seq !== this.loadSeq) return;
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = errorMessage(e);
         ok = false;
       }
     });
@@ -196,7 +196,7 @@ class StandardsStore {
       this.readiness = await call(VaultService.FinishProject());
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -209,7 +209,7 @@ class StandardsStore {
     try {
       this.readiness = await call(VaultService.ReopenProject());
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     } finally {
       this.busy = false;
     }

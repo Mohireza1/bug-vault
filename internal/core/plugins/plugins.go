@@ -100,7 +100,7 @@ func Registry() []Descriptor {
 		{
 			ID:           IDStats,
 			Name:         "QA Stats & Badges",
-			Description:  "Local-only QA progression with 15 ranks, 29 pixel-art badges, an 8-chapter Story Campaign, Daily Quests, Release Wrapped cards, and ship celebrations.",
+			Description:  "Local-only QA progression with 25 ranks, 69 pixel-art badges, a 12-chapter Story Campaign, Daily Quests, Release Wrapped cards, and ship celebrations.",
 			Version:      "1.0.0",
 			Author:       "Bug Vault",
 			Category:     "gamification",

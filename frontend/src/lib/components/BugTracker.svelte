@@ -16,7 +16,7 @@
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
   import { buildCaseBugKey, createCaseFromBug, extractCaseRef } from "../editor/caseLinks";
   import { createSuite, nextCaseId, nextSuiteId, parseQase, serializeQase } from "../editor/qase";
-  import { VaultService, call, type TreeNode } from "../ipc";
+  import { VaultService, call, type TreeNode, errorMessage } from "../ipc";
   import {
     findCaseFilesForBug,
     isTestRunnerEnabled,
@@ -597,7 +597,7 @@
       commit();
       emitPluginEvent({ type: "bug:linked" });
     } catch (e) {
-      editorStore.saveError = e instanceof Error ? e.message : String(e);
+      editorStore.saveError = errorMessage(e);
     }
   }
 

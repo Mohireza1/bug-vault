@@ -1,4 +1,4 @@
-import { VaultService, call, type FileContent, type FileKind } from "../ipc";
+import { VaultService, call, type FileContent, type FileKind, errorMessage } from "../ipc";
 import { uiStore } from "./ui.svelte";
 import { vaultStore } from "./vault.svelte";
 
@@ -283,7 +283,7 @@ class EditorStore {
       this.syncWatchList();
     } catch (e) {
       if (seq !== this.loadSeq) return;
-      this.saveError = e instanceof Error ? e.message : String(e);
+      this.saveError = errorMessage(e);
     } finally {
       if (this.pendingOpenPath === relPath) {
         this.pendingOpenPath = null;
@@ -559,7 +559,7 @@ class EditorStore {
       this.externalVersion++;
     } catch (e) {
       if (this.file?.relPath === relPath) {
-        this.saveError = e instanceof Error ? e.message : String(e);
+        this.saveError = errorMessage(e);
       }
     }
   }
@@ -630,7 +630,7 @@ class EditorStore {
         return true;
       } catch (e) {
         if (this.file?.relPath === relPath) {
-          this.saveError = e instanceof Error ? e.message : String(e);
+          this.saveError = errorMessage(e);
         }
         return false;
       } finally {
@@ -662,7 +662,7 @@ class EditorStore {
         this.copied = false;
       }, 1500);
     } catch (e) {
-      this.saveError = e instanceof Error ? e.message : String(e);
+      this.saveError = errorMessage(e);
     }
   }
 
@@ -687,7 +687,7 @@ class EditorStore {
       await vaultStore.refreshTree();
       return { relPath, dataUrl };
     } catch (e) {
-      this.saveError = e instanceof Error ? e.message : String(e);
+      this.saveError = errorMessage(e);
       return null;
     }
   }

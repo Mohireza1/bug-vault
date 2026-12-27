@@ -45,15 +45,31 @@ type FileChangedEvent struct {
 
 // VaultService exposes vault switching, creation, and in-app file tree actions.
 type VaultService struct {
-	mu          sync.Mutex
-	watchMu     sync.Mutex
-	watchSeq    uint64
-	treeSyncSeq uint64
-	dataDir     string
-	pickDir     DirPicker
-	pickFile    DirPicker
-	saveFile    SaveFilePicker
-	watcher     *vault.FileWatcher
+	mu             sync.Mutex
+	watchMu        sync.Mutex
+	watchSeq       uint64
+	treeSyncSeq    uint64
+	dataDir        string
+	pickDir        DirPicker
+	pickFile       DirPicker
+	saveFile       SaveFilePicker
+	watcher        *vault.FileWatcher
+	onEntryRenamed func(vaultPath, oldRel, newRel string)
+}
+
+// SetOnEntryRenamed registers a callback invoked after a vault file or folder
+// is renamed or moved inside the active vault. Kept as a package-level helper
+// so Wails does not expose it as an RPC method.
+func SetOnEntryRenamed(s *VaultService, fn func(vaultPath, oldRel, newRel string)) {
+	s.mu.Lock()
+	s.onEntryRenamed = fn
+	s.mu.Unlock()
+}
+
+func (s *VaultService) notifyEntryRenamed(active, oldRel, newRel string) {
+	if s.onEntryRenamed != nil && oldRel != newRel {
+		s.onEntryRenamed(active, oldRel, newRel)
+	}
 }
 
 // TreeSnapshot is the lightweight payload returned when refreshing only the
@@ -630,9 +646,11 @@ func (s *VaultService) RenameEntry(oldRel, newName string) ([]vault.Node, error)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := vault.Rename(active, oldRel, newName); err != nil {
+	newRel, err := vault.Rename(active, oldRel, newName)
+	if err != nil {
 		return nil, mapVaultError(err)
 	}
+	s.notifyEntryRenamed(active, oldRel, newRel)
 	tree, err := vault.BuildTree(active)
 	if err != nil {
 		return nil, mapVaultError(err)
@@ -720,6 +738,7 @@ func (s *VaultService) MoveEntry(srcRel, destDirRel string) (TreeMutationResult,
 	if err != nil {
 		return TreeMutationResult{}, mapVaultError(err)
 	}
+	s.notifyEntryRenamed(active, srcRel, newRel)
 	tree, err := vault.BuildTree(active)
 	if err != nil {
 		return TreeMutationResult{}, mapVaultError(err)

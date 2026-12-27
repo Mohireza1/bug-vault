@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Browser } from "@wailsio/runtime";
-  import { QaseService, call, type QaseConfigView, type QaseProject } from "../ipc";
+  import { QaseService, call, type QaseConfigView, type QaseProject, errorMessage } from "../ipc";
 
   interface Props {
     onBack: () => void;
@@ -26,7 +26,7 @@
       qaseProject = cfg.defaultProject;
       qaseBaseUrl = cfg.baseUrl || "https://api.qase.io/v1";
     } catch (e) {
-      qaseError = e instanceof Error ? e.message : String(e);
+      qaseError = errorMessage(e);
     }
   });
 
@@ -51,7 +51,7 @@
         qaseStatus = "Saved (no token configured).";
       }
     } catch (err) {
-      qaseError = err instanceof Error ? err.message : String(err);
+      qaseError = errorMessage(err);
     } finally {
       qaseBusy = false;
     }
@@ -68,7 +68,7 @@
       qaseProjects = [];
       qaseStatus = "Qase credentials removed.";
     } catch (err) {
-      qaseError = err instanceof Error ? err.message : String(err);
+      qaseError = errorMessage(err);
     } finally {
       qaseBusy = false;
     }

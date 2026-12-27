@@ -169,6 +169,61 @@ func SaveFileRuns(vaultPath, relPath string, state FileRunsState) error {
 	return saveRunsStore(vaultPath, store)
 }
 
+// RenameRunKeys remaps any test-runs.json keys and LinkedBugFile references
+// matching oldRel (or nested under oldRel+"/") to newRel. It is a no-op when
+// test-runs.json does not exist yet.
+func RenameRunKeys(vaultPath, oldRel, newRel string) error {
+	runsStoreMu.Lock()
+	defer runsStoreMu.Unlock()
+
+	oldKey, err := normalizeRelKey(oldRel)
+	if err != nil {
+		return err
+	}
+	newKey, err := normalizeRelKey(newRel)
+	if err != nil {
+		return err
+	}
+	if oldKey == newKey {
+		return nil
+	}
+	if _, statErr := os.Stat(runsStorePath(vaultPath)); os.IsNotExist(statErr) {
+		return nil
+	}
+	store, err := loadRunsStore(vaultPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", runsFileName, err)
+	}
+	changed := false
+	next := make(map[string]FileRunsState, len(store))
+	for k, state := range store {
+		targetKey := k
+		if k == oldKey {
+			targetKey = newKey
+			changed = true
+		} else if strings.HasPrefix(k, oldKey+"/") {
+			targetKey = newKey + k[len(oldKey):]
+			changed = true
+		}
+		if strings.TrimSpace(state.LinkedBugFile) != "" {
+			if linkedKey, normErr := normalizeRelKey(state.LinkedBugFile); normErr == nil {
+				if linkedKey == oldKey {
+					state.LinkedBugFile = newKey
+					changed = true
+				} else if strings.HasPrefix(linkedKey, oldKey+"/") {
+					state.LinkedBugFile = newKey + linkedKey[len(oldKey):]
+					changed = true
+				}
+			}
+		}
+		next[targetKey] = state
+	}
+	if !changed {
+		return nil
+	}
+	return saveRunsStore(vaultPath, next)
+}
+
 // FindLinkedCaseFiles returns all normalized *.cases.json paths inside test-runs.json
 // whose LinkedBugFile matches bugRelPath.
 func FindLinkedCaseFiles(vaultPath, bugRelPath string) ([]string, error) {

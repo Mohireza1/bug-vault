@@ -6,6 +6,7 @@
     type QaseSuiteSummary,
     type QaseSyncApplyResult,
     type QaseSyncPlan,
+    errorMessage,
   } from "../ipc";
   import QaseSuitePicker from "./QaseSuitePicker.svelte";
 
@@ -67,7 +68,7 @@
         void loadProjects();
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       loading = false;
     }
@@ -113,7 +114,7 @@
         void loadSuites(initial, preferredSuiteId);
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       projectsLoading = false;
     }
@@ -138,7 +139,7 @@
       }
     } catch (e) {
       if (seq !== suiteSeq) return;
-      suitesError = e instanceof Error ? e.message : String(e);
+      suitesError = errorMessage(e);
     } finally {
       if (seq === suiteSeq) suitesLoading = false;
     }
@@ -168,7 +169,7 @@
       confirmRelink = false;
       await loadPlan();
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       linking = false;
     }
@@ -191,7 +192,7 @@
       }
       result = res;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       busy = false;
     }

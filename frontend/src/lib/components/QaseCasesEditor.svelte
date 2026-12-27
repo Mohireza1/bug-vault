@@ -41,6 +41,7 @@
     type QaseStepResultInput,
     type TestRunRecordDTO,
     type TreeNode,
+    errorMessage,
   } from "../ipc";
   import { emitPluginEvent } from "../plugins/events";
   import { PLUGIN_UI_REGISTRY, type NewRunMode } from "../plugins/registry";
@@ -488,7 +489,7 @@
         }
         result = { ok: true };
       } catch (e) {
-        result = { ok: false, error: e instanceof Error ? e.message : String(e) };
+        result = { ok: false, error: errorMessage(e) };
       }
     };
 

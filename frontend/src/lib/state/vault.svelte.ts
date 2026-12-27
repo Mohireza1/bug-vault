@@ -8,6 +8,7 @@ import {
   type VaultSource,
   type VaultState,
   type VaultTemplate,
+  errorMessage,
 } from "../ipc";
 
 /**
@@ -84,7 +85,7 @@ class VaultStore {
       const s = await call(VaultService.State());
       this.applyState(s);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     } finally {
       this.loading = false;
     }
@@ -94,7 +95,7 @@ class VaultStore {
     try {
       return await call(VaultService.PickFolder(title, startDir));
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return "";
     }
   }
@@ -103,7 +104,7 @@ class VaultStore {
     try {
       return await call(VaultService.PickFile(title, startDir));
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return "";
     }
   }
@@ -126,7 +127,7 @@ class VaultStore {
       this.newModalOpen = false;
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -139,7 +140,7 @@ class VaultStore {
       this.protocols = (await call(VaultService.SaveProtocol(protocol))) ?? [];
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -150,7 +151,7 @@ class VaultStore {
       this.protocols = (await call(VaultService.DeleteProtocol(id))) ?? [];
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -164,7 +165,7 @@ class VaultStore {
       this.applyState(s);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -189,7 +190,7 @@ class VaultStore {
       }
       this.applyState(s);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     }
   }
 
@@ -204,7 +205,7 @@ class VaultStore {
         this.sourcesCopied = false;
       }, 1500);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     }
   }
 
@@ -223,7 +224,7 @@ class VaultStore {
       this.applyState(s);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     } finally {
       this.busy = false;
@@ -237,7 +238,7 @@ class VaultStore {
       const s = await call(VaultService.RemoveVault(path));
       this.applyState(s);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     }
   }
 
@@ -260,7 +261,7 @@ class VaultStore {
       this.sources = s.sources ?? [];
     } catch (e) {
       if (!silent && seq === this.stateSeq) {
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = errorMessage(e);
       }
     } finally {
       this.refreshInFlight = false;
@@ -285,7 +286,7 @@ class VaultStore {
       this.expandParents(relPath);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -299,7 +300,7 @@ class VaultStore {
       this.expandParents(relPath);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -348,7 +349,7 @@ class VaultStore {
       this.remapPathState(oldRel, newRel);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -373,7 +374,7 @@ class VaultStore {
       }
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -413,7 +414,7 @@ class VaultStore {
       this.expandParents(res.relPath);
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -428,7 +429,7 @@ class VaultStore {
       }
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }
@@ -486,7 +487,7 @@ class VaultStore {
     try {
       await call(VaultService.OpenInExplorer(relPath));
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     }
   }
 

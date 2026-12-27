@@ -192,3 +192,41 @@ func TestFindLinkedCaseFilesAndUpdateCaseStatus(t *testing.T) {
 		t.Fatalf("expected failed step 0 updated to passed, got %+v", res["101"].Steps)
 	}
 }
+
+func TestRenameRunKeys(t *testing.T) {
+	dir := t.TempDir()
+	state := FileRunsState{
+		ActiveRunID:   "r1",
+		LinkedBugFile: "qa/auth/auth.bugs.md",
+		Runs: []RunRecord{
+			{ID: "r1", Name: "Run #1", ResultsJSON: `{"1":{"status":"passed","steps":{}}}`},
+		},
+	}
+	if err := SaveFileRuns(dir, "qa/auth/auth.cases.json", state); err != nil {
+		t.Fatalf("SaveFileRuns: %v", err)
+	}
+
+	// Rename parent folder — should remap both key and LinkedBugFile.
+	if err := RenameRunKeys(dir, "qa/auth", "qa/login"); err != nil {
+		t.Fatalf("RenameRunKeys folder: %v", err)
+	}
+	if _, ok, err := LoadFileRuns(dir, "qa/auth/auth.cases.json"); err != nil || ok {
+		t.Fatalf("old key should be gone, got ok=%v err=%v", ok, err)
+	}
+	got, ok, err := LoadFileRuns(dir, "qa/login/auth.cases.json")
+	if err != nil || !ok {
+		t.Fatalf("new key missing: ok=%v err=%v", ok, err)
+	}
+	if got.LinkedBugFile != "qa/login/auth.bugs.md" {
+		t.Fatalf("expected LinkedBugFile remapped, got %q", got.LinkedBugFile)
+	}
+
+	// Rename file directly.
+	if err := RenameRunKeys(dir, "qa/login/auth.cases.json", "qa/login/signin.cases.json"); err != nil {
+		t.Fatalf("RenameRunKeys file: %v", err)
+	}
+	got2, ok, err := LoadFileRuns(dir, "qa/login/signin.cases.json")
+	if err != nil || !ok || len(got2.Runs) != 1 {
+		t.Fatalf("renamed file key missing: ok=%v err=%v got=%+v", ok, err, got2)
+	}
+}

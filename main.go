@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"bug-vault/internal/core/runner"
 	"bug-vault/internal/platform"
 	"bug-vault/internal/services"
 )
@@ -85,6 +86,11 @@ func main() {
 	}
 
 	vaultSvc := services.NewVaultServiceWithPickers(dataDir, pickDir, pickFile)
+	services.SetOnEntryRenamed(vaultSvc, func(vaultPath, oldRel, newRel string) {
+		if renameErr := runner.RenameRunKeys(vaultPath, oldRel, newRel); renameErr != nil {
+			slog.Warn("failed to remap test-runs.json after rename/move", "old", oldRel, "new", newRel, "err", renameErr)
+		}
+	})
 	services.SetSaveFilePicker(vaultSvc, func(title, startDir, defaultName string) (string, error) {
 		dlg := app.Dialog.SaveFile().
 			SetMessage(title).

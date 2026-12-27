@@ -1,4 +1,4 @@
-import { PluginService, call, type PluginInfo } from "../ipc";
+import { PluginService, call, type PluginInfo, errorMessage } from "../ipc";
 import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
 
 /**
@@ -23,7 +23,7 @@ class PluginsStore {
       this.plugins = (await call(PluginService.List())) ?? [];
       this.loaded = true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
     }
   }
 
@@ -33,7 +33,7 @@ class PluginsStore {
       this.plugins = (await call(PluginService.SetEnabled(id, enabled))) ?? [];
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = errorMessage(e);
       return false;
     }
   }

@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { TestState, VaultService, call, type TestCase, type TestFileReport } from "../ipc";
+  import {
+    TestState,
+    VaultService,
+    call,
+    type TestCase,
+    type TestFileReport,
+    errorMessage,
+  } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import FilterPopover from "./FilterPopover.svelte";
   import TestSuiteBlock from "./TestSuiteBlock.svelte";
@@ -46,7 +53,7 @@
       sourceLoaded = true;
     } catch (e) {
       if (seq !== sourceSeq || mode !== "source") return;
-      sourceError = e instanceof Error ? e.message : String(e);
+      sourceError = errorMessage(e);
     } finally {
       if (seq === sourceSeq) sourceLoading = false;
     }
@@ -89,7 +96,7 @@
       }
     } catch (e) {
       if (seq !== loadSeq) return;
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       if (seq === loadSeq) loading = false;
     }

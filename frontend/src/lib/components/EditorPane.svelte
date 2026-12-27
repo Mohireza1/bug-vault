@@ -1,15 +1,38 @@
 <script lang="ts">
   import { editorStore } from "../state/editor.svelte";
   import { vaultStore } from "../state/vault.svelte";
-  import MarkdownEditor from "./MarkdownEditor.svelte";
   import BugTracker from "./BugTracker.svelte";
   import FileIcon from "./FileIcon.svelte";
   import TaskTracker from "./TaskTracker.svelte";
-  import QaseCasesEditor from "./QaseCasesEditor.svelte";
-  import HtmlViewer from "./HtmlViewer.svelte";
   import TextEditor from "./TextEditor.svelte";
   import ImageViewer from "./ImageViewer.svelte";
-  import TestDashboard from "./TestDashboard.svelte";
+
+  const markdownEditorPromise = (): Promise<typeof import("./MarkdownEditor.svelte")> =>
+    import("./MarkdownEditor.svelte");
+  const qaseEditorPromise = (): Promise<typeof import("./QaseCasesEditor.svelte")> =>
+    import("./QaseCasesEditor.svelte");
+  const htmlViewerPromise = (): Promise<typeof import("./HtmlViewer.svelte")> =>
+    import("./HtmlViewer.svelte");
+  const testDashboardPromise = (): Promise<typeof import("./TestDashboard.svelte")> =>
+    import("./TestDashboard.svelte");
+
+  let mdMod: ReturnType<typeof markdownEditorPromise> | null = null;
+  let qaseMod: ReturnType<typeof qaseEditorPromise> | null = null;
+  let htmlMod: ReturnType<typeof htmlViewerPromise> | null = null;
+  let testMod: ReturnType<typeof testDashboardPromise> | null = null;
+
+  function loadMarkdown(): ReturnType<typeof markdownEditorPromise> {
+    return (mdMod ??= markdownEditorPromise());
+  }
+  function loadQase(): ReturnType<typeof qaseEditorPromise> {
+    return (qaseMod ??= qaseEditorPromise());
+  }
+  function loadHtml(): ReturnType<typeof htmlViewerPromise> {
+    return (htmlMod ??= htmlViewerPromise());
+  }
+  function loadTest(): ReturnType<typeof testDashboardPromise> {
+    return (testMod ??= testDashboardPromise());
+  }
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -219,21 +242,45 @@
 
     {#key file.relPath}
       {#if file.kind === "markdown"}
-        <MarkdownEditor />
+        {#await loadMarkdown()}
+          <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+            Loading editor…
+          </div>
+        {:then { default: MarkdownEditor }}
+          <MarkdownEditor />
+        {/await}
       {:else if file.kind === "bugs"}
         <BugTracker />
       {:else if file.kind === "tasks"}
         <TaskTracker />
       {:else if file.kind === "cases"}
-        <QaseCasesEditor />
+        {#await loadQase()}
+          <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+            Loading cases…
+          </div>
+        {:then { default: QaseCasesEditor }}
+          <QaseCasesEditor />
+        {/await}
       {:else if file.kind === "html"}
-        <HtmlViewer {file} />
+        {#await loadHtml()}
+          <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+            Loading preview…
+          </div>
+        {:then { default: HtmlViewer }}
+          <HtmlViewer {file} />
+        {/await}
       {:else if file.kind === "text"}
         <TextEditor />
       {:else if file.kind === "image"}
         <ImageViewer {file} />
       {:else if file.kind === "test"}
-        <TestDashboard relPath={file.relPath} />
+        {#await loadTest()}
+          <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+            Loading dashboard…
+          </div>
+        {:then { default: TestDashboard }}
+          <TestDashboard relPath={file.relPath} />
+        {/await}
       {:else}
         <div class="flex h-full flex-col items-center justify-center gap-1.5 p-8 text-center">
           <div class="text-[13px] font-medium text-text">{file.name}</div>

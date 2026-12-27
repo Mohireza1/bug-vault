@@ -6,6 +6,7 @@
     type QaseProject,
     type QaseResultInput,
     type QaseSuiteSummary,
+    errorMessage,
   } from "../ipc";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
@@ -73,7 +74,7 @@
       }
     } catch (e) {
       connected = false;
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       loading = false;
     }
@@ -94,7 +95,7 @@
       const list = (await call(QaseService.ListSuites(code))) ?? [];
       if (seq === suiteSeq) suites = list;
     } catch (e) {
-      if (seq === suiteSeq) error = e instanceof Error ? e.message : String(e);
+      if (seq === suiteSeq) error = errorMessage(e);
     } finally {
       if (seq === suiteSeq) suitesLoading = false;
     }
@@ -144,7 +145,7 @@
         onClose();
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       busy = false;
     }
@@ -167,7 +168,7 @@
       onPushed?.(res.runId, new Date().toISOString());
       statusMsg = `Pushed ${res.pushed} result${res.pushed === 1 ? "" : "s"} to Qase run #${res.runId}.`;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = errorMessage(e);
     } finally {
       busy = false;
     }

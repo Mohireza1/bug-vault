@@ -1,4 +1,4 @@
-import { StatsService, call, type StatsSnapshot } from "../ipc";
+import { StatsService, call, type StatsSnapshot, errorMessage } from "../ipc";
 import { pluginsStore } from "./plugins.svelte";
 
 export const STATS_PLUGIN_ID = "qa-stats";
@@ -79,7 +79,7 @@ class StatsStore {
         this.snapshot = snap;
       })
       .catch((e) => {
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = errorMessage(e);
       })
       .finally(() => {
         this.loading = false;
@@ -188,7 +188,7 @@ class StatsStore {
         this.dismissBadgeToast();
         this.dismissLevelUpToast();
       } catch (e) {
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = errorMessage(e);
       }
     });
     this.recordChain = task;

@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import { AppService, call, type AppInfo, type StandardItem, type VaultProtocol } from "../ipc";
+  import {
+    AppService,
+    call,
+    type AppInfo,
+    type StandardItem,
+    type VaultProtocol,
+    errorMessage,
+  } from "../ipc";
   import {
     AUTOSAVE_OPTIONS,
     FONT_OPTIONS,
@@ -162,7 +169,7 @@
       logLines = snap.lines ?? [];
     } catch (e) {
       if (seq !== logSeq) return;
-      logError = e instanceof Error ? e.message : String(e);
+      logError = errorMessage(e);
     } finally {
       if (seq === logSeq) logLoading = false;
     }
@@ -186,7 +193,7 @@
       await call(AppService.ClearLogs());
       logLines = [];
     } catch (e) {
-      logError = e instanceof Error ? e.message : String(e);
+      logError = errorMessage(e);
     }
   }
 
@@ -195,7 +202,7 @@
     try {
       await call(AppService.OpenLogsFolder());
     } catch (e) {
-      logError = e instanceof Error ? e.message : String(e);
+      logError = errorMessage(e);
     }
   }
 
