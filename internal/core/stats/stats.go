@@ -370,6 +370,20 @@ func loadRaw(dataDir string) State {
 	if st.UnlockedBadges == nil {
 		st.UnlockedBadges = []string{}
 	}
+	// Backfill new v0.14.0 lifetime fields gracefully for existing stats.json files.
+	actionFloor := st.BugsLogged + st.BugsClosed + st.BugsLinked + st.ScreenshotsAdded + st.CasesExecuted + st.CleanSweeps + st.ReleasesShipped
+	if st.TotalActions < actionFloor {
+		st.TotalActions = actionFloor
+	}
+	if st.ActiveDays < st.BestStreak {
+		st.ActiveDays = st.BestStreak
+	}
+	if st.ActiveDays == 0 && st.LastActiveDate != "" {
+		st.ActiveDays = 1
+	}
+	if todayTotal := st.DailyCounts["total_today"]; st.PeakDayActions < todayTotal {
+		st.PeakDayActions = todayTotal
+	}
 	return st
 }
 

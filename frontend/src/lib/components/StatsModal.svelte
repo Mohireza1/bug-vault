@@ -432,19 +432,21 @@
                     {snap.activeDays ?? 0} ({avgActionsPerDay}/d)
                   </span>
                 </div>
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
                   <span class="text-subtle">Daily quests</span>
                   <span class="font-mono text-text tabular-nums">{snap.dailyQuestsDone ?? 0}</span>
                 </div>
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-subtle">Off-hours</span>
-                  <span
-                    class="font-mono text-h3 tabular-nums"
-                    title="Night Owl / Early Bird / Weekend"
-                  >
-                    {snap.nightOwlActions}🌙 · {snap.earlyBirdActions ?? 0}🌅 · {snap.weekendActions ??
-                      0}⚡
-                  </span>
+                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
+                  <span class="text-subtle">Night owl</span>
+                  <span class="font-mono text-h3 tabular-nums">{snap.nightOwlActions}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
+                  <span class="text-subtle">Early bird</span>
+                  <span class="font-mono text-h3 tabular-nums">{snap.earlyBirdActions ?? 0}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
+                  <span class="text-subtle">Weekend</span>
+                  <span class="font-mono text-h3 tabular-nums">{snap.weekendActions ?? 0}</span>
                 </div>
               </div>
             </div>
@@ -632,12 +634,12 @@
                   {@const cur = Math.min(goal, badge.progress || 0)}
                   {@const bPct = Math.round((cur / goal) * 100)}
                   <div
-                    class="flex items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
+                    class="flex items-start gap-2.5 rounded-md border px-2.5 py-2 transition-colors {badge.unlocked
                       ? 'border-h2/35 bg-h2/10 hover:bg-h2/15'
                       : 'border-border bg-bg/30 opacity-75'}"
                   >
                     <div
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
+                      class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded border {badge.unlocked
                         ? 'border-border/80 bg-surface'
                         : 'border-border/40 bg-bg/60'} {badgeColorClass(
                         badge.category,
@@ -647,9 +649,9 @@
                       <PixelSprite name={badge.sprite || badge.id} size={20} />
                     </div>
                     <div class="min-w-0 flex-1">
-                      <div class="flex items-center justify-between gap-1">
+                      <div class="flex items-start justify-between gap-1">
                         <span
-                          class="truncate text-[12px] font-medium {badge.unlocked
+                          class="text-[12px] leading-tight font-medium {badge.unlocked
                             ? 'text-text'
                             : 'text-muted'}"
                         >
@@ -661,7 +663,9 @@
                           </span>
                         {/if}
                       </div>
-                      <div class="truncate text-[10.5px] text-subtle">{badge.description}</div>
+                      <div class="mt-0.5 text-[10.5px] leading-snug text-subtle">
+                        {badge.description}
+                      </div>
                       {#if !badge.unlocked && goal > 1}
                         <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface">
                           <div
