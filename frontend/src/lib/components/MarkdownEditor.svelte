@@ -817,54 +817,59 @@
     oncontextmenu={handleContextMenu}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="flex w-full flex-1 cursor-text flex-col px-8 py-6" onmousedown={focusEditorSurface}>
-      {#if hasFrontmatter && fields.length > 0}
-        <div class="mb-5 shrink-0 rounded-md border border-border bg-sidebar/50">
-          <button
-            type="button"
-            onclick={() => (propsOpen = !propsOpen)}
-            aria-expanded={propsOpen}
-            class="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[11.5px] font-medium text-subtle hover:text-text"
-          >
-            <svg
-              class="h-3 w-3 transition-transform {propsOpen ? 'rotate-90' : ''}"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+    <div
+      class="flex w-full flex-1 cursor-text flex-col px-8 pt-12 pb-40"
+      onmousedown={focusEditorSurface}
+    >
+      <div class="mx-auto flex w-full max-w-[740px] flex-1 flex-col">
+        {#if hasFrontmatter && fields.length > 0}
+          <div class="mb-5 shrink-0 rounded-md border border-border bg-sidebar/50">
+            <button
+              type="button"
+              onclick={() => (propsOpen = !propsOpen)}
+              aria-expanded={propsOpen}
+              class="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[11.5px] font-medium text-subtle hover:text-text"
             >
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-            <span>Properties</span>
-          </button>
-          {#if propsOpen}
-            <div class="divide-y divide-border/60 border-t border-border/60">
-              {#each fields as field, i (`${field.key}:${i}`)}
-                <div class="flex items-center gap-3 px-3 py-1">
-                  <label
-                    for="prop-{i}-{field.key}"
-                    class="w-28 shrink-0 truncate font-mono text-[11.5px] text-subtle"
-                  >
-                    {field.key}
-                  </label>
-                  <input
-                    id="prop-{i}-{field.key}"
-                    value={field.value}
-                    oninput={(e) => updateField(i, (e.currentTarget as HTMLInputElement).value)}
-                    placeholder="—"
-                    class="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] text-text placeholder:text-subtle/60 focus:outline-none"
-                  />
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
+              <svg
+                class="h-3 w-3 transition-transform {propsOpen ? 'rotate-90' : ''}"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+              <span>Properties</span>
+            </button>
+            {#if propsOpen}
+              <div class="divide-y divide-border/60 border-t border-border/60">
+                {#each fields as field, i (`${field.key}:${i}`)}
+                  <div class="flex items-center gap-3 px-3 py-1">
+                    <label
+                      for="prop-{i}-{field.key}"
+                      class="w-28 shrink-0 truncate font-mono text-[11.5px] text-subtle"
+                    >
+                      {field.key}
+                    </label>
+                    <input
+                      id="prop-{i}-{field.key}"
+                      value={field.value}
+                      oninput={(e) => updateField(i, (e.currentTarget as HTMLInputElement).value)}
+                      placeholder="—"
+                      class="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] text-text placeholder:text-subtle/60 focus:outline-none"
+                    />
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
 
-      <div bind:this={editorEl} class="flex w-full flex-1 flex-col"></div>
+        <div bind:this={editorEl} class="flex w-full flex-1 flex-col"></div>
+      </div>
     </div>
   </div>
 
