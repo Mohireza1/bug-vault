@@ -61,6 +61,7 @@ class StatsStore {
   private nextId = 1;
   private badgeTimer: ReturnType<typeof setTimeout> | null = null;
   private levelTimer: ReturnType<typeof setTimeout> | null = null;
+  private recordChain: Promise<void> = Promise.resolve();
 
   get enabled(): boolean {
     return pluginsStore.isEnabled(STATS_PLUGIN_ID);
@@ -116,47 +117,52 @@ class StatsStore {
     }, 1500);
   }
 
-  async record(event: StatsEvent): Promise<void> {
-    if (!this.enabled) return;
-    const prev = this.snapshot;
-    try {
-      const snap = await call(StatsService.RecordEvent(event));
-      const gain = prev ? snap.xp - prev.xp : undefined;
-      this.snapshot = snap;
-      this.pushXpFloat(event, gain);
+  record(event: StatsEvent): Promise<void> {
+    if (!this.enabled) return Promise.resolve();
+    const task = this.recordChain.then(async () => {
+      if (!this.enabled) return;
+      const prev = this.snapshot;
+      try {
+        const snap = await call(StatsService.RecordEvent(event));
+        const gain = prev ? snap.xp - prev.xp : undefined;
+        this.snapshot = snap;
+        this.pushXpFloat(event, gain);
 
-      if (prev && snap.level.level > prev.level.level) {
-        if (this.levelTimer) clearTimeout(this.levelTimer);
-        this.levelUpToast = {
-          id: this.nextId++,
-          level: snap.level.level,
-          title: snap.level.title,
-        };
-        this.levelTimer = setTimeout(() => {
-          this.levelUpToast = null;
-        }, 4200);
-      }
-
-      const firstNew = snap.newBadges?.[0];
-      if (firstNew) {
-        this.hasUnreadBadge = true;
-        const badge = snap.badges?.find((b) => b.id === firstNew);
-        if (badge) {
-          if (this.badgeTimer) clearTimeout(this.badgeTimer);
-          this.badgeToast = {
+        if (prev && snap.level.level > prev.level.level) {
+          if (this.levelTimer) clearTimeout(this.levelTimer);
+          this.levelUpToast = {
             id: this.nextId++,
-            badgeId: badge.id,
-            name: badge.name,
-            description: badge.description,
+            level: snap.level.level,
+            title: snap.level.title,
           };
-          this.badgeTimer = setTimeout(() => {
-            this.badgeToast = null;
+          this.levelTimer = setTimeout(() => {
+            this.levelUpToast = null;
           }, 4200);
         }
+
+        const firstNew = snap.newBadges?.[0];
+        if (firstNew) {
+          this.hasUnreadBadge = true;
+          const badge = snap.badges?.find((b) => b.id === firstNew);
+          if (badge) {
+            if (this.badgeTimer) clearTimeout(this.badgeTimer);
+            this.badgeToast = {
+              id: this.nextId++,
+              badgeId: badge.id,
+              name: badge.name,
+              description: badge.description,
+            };
+            this.badgeTimer = setTimeout(() => {
+              this.badgeToast = null;
+            }, 4200);
+          }
+        }
+      } catch {
+        // Non-fatal: gamification never interrupts QA workflows.
       }
-    } catch {
-      // Non-fatal: gamification never interrupts QA workflows.
-    }
+    });
+    this.recordChain = task;
+    return task;
   }
 
   async reset(): Promise<void> {

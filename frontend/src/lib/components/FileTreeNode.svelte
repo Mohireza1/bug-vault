@@ -186,7 +186,7 @@
         data-tree-path={node.relPath}
         data-tree-dir={node.isDir ? "true" : "false"}
         onclick={handlePrimaryClick}
-        class="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left"
+        class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left"
       >
         {#if node.isDir}
           <svg

@@ -407,13 +407,18 @@
         const existingIdx = parsed.bugs.findIndex((b) => b.title === cleanTitle);
 
         let nextBugs = parsed.bugs;
+        let isNewBug = false;
+        let addedAttachment = false;
         if (existingIdx !== -1) {
           // Exact same bug already exists — merge any new attachments without overwriting
           // or duplicating it, preserving manual triage edits (severity, priority, done, etc.).
           const existing = parsed.bugs[existingIdx]!;
           const mergedAtts = [...(existing.attachments ?? [])];
           for (const a of attachments ?? []) {
-            if (!mergedAtts.includes(a)) mergedAtts.push(a);
+            if (!mergedAtts.includes(a)) {
+              mergedAtts.push(a);
+              addedAttachment = true;
+            }
           }
           nextBugs = parsed.bugs.map((b, i) =>
             i === existingIdx
@@ -425,6 +430,8 @@
           );
         } else {
           // Allow multiple distinct bugs per test case/step instead of overwriting prior ones.
+          isNewBug = true;
+          addedAttachment = (attachments?.length ?? 0) > 0;
           nextBugs = [
             createBug(
               cleanTitle,
@@ -445,6 +452,13 @@
             editorStore.setLoadedText(target, nextText);
           }
           linkedBugs = nextBugs;
+          if (isNewBug) {
+            emitPluginEvent({ type: "bug:logged" });
+            emitPluginEvent({ type: "bug:linked" });
+          }
+          if (addedAttachment) {
+            emitPluginEvent({ type: "screenshot:added" });
+          }
         }
         result = { ok: true };
       } catch (e) {

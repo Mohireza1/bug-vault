@@ -1045,7 +1045,7 @@ def test_example(page: Page) -> None:
               {@const isOpen = !!vaultStore.expanded[key]}
               <div role="none">
                 <div
-                  class="group flex h-[26px] items-center gap-1 rounded px-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
+                  class="group flex h-[26px] items-center gap-1 rounded pr-2 text-[12.5px] transition-colors {vaultStore.selectedPath ===
                     key && !src.isDir
                     ? 'bg-surface text-text'
                     : 'text-muted hover:bg-hover/80 hover:text-text'}"
@@ -1069,7 +1069,7 @@ def test_example(page: Page) -> None:
                         void editorStore.open(key);
                       }
                     }}
-                    class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 text-left"
                   >
                     {#if src.isDir}
                       <svg

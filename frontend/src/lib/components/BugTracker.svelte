@@ -753,15 +753,22 @@
     if (!action || selectedCount === 0) return;
     if (action === "complete") {
       const closedCaseIds: number[] = [];
+      const closedEvents: ("bug:closed" | "bug:critical_closed")[] = [];
       for (const b of bugs) {
         if (selectedIds[b.id] && !b.done) {
           const ref = extractCaseRef(b.title);
           if (ref) closedCaseIds.push(ref.caseId);
+          closedEvents.push(
+            b.severity === "critical" || b.priority === "p0" ? "bug:critical_closed" : "bug:closed",
+          );
         }
       }
       bugs = bugs.map((b) => (selectedIds[b.id] && !b.done ? toggleBugDone(b) : b));
       selectedIds = {};
       commit();
+      for (const type of closedEvents) {
+        emitPluginEvent({ type });
+      }
       if (closedCaseIds.length > 0) {
         void syncCasePassedIfNoOpenBugs(closedCaseIds);
       }

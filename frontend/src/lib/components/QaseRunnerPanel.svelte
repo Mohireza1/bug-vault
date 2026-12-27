@@ -176,6 +176,25 @@
     }
   }
 
+  async function startAnotherBug(
+    key: string,
+    bugKey: string,
+    note: string,
+    attachments: string[],
+    clearDraft: () => void,
+    textareaId: string,
+  ): Promise<void> {
+    if (linkedBugFile && onLogBug && note.trim()) {
+      const ok = await submitBug(key, bugKey, `${bugKey} ${tc.title} — ${note}`, attachments);
+      if (!ok) return;
+    }
+    clearDraft();
+    queueMicrotask(() => {
+      const el = document.getElementById(textareaId);
+      if (el instanceof HTMLTextAreaElement) el.focus();
+    });
+  }
+
   const tc = $derived(flatCase.tc);
   const caseLinkedBugs = $derived(findBugsForCase(linkedBugs, tc.id));
   const openLinkedBugCount = $derived(caseLinkedBugs.filter((b) => !b.done).length);
@@ -887,6 +906,30 @@
                               />
                             </svg>
                           </label>
+                          {#if linkedBugFile && onLogBug && (stepNote.trim() || stepAtts.length > 0)}
+                            {@const stepPos = step.position ?? sIdx + 1}
+                            {@const stepBugKey = `[#${tc.id}:S${stepPos}]`}
+                            <button
+                              type="button"
+                              disabled={stepLogState === "saving"}
+                              onclick={() =>
+                                void startAnotherBug(
+                                  stepKey,
+                                  stepBugKey,
+                                  stepNote,
+                                  stepAtts,
+                                  () => {
+                                    onSetStepNote(sIdx, "");
+                                    onSetStepAttachments(sIdx, []);
+                                  },
+                                  `runner-step-note-${tc.id}-${sIdx}`,
+                                )}
+                              title="Save current bug and clear box to add another bug for this step"
+                              class="inline-flex h-6 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium text-accent transition-colors hover:bg-hover disabled:opacity-40"
+                            >
+                              + New bug
+                            </button>
+                          {/if}
                           {#if linkedBugFile && onLogBug && stepLogState}
                             {#if stepLogState === "saving"}
                               <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
@@ -1053,6 +1096,29 @@
                 />
               </svg>
             </label>
+            {#if linkedBugFile && onLogBug && (caseNote.trim() || caseAttachments.length > 0)}
+              {@const caseBugKey = `[#${tc.id}]`}
+              <button
+                type="button"
+                disabled={caseLogState === "saving"}
+                onclick={() =>
+                  void startAnotherBug(
+                    caseKey,
+                    caseBugKey,
+                    caseNote,
+                    caseAttachments,
+                    () => {
+                      onSetNote("");
+                      onSetAttachments([]);
+                    },
+                    `runner-note-${tc.id}`,
+                  )}
+                title="Save current bug and clear box to add another bug for this case"
+                class="inline-flex h-6 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium text-accent transition-colors hover:bg-hover disabled:opacity-40"
+              >
+                + New bug
+              </button>
+            {/if}
             {#if linkedBugFile && onLogBug && caseLogState}
               {#if caseLogState === "saving"}
                 <span class="text-[10.5px] font-medium text-muted">Syncing…</span>
