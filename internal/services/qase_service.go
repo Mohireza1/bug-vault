@@ -39,6 +39,8 @@ type QaseService struct {
 	mu            sync.Mutex
 	dataDir       string
 	cacheGen      uint64
+	cachedClient  *qase.Client
+	cachedKey     string
 	projectsCache qaseProjectsCacheEntry
 	suitesCache   map[string]qaseSuitesCacheEntry
 }
@@ -256,68 +258,153 @@ func (s *QaseService) resolvePushAttachments(ctx context.Context, client *qase.C
 	}
 
 	const maxUploadBytes int64 = 32 << 20
-	cache := make(map[string]string)
-	uploadList := func(paths []string) ([]string, error) {
+	const uploadWorkers = 4
+
+	type uploadJob struct {
+		key  string
+		rel  string
+		full string
+	}
+	uniqueJobs := make([]uploadJob, 0)
+	keySet := make(map[string]bool)
+	resolveKey := func(rel string) (string, string, error) {
+		rel = strings.TrimSpace(rel)
+		if rel == "" {
+			return "", "", nil
+		}
+		full, err := vault.ResolveFilePath(active, rel)
+		if err != nil {
+			return "", "", mapVaultError(err)
+		}
+		k := filepath.Clean(full)
+		if runtime.GOOS == "windows" {
+			k = strings.ToLower(k)
+		}
+		return k, full, nil
+	}
+	enqueue := func(paths []string) error {
+		for _, rel := range paths {
+			k, full, err := resolveKey(rel)
+			if err != nil {
+				return err
+			}
+			if k == "" || keySet[k] {
+				continue
+			}
+			keySet[k] = true
+			uniqueJobs = append(uniqueJobs, uploadJob{key: k, rel: strings.TrimSpace(rel), full: full})
+		}
+		return nil
+	}
+	for i := range results {
+		if err := enqueue(results[i].Attachments); err != nil {
+			return err
+		}
+		for j := range results[i].Steps {
+			if err := enqueue(results[i].Steps[j].Attachments); err != nil {
+				return err
+			}
+		}
+	}
+
+	cache := make(map[string]string, len(uniqueJobs))
+	if len(uniqueJobs) > 0 {
+		uploadCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		jobCh := make(chan uploadJob)
+		var (
+			wg       sync.WaitGroup
+			mu       sync.Mutex
+			firstErr error
+		)
+		workers := uploadWorkers
+		if len(uniqueJobs) < workers {
+			workers = len(uniqueJobs)
+		}
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for job := range jobCh {
+					if uploadCtx.Err() != nil {
+						return
+					}
+					info, err := os.Stat(job.full)
+					var uErr error
+					var h string
+					switch {
+					case err != nil:
+						uErr = apperr.New(apperr.KindIO, err.Error())
+					case info.Size() == 0:
+						uErr = apperr.New(apperr.KindInvalid, "attachment is empty: "+job.rel)
+					case info.Size() > maxUploadBytes:
+						uErr = apperr.New(apperr.KindInvalid, "attachment exceeds Qase 32 MB limit: "+job.rel)
+					default:
+						data, rErr := os.ReadFile(job.full)
+						if rErr != nil {
+							uErr = apperr.New(apperr.KindIO, rErr.Error())
+						} else {
+							h, rErr = client.UploadAttachment(uploadCtx, projectCode, filepath.Base(job.full), data)
+							if rErr != nil {
+								uErr = mapQaseError(rErr)
+							}
+						}
+					}
+					mu.Lock()
+					if uErr != nil {
+						if firstErr == nil {
+							firstErr = uErr
+							cancel()
+						}
+					} else {
+						cache[job.key] = h
+					}
+					mu.Unlock()
+				}
+			}()
+		}
+		for _, job := range uniqueJobs {
+			select {
+			case <-uploadCtx.Done():
+			case jobCh <- job:
+				continue
+			}
+			break
+		}
+		close(jobCh)
+		wg.Wait()
+		if firstErr == nil && uploadCtx.Err() != nil {
+			return mapQaseError(uploadCtx.Err())
+		}
+		if firstErr != nil {
+			return firstErr
+		}
+	}
+
+	mapHashes := func(paths []string) []string {
 		if len(paths) == 0 {
-			return nil, nil
+			return nil
 		}
 		hashes := make([]string, 0, len(paths))
 		seenHash := make(map[string]bool, len(paths))
 		for _, rel := range paths {
-			rel = strings.TrimSpace(rel)
-			if rel == "" {
+			k, _, err := resolveKey(rel)
+			if err != nil || k == "" {
 				continue
 			}
-			full, err := vault.ResolveFilePath(active, rel)
-			if err != nil {
-				return nil, mapVaultError(err)
-			}
-			cacheKey := filepath.Clean(full)
-			if runtime.GOOS == "windows" {
-				cacheKey = strings.ToLower(cacheKey)
-			}
-			h, ok := cache[cacheKey]
-			if !ok {
-				info, err := os.Stat(full)
-				if err != nil {
-					return nil, apperr.New(apperr.KindIO, err.Error())
-				}
-				if info.Size() == 0 {
-					return nil, apperr.New(apperr.KindInvalid, "attachment is empty: "+rel)
-				}
-				if info.Size() > maxUploadBytes {
-					return nil, apperr.New(apperr.KindInvalid, "attachment exceeds Qase 32 MB limit: "+rel)
-				}
-				data, err := os.ReadFile(full)
-				if err != nil {
-					return nil, apperr.New(apperr.KindIO, err.Error())
-				}
-				h, err = client.UploadAttachment(ctx, projectCode, filepath.Base(full), data)
-				if err != nil {
-					return nil, mapQaseError(err)
-				}
-				cache[cacheKey] = h
-			}
-			if !seenHash[h] {
+			h := cache[k]
+			if h != "" && !seenHash[h] {
 				seenHash[h] = true
 				hashes = append(hashes, h)
 			}
 		}
-		return hashes, nil
+		return hashes
 	}
 
 	for i := range results {
-		hashes, err := uploadList(results[i].Attachments)
-		if err != nil {
-			return err
-		}
-		results[i].Attachments = hashes
+		results[i].Attachments = mapHashes(results[i].Attachments)
 		for j := range results[i].Steps {
-			sHashes, err := uploadList(results[i].Steps[j].Attachments)
-			if err != nil {
-				return err
-			}
-			results[i].Steps[j].Attachments = sHashes
+			results[i].Steps[j].Attachments = mapHashes(results[i].Steps[j].Attachments)
 		}
 	}
 	return nil
@@ -428,6 +515,12 @@ func (s *QaseService) newClientWithKey() (*qase.Client, string, error) {
 	s.mu.Lock()
 	enabled := plugins.IsEnabled(s.dataDir, plugins.IDQase)
 	cfg := qase.LoadConfig(s.dataDir)
+	key := qaseConfigCacheKey(cfg)
+	if enabled && s.cachedClient != nil && s.cachedKey == key {
+		c := s.cachedClient
+		s.mu.Unlock()
+		return c, key, nil
+	}
 	s.mu.Unlock()
 	if !enabled {
 		return nil, "", apperr.New(apperr.KindInvalid, "Qase plugin is disabled (enable it in Settings → Plugins)")
@@ -436,7 +529,11 @@ func (s *QaseService) newClientWithKey() (*qase.Client, string, error) {
 	if err != nil {
 		return nil, "", mapQaseError(err)
 	}
-	return client, qaseConfigCacheKey(cfg), nil
+	s.mu.Lock()
+	s.cachedClient = client
+	s.cachedKey = key
+	s.mu.Unlock()
+	return client, key, nil
 }
 
 func mapQaseError(err error) *apperr.Error {

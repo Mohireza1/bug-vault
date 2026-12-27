@@ -1,14 +1,6 @@
-<script lang="ts">
-  interface Props {
-    name: string;
-    size?: number;
-    class?: string;
-  }
-
-  let { name, size = 20, class: className = "" }: Props = $props();
-
+<script module lang="ts">
   // Hand-plotted 10x10 pixel art grids ('.' = empty, '1' = primary, '2' = highlight).
-  // Every rank (15) and badge (29) has its own distinct sprite.
+  // Hoisted to module scope so sprites never re-allocate the table per instance.
   const GRIDS: Record<string, string[]> = {
     // ── 15 Rank Emblems ─────────────────────────────────────────
     "lvl-1": [
@@ -832,26 +824,45 @@
     ],
   };
 
-  interface Pixel {
-    x: number;
-    y: number;
-    hi: boolean;
+  interface SpritePaths {
+    primary: string;
+    highlight: string;
   }
 
-  let pixels = $derived.by<Pixel[]>(() => {
+  const PATH_CACHE: Record<string, SpritePaths> = Object.create(null);
+
+  function getSpritePaths(name: string): SpritePaths {
+    const cached = PATH_CACHE[name];
+    if (cached) return cached;
     const grid = GRIDS[name] ?? GRIDS.trophy ?? [];
-    const out: Pixel[] = [];
+    let primary = "";
+    let highlight = "";
     for (let y = 0; y < grid.length; y++) {
       const row = grid[y] ?? "";
       for (let x = 0; x < row.length; x++) {
         const ch = row[x];
-        if (ch === "1" || ch === "2") {
-          out.push({ x, y, hi: ch === "2" });
+        if (ch === "1") {
+          primary += `M${x} ${y}h1v1h-1z`;
+        } else if (ch === "2") {
+          highlight += `M${x} ${y}h1v1h-1z`;
         }
       }
     }
-    return out;
-  });
+    const built = { primary, highlight };
+    PATH_CACHE[name] = built;
+    return built;
+  }
+</script>
+
+<script lang="ts">
+  interface Props {
+    name: string;
+    size?: number;
+    class?: string;
+  }
+
+  let { name, size = 20, class: className = "" }: Props = $props();
+  let paths = $derived(getSpritePaths(name));
 </script>
 
 <svg
@@ -862,7 +873,10 @@
   class="shrink-0 {className}"
   aria-hidden="true"
 >
-  {#each pixels as px (px.x + "," + px.y)}
-    <rect x={px.x} y={px.y} width="1" height="1" fill="currentColor" opacity={px.hi ? 0.55 : 1} />
-  {/each}
+  {#if paths.primary}
+    <path d={paths.primary} fill="currentColor" />
+  {/if}
+  {#if paths.highlight}
+    <path d={paths.highlight} fill="currentColor" opacity="0.55" />
+  {/if}
 </svg>

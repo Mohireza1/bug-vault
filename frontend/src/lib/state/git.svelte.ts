@@ -30,6 +30,8 @@ class GitStore {
 
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshSeq = 0;
+  private lastSilentRefreshAt = 0;
+  private silentInFlight = false;
 
   clear(): void {
     if (this.refreshTimer) {
@@ -104,7 +106,13 @@ class GitStore {
   }
 
   async refresh(includeCommits = this.panelOpen, silent = false): Promise<void> {
-    if (silent && this.busy) return;
+    if (silent) {
+      if (this.busy || this.silentInFlight) return;
+      const now = Date.now();
+      if (!this.panelOpen && now - this.lastSilentRefreshAt < 2500) return;
+      this.lastSilentRefreshAt = now;
+      this.silentInFlight = true;
+    }
     const seq = ++this.refreshSeq;
     if (!silent) {
       this.loading = true;
@@ -130,7 +138,9 @@ class GitStore {
         this.error = e instanceof Error ? e.message : String(e);
       }
     } finally {
-      if (!silent && seq === this.refreshSeq) {
+      if (silent) {
+        this.silentInFlight = false;
+      } else if (seq === this.refreshSeq) {
         this.loading = false;
       }
     }

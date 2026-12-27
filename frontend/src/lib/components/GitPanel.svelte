@@ -106,7 +106,6 @@
     const ok = await vaultStore.switchVault(path);
     if (ok) {
       gitStore.closePanel();
-      await gitStore.refresh();
     } else if (vaultStore.error) {
       gitStore.error = vaultStore.error;
     }
@@ -148,6 +147,7 @@
     const ok = await gitStore.sync(message);
     if (ok) {
       message = "";
+      editorStore.clearClosedCache();
       await vaultStore.refreshTree();
     }
   }
@@ -155,7 +155,10 @@
   async function handlePull(): Promise<void> {
     await editorStore.saveNow();
     const ok = await gitStore.pull();
-    if (ok) await vaultStore.refreshTree();
+    if (ok) {
+      editorStore.clearClosedCache();
+      await vaultStore.refreshTree();
+    }
   }
 
   function handleKeydown(e: KeyboardEvent): void {

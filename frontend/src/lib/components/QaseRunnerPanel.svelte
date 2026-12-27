@@ -942,6 +942,7 @@
                               title={stepNote.trim()
                                 ? "Save current bug and clear box to add another bug for this step"
                                 : "Describe the actual behavior before adding another bug"}
+                              onmousedown={(e) => e.preventDefault()}
                               class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
                             >
                               Log &amp; another
@@ -1133,6 +1134,7 @@
                 title={caseNote.trim()
                   ? "Save current bug and clear box to add another bug for this case"
                   : "Describe the actual behavior before adding another bug"}
+                onmousedown={(e) => e.preventDefault()}
                 class="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-bg px-2 text-[10.5px] leading-none font-medium whitespace-nowrap text-accent transition-colors hover:bg-hover disabled:opacity-40"
               >
                 Log &amp; another

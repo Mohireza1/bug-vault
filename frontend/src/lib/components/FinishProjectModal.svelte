@@ -1,6 +1,7 @@
 <script lang="ts">
   import { standardsStore } from "../state/standards.svelte";
   import { emitPluginEvent } from "../plugins/events";
+  import { editorStore } from "../state/editor.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
   function close(): void {
@@ -10,7 +11,8 @@
   function openBugFile(relPath: string): void {
     standardsStore.viewOpen = false;
     standardsStore.finishModalOpen = false;
-    vaultStore.selectNode(relPath);
+    vaultStore.selectNode(relPath, false);
+    void editorStore.open(relPath);
   }
 
   function openStandards(): void {

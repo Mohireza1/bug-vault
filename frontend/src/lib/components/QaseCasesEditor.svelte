@@ -129,19 +129,35 @@
     return out;
   }
 
+  const initialVaultPath = vaultStore.activePath;
   let runnerLoaded = false;
   let runnerDirty = false;
   let runnerTimer: ReturnType<typeof setTimeout> | null = null;
+  let runMapSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function flushRunnerState(): void {
+  function scheduleRunMapSave(map: QaseRunMap): void {
+    if (runMapSaveTimer) clearTimeout(runMapSaveTimer);
+    runMapSaveTimer = setTimeout(() => {
+      runMapSaveTimer = null;
+      saveRunMap(map);
+    }, 250);
+  }
+
+  function flushRunnerState(): Promise<void> {
     if (runnerTimer) {
       clearTimeout(runnerTimer);
       runnerTimer = null;
     }
-    if (!runnerDirty || !runnerLoaded || !fileRelPath) return;
-    if (!isTestRunnerEnabled()) return;
+    if (runMapSaveTimer) {
+      clearTimeout(runMapSaveTimer);
+      runMapSaveTimer = null;
+      saveRunMap(runMap);
+    }
+    if (!runnerDirty || !runnerLoaded || !fileRelPath) return Promise.resolve();
+    if (vaultStore.activePath !== initialVaultPath) return Promise.resolve();
+    if (!isTestRunnerEnabled()) return Promise.resolve();
     runnerDirty = false;
-    void saveRunsState(fileRelPath, {
+    return saveRunsState(fileRelPath, {
       activeRunId: activeRunId ?? "",
       linkedBugFile: linkedBugFile.trim(),
       runs: serializeRunsForBackend(runs),
@@ -159,7 +175,7 @@
     runnerDirty = true;
     if (runnerTimer) clearTimeout(runnerTimer);
     runnerTimer = setTimeout(() => {
-      flushRunnerState();
+      void flushRunnerState();
     }, 250);
   }
 
@@ -216,8 +232,10 @@
   });
 
   onMount(() => {
+    const unregisterFlush = editorStore.registerBeforeFlush(() => flushRunnerState());
     return () => {
-      flushRunnerState();
+      unregisterFlush();
+      void flushRunnerState();
     };
   });
 
@@ -352,6 +370,11 @@
         const latestTab = editorStore.tabs.find((t) => t.relPath === bugPath);
         if (latestTab && !latestTab.dirty) {
           editorStore.setLoadedText(bugPath, serialized);
+        } else if (!latestTab) {
+          editorStore.invalidateCache(bugPath);
+        }
+        if (effectiveLinkedBugFile === bugPath) {
+          linkedBugs = nextBugs;
         }
       } catch {
         // Non-fatal: keep runner flow smooth if linked bug file cannot be updated.
@@ -585,12 +608,13 @@
   let priorityFilter = $state<string>("all");
   let statusFilter = $state<QaseRunStatus | "all">("all");
   let expandedCases = $state<Record<number, boolean>>({});
-  let runMap = $state<QaseRunMap>(loadRunMap());
+  const initialRunMap = loadRunMap();
+  let runMap = $state<QaseRunMap>(initialRunMap);
   let runHistory = $state<QaseArchivedRun[]>(loadRunHistory());
   let runs = $state<TestRun[]>([
     {
       ...createEmptyRun("Run #1", "initial-run"),
-      results: loadRunMap(),
+      results: initialRunMap,
     },
   ]);
   let activeRunId = $state<string | null>("initial-run");
@@ -624,17 +648,20 @@
     const target = effectiveLinkedBugFile.trim();
     const extVer = editorStore.externalVersion;
     const syncVer = editorStore.runnerSyncVersion;
+    const fileVer = target ? (editorStore.fileVersion[target] ?? 0) : 0;
     void extVer;
     void syncVer;
+    void fileVer;
     if (!target) {
       linkedBugs = [];
       return;
     }
-    const openTab = editorStore.tabs.find((t) => t.relPath === target);
+    const openTab = untrack(() => editorStore.tabs.find((t) => t.relPath === target));
     if (openTab) {
-      linkedBugs = parseBugFile(
+      const text = untrack(() =>
         editorStore.file?.relPath === target ? editorStore.draftText : openTab.draftText,
-      ).bugs;
+      );
+      linkedBugs = parseBugFile(text).bugs;
       return;
     }
     let cancelled = false;
@@ -844,13 +871,35 @@
     scheduleRunnerSave();
   }
 
+  const activeScopeKey = $derived(
+    activeRun?.scopeCaseIds && activeRun.scopeCaseIds.length > 0
+      ? activeRun.scopeCaseIds.join(",")
+      : "",
+  );
+  const scopedFlatCases = $derived.by(() => {
+    const key = activeScopeKey;
+    if (!key) return flatCases;
+    const ids = new Set(key.split(",").map(Number));
+    return flatCases.filter((item) => ids.has(item.tc.id));
+  });
+
   function updateRun(next: QaseRunMap): void {
-    const scope = scopeCasesForRun(flatCases, activeRun);
+    const scope = scopedFlatCases;
     const prevSummary = summarizeRun(scope, runMap);
     const nextSummary = summarizeRun(scope, next);
     runMap = next;
-    saveRunMap(next);
-    syncActiveRunResults(next);
+    scheduleRunMapSave(next);
+    if (!activeRunId && Object.keys(next).length > 0) {
+      const created: TestRun = {
+        ...createEmptyRun(`Run #${nextRunNumber(runs)}`),
+        results: next,
+      };
+      runs = [created, ...runs];
+      activeRunId = created.id;
+      scheduleRunnerSave();
+    } else {
+      syncActiveRunResults(next);
+    }
     if (nextSummary.executed > prevSummary.executed) {
       emitPluginEvent({ type: "case:executed" });
     }
@@ -1540,7 +1589,8 @@
     </div>
   {:else if mode === "preview" && RunnerView}
     <RunnerView
-      flatCases={scopeCasesForRun(flatCases, activeRun)}
+      flatCases={scopedFlatCases}
+      totalCasesCount={flatCases.length}
       {runMap}
       {runs}
       {activeRunId}

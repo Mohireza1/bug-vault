@@ -215,12 +215,23 @@ func readDirNodesDepth(root, relDir, relPrefix string, depth, maxDepth int) ([]N
 		nodes = append(nodes, n)
 	}
 
-	sort.Slice(nodes, func(i, j int) bool {
-		if nodes[i].IsDir != nodes[j].IsDir {
-			return nodes[i].IsDir
+	type sortKey struct {
+		node  Node
+		lower string
+	}
+	keys := make([]sortKey, len(nodes))
+	for i, n := range nodes {
+		keys[i] = sortKey{node: n, lower: strings.ToLower(n.Name)}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].node.IsDir != keys[j].node.IsDir {
+			return keys[i].node.IsDir
 		}
-		return strings.ToLower(nodes[i].Name) < strings.ToLower(nodes[j].Name)
+		return keys[i].lower < keys[j].lower
 	})
+	for i, k := range keys {
+		nodes[i] = k.node
+	}
 	return nodes, nil
 }
 

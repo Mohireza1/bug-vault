@@ -19,6 +19,8 @@
 
   let { relPath, localJSON, onSynced, onOpenPull, onClose }: Props = $props();
 
+  let currentLocalJSON = $derived(localJSON);
+
   let plan = $state<QaseSyncPlan | null>(null);
   let loading = $state(true);
   let busy = $state(false);
@@ -175,14 +177,16 @@
   async function apply(): Promise<void> {
     busy = true;
     error = null;
+    const payload = currentLocalJSON;
     try {
-      const res = await call(QaseService.ApplySync(relPath, localJSON, includeDeletes));
+      const res = await call(QaseService.ApplySync(relPath, payload, includeDeletes));
       if (res.updatedText) {
+        currentLocalJSON = res.updatedText;
         onSynced(res.updatedText);
       }
       if (res.partialError) {
         error = `Partial sync (completed progress saved): ${res.partialError}`;
-        plan = await call(QaseService.SyncPreview(relPath, res.updatedText || localJSON));
+        plan = await call(QaseService.SyncPreview(relPath, currentLocalJSON));
         return;
       }
       result = res;

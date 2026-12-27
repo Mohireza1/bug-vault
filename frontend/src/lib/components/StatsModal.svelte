@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { statsStore } from "../state/stats.svelte";
   import PixelSprite from "./PixelSprite.svelte";
 
@@ -36,6 +37,11 @@
   let confirmingReset = $state(false);
   let activeTab = $state<"overview" | "quests" | "badges" | "wrapped">("overview");
   let wrappedCopied = $state(false);
+  let wrappedCopiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (wrappedCopiedTimer) clearTimeout(wrappedCopiedTimer);
+  });
   let snap = $derived(statsStore.snapshot);
   let badges = $derived(snap?.badges ?? []);
   let filteredBadges = $derived.by(() => {
@@ -69,7 +75,11 @@
     try {
       await navigator.clipboard.writeText(md);
       wrappedCopied = true;
-      setTimeout(() => (wrappedCopied = false), 1800);
+      if (wrappedCopiedTimer) clearTimeout(wrappedCopiedTimer);
+      wrappedCopiedTimer = setTimeout(() => {
+        wrappedCopied = false;
+        wrappedCopiedTimer = null;
+      }, 1800);
     } catch {
       // Clipboard may be unavailable.
     }

@@ -118,10 +118,9 @@ func isEnabledFromState(st stateFile, d Descriptor) bool {
 
 // List returns every registered plugin merged with persisted state from <dataDir>/plugins.json.
 func List(dataDir string) []Plugin {
+	reg := Registry()
 	stateMu.Lock()
 	st := loadState(dataDir)
-	stateMu.Unlock()
-	reg := Registry()
 	out := make([]Plugin, 0, len(reg))
 	for _, d := range reg {
 		out = append(out, Plugin{
@@ -129,14 +128,15 @@ func List(dataDir string) []Plugin {
 			Enabled:    isEnabledFromState(st, d),
 		})
 	}
+	stateMu.Unlock()
 	return out
 }
 
 // IsEnabled reports whether the given plugin ID is currently enabled.
 func IsEnabled(dataDir, id string) bool {
 	stateMu.Lock()
+	defer stateMu.Unlock()
 	st := loadState(dataDir)
-	stateMu.Unlock()
 	for _, d := range Registry() {
 		if d.ID == id {
 			return isEnabledFromState(st, d)

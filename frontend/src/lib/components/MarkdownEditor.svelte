@@ -1,3 +1,12 @@
+<script module lang="ts">
+  import { common, createLowlight } from "lowlight";
+
+  // Hoisted singletons so switching tabs never re-registers 37 highlight grammars
+  // or drops resolved image data URLs.
+  const imageCache: Record<string, string> = Object.create(null);
+  const lowlight = createLowlight(common);
+</script>
+
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { Editor } from "@tiptap/core";
@@ -8,7 +17,6 @@
   import Image from "@tiptap/extension-image";
   import Placeholder from "@tiptap/extension-placeholder";
   import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-  import { common, createLowlight } from "lowlight";
   import {
     parseFrontmatter,
     serializeFrontmatter,
@@ -17,9 +25,6 @@
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-
-  const imageCache: Record<string, string> = {};
-  const lowlight = createLowlight(common);
 
   const VaultCodeBlock = CodeBlockLowlight.extend({
     addKeyboardShortcuts() {
@@ -737,7 +742,7 @@
         },
       },
       onTransaction() {
-        tick++;
+        if (bubble) tick++;
       },
       onSelectionUpdate() {
         if (isPointerSelecting) {

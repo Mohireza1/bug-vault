@@ -1593,7 +1593,7 @@
         >
           {#if doneCount > 0}
             <div
-              class="bg-success h-full transition-[width] duration-300"
+              class="h-full bg-success transition-[width] duration-300"
               style:width="{donePct}%"
             ></div>
           {/if}
@@ -1615,7 +1615,7 @@
             ? 'bg-success/15 text-success'
             : 'text-muted'}"
         >
-          <span class="bg-success h-1.5 w-1.5 rounded-full" aria-hidden="true"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>
           {doneCount}
         </button>
 
@@ -1634,7 +1634,10 @@
 
     <!-- Bug entries -->
     <div class="relative flex min-h-0 flex-1 flex-col">
-      <div bind:this={bugListEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div
+        bind:this={bugListEl}
+        class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 {selectedCount > 0 ? 'pb-16' : 'pb-3'}"
+      >
         {#if pendingCasePassIds.length > 0}
           <div class="mb-2 space-y-1.5">
             {#each pendingCasePassIds as caseId (caseId)}

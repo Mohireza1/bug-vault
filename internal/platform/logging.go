@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
@@ -53,7 +54,8 @@ func ReadTailLines(dataDir string, maxLines int) (string, []string, error) {
 	}
 
 	const chunkSize int64 = 64 * 1024
-	var buf []byte
+	var chunks [][]byte
+	newlineCount := 0
 	offset := size
 	for offset > 0 {
 		readLen := chunkSize
@@ -64,18 +66,24 @@ func ReadTailLines(dataDir string, maxLines int) (string, []string, error) {
 		chunk := make([]byte, readLen)
 		n, rErr := f.ReadAt(chunk, offset)
 		if n > 0 {
-			buf = append(chunk[:n], buf...)
+			c := chunk[:n]
+			chunks = append(chunks, c)
+			newlineCount += bytes.Count(c, []byte{'\n'})
 		}
 		if rErr != nil && rErr != io.EOF {
 			return path, nil, rErr
 		}
 		// Stop early once we have enough newline boundaries (plus headroom for blanks).
-		if strings.Count(string(buf), "\n") > maxLines+32 {
+		if newlineCount > maxLines+32 {
 			break
 		}
 	}
 
-	rawLines := strings.Split(strings.ReplaceAll(string(buf), "\r\n", "\n"), "\n")
+	var buf bytes.Buffer
+	for i := len(chunks) - 1; i >= 0; i-- {
+		buf.Write(chunks[i])
+	}
+	rawLines := strings.Split(strings.ReplaceAll(buf.String(), "\r\n", "\n"), "\n")
 	// If we didn't read from offset 0, the first slice may be a partial line.
 	if offset > 0 && len(rawLines) > 0 {
 		rawLines = rawLines[1:]

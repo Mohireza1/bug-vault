@@ -4,6 +4,7 @@ import { vaultStore } from "./vault.svelte";
 
 const MAX_FILE_CACHE_ENTRIES = 30;
 const MAX_FILE_CACHE_BYTES = 512 * 1024;
+const MAX_IMAGE_CACHE_ENTRIES = 40;
 
 export interface EditorTab {
   relPath: string;
@@ -31,11 +32,15 @@ class EditorStore {
   pendingBugJump = $state<{ relPath: string; caseId: number } | null>(null);
   // Bumped whenever a bug-tracker action updates test-runs.json on disk.
   runnerSyncVersion = $state(0);
+  // Bumped per relPath whenever a file is saved or reloaded from disk.
+  fileVersion = $state<Record<string, number>>({});
 
   async jumpToCase(relPath: string, caseId: number): Promise<void> {
     this.pendingCaseJump = { relPath, caseId };
     await this.open(relPath);
-    if (this.file?.relPath !== relPath) {
+    if (this.file?.relPath === relPath) {
+      vaultStore.selectNode(relPath, false);
+    } else {
       this.pendingCaseJump = null;
     }
   }
@@ -43,7 +48,9 @@ class EditorStore {
   async jumpToBugForCase(relPath: string, caseId: number): Promise<void> {
     this.pendingBugJump = { relPath, caseId };
     await this.open(relPath);
-    if (this.file?.relPath !== relPath) {
+    if (this.file?.relPath === relPath) {
+      vaultStore.selectNode(relPath, false);
+    } else {
       this.pendingBugJump = null;
     }
   }
@@ -58,10 +65,30 @@ class EditorStore {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private loadSeq = 0;
   private saveSeq = 0;
+  private saveChain: Promise<unknown> = Promise.resolve();
+  private pendingOpenPath: string | null = null;
   private reloadEpoch = 0;
   private reloadSeqs: Record<string, number> = Object.create(null);
   private fileCache: Record<string, FileContent> = Object.create(null);
   private fileCacheOrder: string[] = [];
+  private imageCache: Record<string, string> = Object.create(null);
+  private imageCacheOrder: string[] = [];
+  private imageInFlight: Record<string, Promise<string | null> | undefined> = Object.create(null);
+  private beforeFlushHandlers = new Set<() => void | Promise<void>>();
+
+  registerBeforeFlush(fn: () => void | Promise<void>): () => void {
+    this.beforeFlushHandlers.add(fn);
+    return () => {
+      this.beforeFlushHandlers.delete(fn);
+    };
+  }
+
+  async flushBeforeVaultChange(): Promise<boolean> {
+    for (const fn of Array.from(this.beforeFlushHandlers)) {
+      await fn();
+    }
+    return this.saveNow();
+  }
 
   private putCache(fc: FileContent): void {
     if (!fc.relPath) return;
@@ -83,11 +110,30 @@ class EditorStore {
     delete this.fileCache[relPath];
     const idx = this.fileCacheOrder.indexOf(relPath);
     if (idx !== -1) this.fileCacheOrder.splice(idx, 1);
+    delete this.imageCache[relPath];
+    const imgIdx = this.imageCacheOrder.indexOf(relPath);
+    if (imgIdx !== -1) this.imageCacheOrder.splice(imgIdx, 1);
+  }
+
+  clearClosedCache(): void {
+    const openSet = new Set(this.tabs.map((t) => t.relPath));
+    for (const key of Object.keys(this.fileCache)) {
+      if (!openSet.has(key)) this.removeCache(key);
+    }
+    this.imageCache = Object.create(null);
+    this.imageCacheOrder = [];
   }
 
   private clearCache(): void {
     this.fileCache = Object.create(null);
     this.fileCacheOrder = [];
+    this.imageCache = Object.create(null);
+    this.imageCacheOrder = [];
+    this.imageInFlight = Object.create(null);
+  }
+
+  private bumpFileVersion(relPath: string): void {
+    this.fileVersion[relPath] = (this.fileVersion[relPath] ?? 0) + 1;
   }
 
   private syncWatchList(): void {
@@ -117,6 +163,7 @@ class EditorStore {
 
   async open(relPath: string): Promise<void> {
     if (this.file?.relPath === relPath && !this.saveError) return;
+    if (this.pendingOpenPath === relPath) return;
 
     this.syncActiveTab();
     const existing = this.tabs.find((t) => t.relPath === relPath);
@@ -138,9 +185,13 @@ class EditorStore {
     }
 
     const seq = ++this.loadSeq;
+    this.pendingOpenPath = relPath;
     if (this.dirty) {
       const ok = await this.saveNow();
-      if (!ok || seq !== this.loadSeq) return;
+      if (!ok || seq !== this.loadSeq) {
+        if (this.pendingOpenPath === relPath) this.pendingOpenPath = null;
+        return;
+      }
     }
 
     const cached = this.fileCache[relPath];
@@ -173,7 +224,14 @@ class EditorStore {
           const idx = this.tabs.findIndex((t) => t.relPath === relPath);
           if (idx === -1) return;
           const curTab = this.tabs[idx]!;
-          if (curTab.dirty) return;
+          if (curTab.dirty) {
+            const msg = "File changed on disk while you have unsaved edits.";
+            this.tabs[idx] = { ...curTab, externalConflict: msg };
+            if (this.file?.relPath === relPath) {
+              this.externalConflict = msg;
+            }
+            return;
+          }
           this.tabs[idx] = {
             ...curTab,
             name: fresh.name,
@@ -183,6 +241,7 @@ class EditorStore {
             dirty: false,
             externalConflict: null,
           };
+          this.bumpFileVersion(relPath);
           if (this.file?.relPath === relPath && !this.dirty) {
             this.file = fresh;
             this.draftText = fresh.text;
@@ -192,6 +251,7 @@ class EditorStore {
         .catch(() => {
           // Keep cached view on transient read errors.
         });
+      if (this.pendingOpenPath === relPath) this.pendingOpenPath = null;
       return;
     }
 
@@ -225,6 +285,9 @@ class EditorStore {
       if (seq !== this.loadSeq) return;
       this.saveError = e instanceof Error ? e.message : String(e);
     } finally {
+      if (this.pendingOpenPath === relPath) {
+        this.pendingOpenPath = null;
+      }
       if (seq === this.loadSeq) {
         this.loading = false;
       }
@@ -394,6 +457,8 @@ class EditorStore {
   }
 
   async handleExternalChange(relPath: string, deleted: boolean): Promise<void> {
+    this.removeCache(relPath);
+    this.bumpFileVersion(relPath);
     const idx = this.tabs.findIndex((t) => t.relPath === relPath);
     if (idx === -1) return;
     const tab = this.tabs[idx]!;
@@ -512,10 +577,13 @@ class EditorStore {
   updateText(next: string): void {
     if (!this.file) return;
     if (next === this.draftText) return;
+    const prevDirty = this.dirty;
     this.draftText = next;
     this.dirty = true;
     this.saveError = null;
-    this.syncActiveTab();
+    if (!prevDirty) {
+      this.syncActiveTab();
+    }
     this.scheduleSave();
   }
 
@@ -536,36 +604,43 @@ class EditorStore {
     }
 
     const seq = ++this.saveSeq;
+    const relPath = current.relPath;
     const payload = this.draftText;
     this.saving = true;
     this.saveError = null;
-    try {
-      await call(VaultService.WriteFile(current.relPath, payload));
-      this.reloadSeqs[current.relPath] = (this.reloadSeqs[current.relPath] ?? 0) + 1;
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("bugvault:file-saved"));
-      }
-      if (this.file?.relPath === current.relPath) {
-        const updated = { ...this.file, text: payload };
-        this.file = updated;
-        if (this.draftText === payload) {
-          this.dirty = false;
+
+    const run = this.saveChain.then(async (): Promise<boolean> => {
+      try {
+        await call(VaultService.WriteFile(relPath, payload));
+        this.reloadSeqs[relPath] = (this.reloadSeqs[relPath] ?? 0) + 1;
+        this.bumpFileVersion(relPath);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("bugvault:file-saved"));
         }
-        this.putCache(updated);
-        this.syncActiveTab();
-        this.savedAt = Date.now();
+        if (this.file?.relPath === relPath) {
+          const updated = { ...this.file, text: payload };
+          this.file = updated;
+          if (this.draftText === payload) {
+            this.dirty = false;
+          }
+          this.putCache(updated);
+          this.syncActiveTab();
+          this.savedAt = Date.now();
+        }
+        return true;
+      } catch (e) {
+        if (this.file?.relPath === relPath) {
+          this.saveError = e instanceof Error ? e.message : String(e);
+        }
+        return false;
+      } finally {
+        if (seq === this.saveSeq) {
+          this.saving = false;
+        }
       }
-      return true;
-    } catch (e) {
-      if (this.file?.relPath === current.relPath) {
-        this.saveError = e instanceof Error ? e.message : String(e);
-      }
-      return false;
-    } finally {
-      if (seq === this.saveSeq) {
-        this.saving = false;
-      }
-    }
+    });
+    this.saveChain = run.catch(() => {});
+    return run;
   }
 
   async copyCurrent(): Promise<void> {
@@ -618,12 +693,38 @@ class EditorStore {
   }
 
   async loadImageDataUrl(relPath: string): Promise<string | null> {
-    try {
-      const fc = await call(VaultService.ReadFile(relPath));
-      return fc.kind === "image" ? fc.dataUrl : null;
-    } catch {
-      return null;
+    if (!relPath) return null;
+    const cached = this.imageCache[relPath];
+    if (cached) {
+      const idx = this.imageCacheOrder.indexOf(relPath);
+      if (idx !== -1) this.imageCacheOrder.splice(idx, 1);
+      this.imageCacheOrder.push(relPath);
+      return cached;
     }
+    const pending = this.imageInFlight[relPath];
+    if (pending) return pending;
+    const epoch = this.reloadEpoch;
+    const promise = call(VaultService.ReadFile(relPath))
+      .then((fc) => {
+        if (fc.kind !== "image" || !fc.dataUrl) return null;
+        if (epoch === this.reloadEpoch) {
+          this.imageCache[relPath] = fc.dataUrl;
+          this.imageCacheOrder.push(relPath);
+          while (this.imageCacheOrder.length > MAX_IMAGE_CACHE_ENTRIES) {
+            const oldest = this.imageCacheOrder.shift();
+            if (oldest) delete this.imageCache[oldest];
+          }
+        }
+        return fc.dataUrl;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (this.imageInFlight[relPath] === promise) {
+          delete this.imageInFlight[relPath];
+        }
+      });
+    this.imageInFlight[relPath] = promise;
+    return promise;
   }
 
   private scheduleSave(): void {

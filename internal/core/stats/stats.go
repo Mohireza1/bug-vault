@@ -331,7 +331,10 @@ func computeBadges(st State) []Badge {
 }
 
 func toSnapshot(st State, newBadges []string, now time.Time) Snapshot {
-	badges := computeBadges(st)
+	return toSnapshotWithBadges(st, computeBadges(st), newBadges, now)
+}
+
+func toSnapshotWithBadges(st State, badges []Badge, newBadges []string, now time.Time) Snapshot {
 	unlocked := 0
 	for _, b := range badges {
 		if b.Unlocked {
@@ -517,7 +520,8 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 		known[id] = true
 	}
 	var newBadges []string
-	for _, b := range computeBadges(st) {
+	badges := computeBadges(st)
+	for _, b := range badges {
 		if b.Unlocked && !known[b.ID] {
 			st.UnlockedBadges = append(st.UnlockedBadges, b.ID)
 			newBadges = append(newBadges, b.ID)
@@ -528,5 +532,5 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 	if err := platform.WriteJSONAtomic(target, st, 0o644); err != nil {
 		return Snapshot{}, fmt.Errorf("save stats: %w", err)
 	}
-	return toSnapshot(st, newBadges, now), nil
+	return toSnapshotWithBadges(st, badges, newBadges, now), nil
 }

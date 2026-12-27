@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import {
     computeCaseHash,
     deriveCaseStatusFromSteps,
     getCaseHistory,
-    isCaseRunStale,
     priorityBadgeClass,
     runStatusDotClass,
     runStatusLabel,
@@ -19,7 +19,7 @@
     type QaseStepStatus,
   } from "../editor/qase";
   import type { BugEntry } from "../editor/bugs";
-  import { extractCaseRef, findBugsForCase, stripCaseRef } from "../editor/caseLinks";
+  import { extractCaseRef, stripCaseRef } from "../editor/caseLinks";
   import { uiStore } from "../state/ui.svelte";
   import { getCaseHistoryAcrossRuns, type TestRun } from "../editor/runs";
   import type { NewRunMode } from "./NewRunModal.svelte";
@@ -27,6 +27,7 @@
 
   interface Props {
     flatCases: QaseFlatCase[];
+    totalCasesCount?: number;
     runMap: QaseRunMap;
     runs?: TestRun[];
     activeRunId?: string | null;
@@ -63,6 +64,7 @@
 
   let {
     flatCases,
+    totalCasesCount,
     runMap,
     runs = [],
     activeRunId = null,
@@ -97,6 +99,8 @@
   let runMenuOpen = $state(false);
   let renamingRunId = $state<string | null>(null);
   let renameDraft = $state("");
+  let renameInputEl = $state<HTMLInputElement | null>(null);
+  const fullCaseTotal = $derived(totalCasesCount ?? flatCases.length);
   const activeRun = $derived(activeRunId ? (runs.find((r) => r.id === activeRunId) ?? null) : null);
   const pushedExternalRefs = $derived(
     Object.entries(activeRun?.externalRefs ?? {}).filter(([, ref]) => Boolean(ref?.pushedAt)),
@@ -108,6 +112,23 @@
   function startRenameRun(run: TestRun): void {
     renamingRunId = run.id;
     renameDraft = run.name;
+    confirmingDeleteRun = false;
+    confirmingClearRun = false;
+    void tick().then(() => {
+      renameInputEl?.focus();
+      renameInputEl?.select();
+    });
+  }
+
+  function handleMenuKeydown(e: KeyboardEvent): void {
+    if (!runMenuOpen || e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (renamingRunId) {
+      renamingRunId = null;
+      return;
+    }
+    runMenuOpen = false;
     confirmingDeleteRun = false;
     confirmingClearRun = false;
   }
@@ -157,10 +178,52 @@
   const retestableCount = $derived(
     totalSummary.failed + totalSummary.blocked + totalSummary.invalid,
   );
+  const caseHashById = $derived.by(() => {
+    const out: Record<number, string> = Object.create(null);
+    for (const item of flatCases) {
+      out[item.tc.id] = computeCaseHash(item.tc);
+    }
+    return out;
+  });
+  const staleCaseIds = $derived.by(() => {
+    const out: Record<number, boolean> = Object.create(null);
+    for (const item of flatCases) {
+      const id = item.tc.id;
+      const st = runMap[id];
+      if (st && st.status !== "untested" && st.caseHash && st.caseHash !== caseHashById[id]) {
+        out[id] = true;
+      }
+    }
+    return out;
+  });
   const modifiedCaseIds = $derived(
-    scopeCases.filter((c) => isCaseRunStale(c.tc, runMap[c.tc.id])).map((c) => c.tc.id),
+    scopeCases.filter((c) => staleCaseIds[c.tc.id]).map((c) => c.tc.id),
   );
   const modifiedCount = $derived(modifiedCaseIds.length);
+
+  interface IndexedBugRow {
+    bugs: { bug: BugEntry; stepPos?: number; displayTitle: string }[];
+    openCount: number;
+  }
+  const bugsByCaseId = $derived.by(() => {
+    const map: Record<number, IndexedBugRow> = Object.create(null);
+    for (const bug of linkedBugs) {
+      const ref = extractCaseRef(bug.title);
+      if (!ref) continue;
+      let entry = map[ref.caseId];
+      if (!entry) {
+        entry = { bugs: [], openCount: 0 };
+        map[ref.caseId] = entry;
+      }
+      entry.bugs.push({
+        bug,
+        stepPos: ref.stepPos,
+        displayTitle: stripCaseRef(bug.title) || bug.title,
+      });
+      if (!bug.done) entry.openCount++;
+    }
+    return map;
+  });
 
   function resetModifiedCases(): void {
     if (modifiedCaseIds.length === 0) return;
@@ -443,6 +506,7 @@
 </script>
 
 <svelte:window
+  onkeydown={handleMenuKeydown}
   onmousemove={handleRunnerMouseMove}
   onmouseup={stopRunnerResize}
   onblur={stopRunnerResize}
@@ -639,9 +703,9 @@
             {#if isScopedRun}
               <span
                 class="rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent tabular-nums"
-                title="Scoped run: showing {summary.total} of {flatCases.length} cases"
+                title="Scoped run: showing {summary.total} of {fullCaseTotal} cases"
               >
-                {summary.total}/{flatCases.length}
+                {summary.total}/{fullCaseTotal}
               </span>
             {/if}
 
@@ -706,7 +770,7 @@
                     {@const rTotal =
                       r.scopeCaseIds && r.scopeCaseIds.length > 0
                         ? r.scopeCaseIds.length
-                        : flatCases.length}
+                        : fullCaseTotal}
                     {@const isCur = r.id === activeRunId}
                     {#if renamingRunId === r.id}
                       <form
@@ -717,6 +781,7 @@
                         class="flex items-center gap-1 px-1.5 py-1"
                       >
                         <input
+                          bind:this={renameInputEl}
                           bind:value={renameDraft}
                           dir="auto"
                           aria-label="Run name"
@@ -976,6 +1041,7 @@
                 {@const isExpanded = !!expandedPreview[tc.id]}
                 {@const isActiveInRunner = runnerCaseId === tc.id}
                 {@const steps = tc.steps ?? []}
+                {@const rowBugData = linkedBugFile ? bugsByCaseId[tc.id] : undefined}
                 <div
                   class="transition-colors {isActiveInRunner
                     ? 'bg-accent/10'
@@ -1017,39 +1083,37 @@
                     </button>
 
                     <div class="flex shrink-0 items-center gap-1.5">
-                      {#if linkedBugFile}
-                        {@const rowBugs = findBugsForCase(linkedBugs, tc.id)}
-                        {#if rowBugs.length > 0}
-                          {@const openRowBugs = rowBugs.filter((b) => !b.done).length}
-                          <button
-                            type="button"
-                            onclick={(e) => {
-                              e.stopPropagation();
-                              onOpenLinkedBug?.(tc.id);
-                            }}
-                            title="{openRowBugs > 0
-                              ? `${openRowBugs} open`
-                              : `All ${rowBugs.length} closed`} linked bug{rowBugs.length === 1
-                              ? ''
-                              : 's'} in {linkedBugFile}"
-                            aria-label="{rowBugs.length} linked bug{rowBugs.length === 1
-                              ? ''
-                              : 's'}"
-                            class="inline-flex h-5 items-center gap-1 rounded border px-1.5 font-mono text-[10px] transition-colors {openRowBugs >
-                            0
-                              ? 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'
-                              : 'border-h2/35 bg-h2/10 text-h2 hover:bg-h2/20'}"
-                          >
-                            <span
-                              class="h-1.5 w-1.5 rounded-full {openRowBugs > 0
-                                ? 'bg-danger'
-                                : 'bg-h2'}"
-                            ></span>
-                            {openRowBugs}/{rowBugs.length}
-                          </button>
-                        {/if}
+                      {#if rowBugData && rowBugData.bugs.length > 0}
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            onOpenLinkedBug?.(tc.id);
+                          }}
+                          title="{rowBugData.openCount > 0
+                            ? `${rowBugData.openCount} open`
+                            : `All ${rowBugData.bugs.length} closed`} linked bug{rowBugData.bugs
+                            .length === 1
+                            ? ''
+                            : 's'} in {linkedBugFile}"
+                          aria-label="{rowBugData.bugs.length} linked bug{rowBugData.bugs.length ===
+                          1
+                            ? ''
+                            : 's'}"
+                          class="inline-flex h-5 items-center gap-1 rounded border px-1.5 font-mono text-[10px] transition-colors {rowBugData.openCount >
+                          0
+                            ? 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20'
+                            : 'border-h2/35 bg-h2/10 text-h2 hover:bg-h2/20'}"
+                        >
+                          <span
+                            class="h-1.5 w-1.5 rounded-full {rowBugData.openCount > 0
+                              ? 'bg-danger'
+                              : 'bg-h2'}"
+                          ></span>
+                          {rowBugData.openCount}/{rowBugData.bugs.length}
+                        </button>
                       {/if}
-                      {#if isCaseRunStale(tc, runMap[tc.id])}
+                      {#if staleCaseIds[tc.id]}
                         <span
                           class="rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-[10px] font-medium text-h3"
                           title="Case was modified after this result was recorded — re-run to verify"
@@ -1127,50 +1191,46 @@
                     </div>
                   </div>
 
-                  {#if linkedBugFile}
-                    {@const inlineBugs = findBugsForCase(linkedBugs, tc.id)}
-                    {#if inlineBugs.length > 0}
-                      <ul class="space-y-1 border-t border-border/50 bg-bg/35 py-2 pr-3 pl-9">
-                        {#each inlineBugs as bug (bug.id)}
-                          {@const ref = extractCaseRef(bug.title)}
-                          {@const displayTitle = stripCaseRef(bug.title) || bug.title}
-                          <li>
-                            <button
-                              type="button"
-                              disabled={!onOpenLinkedBug}
-                              onclick={() => onOpenLinkedBug?.(tc.id)}
-                              title="Open in {linkedBugFile}"
-                              class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/50 px-2 py-1 text-left text-[11.5px] transition-colors enabled:hover:border-accent/40 enabled:hover:bg-hover disabled:cursor-default"
-                            >
+                  {#if rowBugData && rowBugData.bugs.length > 0}
+                    <ul class="space-y-1 border-t border-border/50 bg-bg/35 py-2 pr-3 pl-9">
+                      {#each rowBugData.bugs as entry (entry.bug.id)}
+                        {@const bug = entry.bug}
+                        <li>
+                          <button
+                            type="button"
+                            disabled={!onOpenLinkedBug}
+                            onclick={() => onOpenLinkedBug?.(tc.id)}
+                            title="Open in {linkedBugFile}"
+                            class="flex w-full items-center gap-2 rounded border border-border/60 bg-surface/50 px-2 py-1 text-left text-[11.5px] transition-colors enabled:hover:border-accent/40 enabled:hover:bg-hover disabled:cursor-default"
+                          >
+                            <span
+                              class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done
+                                ? 'bg-h2'
+                                : 'bg-danger'}"
+                              aria-label={bug.done ? "Closed" : "Open"}
+                            ></span>
+                            {#if entry.stepPos !== undefined}
                               <span
-                                class="h-1.5 w-1.5 shrink-0 rounded-full {bug.done
-                                  ? 'bg-h2'
-                                  : 'bg-danger'}"
-                                aria-label={bug.done ? "Closed" : "Open"}
-                              ></span>
-                              {#if ref?.stepPos !== undefined}
-                                <span
-                                  class="shrink-0 rounded border border-border bg-bg px-1 py-0.5 font-mono text-[9.5px] text-muted"
-                                >
-                                  S{ref.stepPos}
-                                </span>
-                              {/if}
-                              <span
-                                dir="auto"
-                                class="min-w-0 flex-1 truncate {bug.done
-                                  ? 'text-subtle line-through'
-                                  : 'text-text'}"
+                                class="shrink-0 rounded border border-border bg-bg px-1 py-0.5 font-mono text-[9.5px] text-muted"
                               >
-                                {displayTitle}
+                                S{entry.stepPos}
                               </span>
-                              <span class="shrink-0 font-mono text-[10px] text-subtle uppercase">
-                                {bug.priority}
-                              </span>
-                            </button>
-                          </li>
-                        {/each}
-                      </ul>
-                    {/if}
+                            {/if}
+                            <span
+                              dir="auto"
+                              class="min-w-0 flex-1 truncate {bug.done
+                                ? 'text-subtle line-through'
+                                : 'text-text'}"
+                            >
+                              {entry.displayTitle}
+                            </span>
+                            <span class="shrink-0 font-mono text-[10px] text-subtle uppercase">
+                              {bug.priority}
+                            </span>
+                          </button>
+                        </li>
+                      {/each}
+                    </ul>
                   {/if}
 
                   <!-- Expanded Inline Steps Preview -->

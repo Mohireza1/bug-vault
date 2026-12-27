@@ -117,25 +117,38 @@ func Available() bool {
 	return err == nil
 }
 
-var urlCredsRe = regexp.MustCompile(`(https?://)[^@\s/]+@`)
+var (
+	urlCredsRe     = regexp.MustCompile(`(https?://)[^@\s/]+@`)
+	gitBaseEnvOnce sync.Once
+	gitBaseEnv     []string
+)
 
 func sanitizedGitEnv(extra ...string) []string {
-	base := os.Environ()
-	env := make([]string, 0, len(base)+len(extra)+2)
-	for _, kv := range base {
-		k, _, _ := strings.Cut(kv, "=")
-		switch strings.ToUpper(k) {
-		case "GIT_CURL_VERBOSE", "GIT_TRACE_CURL", "GIT_TRACE", "GIT_CONFIG_COUNT":
-			continue
+	gitBaseEnvOnce.Do(func() {
+		base := os.Environ()
+		env := make([]string, 0, len(base)+2)
+		for _, kv := range base {
+			k, _, _ := strings.Cut(kv, "=")
+			upper := strings.ToUpper(k)
+			switch upper {
+			case "GIT_CURL_VERBOSE", "GIT_TRACE_CURL", "GIT_TRACE", "GIT_CONFIG_COUNT":
+				continue
+			}
+			if strings.HasPrefix(upper, "GIT_CONFIG_KEY_") || strings.HasPrefix(upper, "GIT_CONFIG_VALUE_") {
+				continue
+			}
+			env = append(env, kv)
 		}
-		if strings.HasPrefix(strings.ToUpper(k), "GIT_CONFIG_KEY_") || strings.HasPrefix(strings.ToUpper(k), "GIT_CONFIG_VALUE_") {
-			continue
-		}
-		env = append(env, kv)
+		env = append(env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+		gitBaseEnv = env
+	})
+	if len(extra) == 0 {
+		return gitBaseEnv
 	}
-	env = append(env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	env = append(env, extra...)
-	return env
+	out := make([]string, len(gitBaseEnv)+len(extra))
+	copy(out, gitBaseEnv)
+	copy(out[len(gitBaseEnv):], extra)
+	return out
 }
 
 func runGitEnv(ctx context.Context, dir string, extraEnv []string, args ...string) (string, string, error) {

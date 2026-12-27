@@ -269,13 +269,8 @@
             dir="auto"
             oninput={(e) => {
               const val = (e.currentTarget as HTMLInputElement).value;
-              if (!val.trim()) {
-                nameEdited = false;
-                nameValue = "";
-              } else {
-                nameEdited = true;
-                nameValue = val;
-              }
+              nameEdited = true;
+              nameValue = val;
             }}
             placeholder={defaultName}
             class="h-8 w-full rounded border border-border bg-bg px-2.5 text-[12.5px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
@@ -450,7 +445,7 @@
 
           <!-- Source-run-based options -->
           {#if activeSourceRun}
-            {#if availableRuns.length > 1 && (mode === "retest" || mode === "clone")}
+            {#if availableRuns.length > 1}
               <label class="flex items-center gap-2 pl-1 text-[11.5px] text-muted">
                 <span class="shrink-0">From run:</span>
                 <select

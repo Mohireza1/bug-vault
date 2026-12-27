@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { editorStore } from "../state/editor.svelte";
 
   interface Props {
@@ -57,7 +56,8 @@
     }
   }
 
-  onMount(() => {
+  $effect(() => {
+    if (!previewPath) return;
     // Capture phase ensures lightbox Escape always runs before parent popovers/panels.
     window.addEventListener("keydown", handleKeydown, true);
     return () => {

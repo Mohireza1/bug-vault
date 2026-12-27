@@ -84,7 +84,7 @@
 
   onMount(() => {
     uiStore.apply();
-    vaultStore.setBeforeVaultChange(() => editorStore.saveNow());
+    vaultStore.setBeforeVaultChange(() => editorStore.flushBeforeVaultChange());
     vaultStore.setTabHandlers(
       (oldRel, newRel) => editorStore.handleRename(oldRel, newRel),
       (prefix) => editorStore.closeByPrefix(prefix),

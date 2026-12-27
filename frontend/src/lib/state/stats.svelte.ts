@@ -63,6 +63,7 @@ class StatsStore {
   private badgeTimer: ReturnType<typeof setTimeout> | null = null;
   private levelTimer: ReturnType<typeof setTimeout> | null = null;
   private recordChain: Promise<void> = Promise.resolve();
+  private loadInFlight: Promise<void> | null = null;
 
   get enabled(): boolean {
     return pluginsStore.isEnabled(STATS_PLUGIN_ID);
@@ -70,15 +71,22 @@ class StatsStore {
 
   async load(): Promise<void> {
     if (!this.enabled) return;
+    if (this.loadInFlight) return this.loadInFlight;
     this.loading = true;
     this.error = null;
-    try {
-      this.snapshot = await call(StatsService.GetSnapshot());
-    } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-    } finally {
-      this.loading = false;
-    }
+    const p = call(StatsService.GetSnapshot())
+      .then((snap) => {
+        this.snapshot = snap;
+      })
+      .catch((e) => {
+        this.error = e instanceof Error ? e.message : String(e);
+      })
+      .finally(() => {
+        this.loading = false;
+        this.loadInFlight = null;
+      });
+    this.loadInFlight = p;
+    return p;
   }
 
   async openModal(): Promise<void> {

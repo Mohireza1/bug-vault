@@ -1,10 +1,6 @@
 <script lang="ts">
   import { statsStore } from "../state/stats.svelte";
   import PixelSprite from "./PixelSprite.svelte";
-
-  $effect(() => {
-    void statsStore.load();
-  });
 </script>
 
 <button

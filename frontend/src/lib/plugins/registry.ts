@@ -33,6 +33,7 @@ export interface CaseSyncActionProps {
 
 export interface RunnerViewProps {
   flatCases: QaseFlatCase[];
+  totalCasesCount?: number;
   runMap: QaseRunMap;
   runs?: TestRun[];
   activeRunId?: string | null;

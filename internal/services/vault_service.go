@@ -863,7 +863,7 @@ func PreviewHandler(s *VaultService, next http.Handler) http.Handler {
 		}
 		// Allow sandboxed opaque-origin previews to load ES modules, fonts, and fetch local assets.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		http.ServeFile(w, r, full)
 	})

@@ -42,6 +42,16 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// sharedTransport allows parallel Qase fetches/syncs/uploads to reuse TLS connections.
+var sharedTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	MaxIdleConns:          32,
+	MaxIdleConnsPerHost:   8,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ResponseHeaderTimeout: 20 * time.Second,
+}
+
 // NewClient constructs a Qase API client from a Config.
 func NewClient(cfg Config) (*Client, error) {
 	token := strings.TrimSpace(cfg.Token)
@@ -56,7 +66,8 @@ func NewClient(cfg Config) (*Client, error) {
 		baseURL: baseURL,
 		token:   token,
 		httpClient: &http.Client{
-			Timeout: 20 * time.Second,
+			Timeout:   20 * time.Second,
+			Transport: sharedTransport,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				// Never forward the custom Token header across redirects.
 				return http.ErrUseLastResponse
@@ -286,6 +297,21 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body, out any)
 		}
 		return fmt.Errorf("qase API error (%d): %s", resp.StatusCode, snippet)
 	}
+	if out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return fmt.Errorf("decode qase response: %w", err)
+		}
+		if sc, ok := out.(statusReporter); ok {
+			if st, msg := sc.apiStatus(); st != nil && !*st {
+				trimmed := strings.TrimSpace(msg)
+				if trimmed == "" {
+					trimmed = "Qase API returned status=false"
+				}
+				return errors.New(trimmed)
+			}
+		}
+		return nil
+	}
 	if len(raw) > 0 {
 		var statusCheck struct {
 			Status       *bool  `json:"status"`
@@ -299,12 +325,15 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body, out any)
 			return errors.New(msg)
 		}
 	}
-	if out != nil {
-		if err := json.Unmarshal(raw, out); err != nil {
-			return fmt.Errorf("decode qase response: %w", err)
-		}
-	}
 	return nil
+}
+
+type statusReporter interface {
+	apiStatus() (*bool, string)
+}
+
+func (e *apiEnvelope[T]) apiStatus() (*bool, string) {
+	return &e.Status, e.ErrorMessage
 }
 
 func pageTarget(filtered, total int) int {
@@ -316,21 +345,12 @@ func pageTarget(filtered, total int) int {
 
 // ListProjects fetches all accessible Qase projects.
 func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
-	var all []Project
-	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageLimit {
-		var env apiEnvelope[pagedResult[Project]]
-		q := fmt.Sprintf("/project?limit=%d&offset=%d", pageLimit, offset)
-		if err := c.doJSON(ctx, http.MethodGet, q, nil, &env); err != nil {
-			return nil, err
-		}
-		all = append(all, env.Result.Entities...)
-		target := pageTarget(env.Result.Filtered, env.Result.Total)
-		if len(env.Result.Entities) == 0 || (target > 0 && len(all) >= target) {
-			break
-		}
+	all, err := fetchAllPaged[Project](ctx, c, "/project")
+	if err != nil {
+		return nil, err
 	}
 	if all == nil {
-		all = []Project{}
+		return []Project{}, nil
 	}
 	return all, nil
 }

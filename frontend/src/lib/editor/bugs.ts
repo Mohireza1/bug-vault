@@ -53,10 +53,12 @@ export function formatTimestamp(date: Date = new Date()): string {
 export function compareTimestamps(a: string, b: string): number {
   const norm = (s: string): string => {
     const t = s.trim();
-    // Normalize legacy minute-only timestamps to `:00` seconds so they compare cleanly.
-    return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(t) ? `${t}:00` : t;
+    // Normalize legacy minute-only timestamps (`YYYY-MM-DD HH:mm`, length 16) to `:00` seconds.
+    return t.length === 16 ? `${t}:00` : t;
   };
-  return norm(a).localeCompare(norm(b));
+  const na = norm(a);
+  const nb = norm(b);
+  return na < nb ? -1 : na > nb ? 1 : 0;
 }
 
 function normalizeSeverity(raw: string | undefined): BugSeverity {
