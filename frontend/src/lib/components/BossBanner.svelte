@@ -147,7 +147,7 @@
   >
     <div class="mx-auto flex max-w-3xl items-center gap-3">
       <!-- Boss Sprite Stage -->
-      <div class="relative flex h-12 w-12 shrink-0 items-center justify-center">
+      <div class="relative flex h-14 w-14 shrink-0 items-center justify-center">
         {#if !defeated}
           <div class="boss-aura absolute inset-1 rounded-full" aria-hidden="true"></div>
         {/if}
@@ -164,7 +164,7 @@
                     ? 'boss-slain'
                     : 'boss-idle'}"
           >
-            <BossSprite {boss} size={42} {defeated} />
+            <BossSprite {boss} size={48} {defeated} />
           </div>
         {/key}
 

@@ -1,344 +1,586 @@
 <script module lang="ts">
+  export interface BossPalette {
+    /** Deep silhouette outline */
+    k: string;
+    /** Dark shadow tone */
+    d: string;
+    /** Primary body mid-tone */
+    m: string;
+    /** Bright highlight */
+    h: string;
+    /** Secondary accent (horns, trim, wings, metal) */
+    a: string;
+    /** Glowing eyes / energy core */
+    e: string;
+    /** Pure spark / bone / teeth */
+    w: string;
+  }
+
   export interface BossDef {
     id: string;
     name: string;
     title: string;
     colorClass: string;
     glowColor: string;
+    palette: BossPalette;
     grid: string[];
   }
 
-  // 12 hand-plotted 16x16 pixel-art bosses matching Bug Vault's crisp retro style.
-  // '.' = empty, '1' = primary silhouette, '2' = armor/highlight, '3' = glowing eyes/core.
+  // Mirror a 12-char left half into a 24-char row without creating a seam.
+  function sym(half: string): string {
+    return half + [...half].reverse().join("");
+  }
+
+  // 12 hand-crafted 24x24 multi-color retro RPG pixel-art bosses.
+  // Keys: '.' empty, 'k' outline, 'd' shadow, 'm' mid, 'h' highlight, 'a' accent, 'e' eye/core, 'w' spark/bone.
   export const BOSSES: readonly BossDef[] = [
     {
+      // Horned crimson dragon head with flaring bat wings & glowing amber eyes
       id: "segfault-dragon",
       name: "Segfault",
       title: "Wyrm of 0x0",
       colorClass: "text-danger",
-      glowColor: "var(--color-danger)",
+      glowColor: "#e56b6f",
+      palette: {
+        k: "#1a0a0d",
+        d: "#6e1b26",
+        m: "#b82e3d",
+        h: "#ef5b67",
+        a: "#f5a65b",
+        e: "#ffe46b",
+        w: "#fff6e5",
+      },
       grid: [
-        "..11........11..",
-        ".1211......1121.",
-        ".11211111111211.",
-        "..111222222111..",
-        ".11122111122111.",
-        "1121133113311211",
-        "1211111111111121",
-        ".11121111112111.",
-        "..111122221111..",
-        ".12111233211121.",
-        "1121111221111211",
-        "11.1111111111.11",
-        "...1112112111...",
-        "..111.1111.111..",
-        "..11..1..1..11..",
-        ".11..........11.",
+        sym("...kk......."),
+        sym("..kaak..kkkk"),
+        sym(".kwwaakdmhhh"),
+        sym(".kaawakdmmhh"),
+        sym("..kaakdmmmhh"),
+        sym("...kkdmmhhhh"),
+        sym("..kddmhhheeh"),
+        sym(".kddmhhewweh"),
+        sym("kmmkdmhhheeh"),
+        sym("kmhkmhhhhhhm"),
+        sym("kmmkmmmmmhhh"),
+        sym("kddkmddwwmww"),
+        sym("kk.kdmmdwmmw"),
+        sym("...kdmddddmm"),
+        sym("..kdmmddaaam"),
+        sym(".kdmmkdameam"),
+        sym(".kdmk.kdaaam"),
+        sym("..kk..kdmmdm"),
+        sym("......kdmmhh"),
+        sym(".....kdmhhmd"),
+        sym(".....kddmdmm"),
+        sym("....kddk.kdd"),
+        sym("...kwwk..kww"),
+        sym("...kkkk..kkk"),
       ],
     },
     {
+      // Crowned necromancer lich skull in royal violet robes with glowing cyan eyes
       id: "deadlock-lich",
       name: "Deadlock",
       title: "Mutex Sovereign",
       colorClass: "text-italic",
-      glowColor: "var(--color-italic)",
+      glowColor: "#c792ea",
+      palette: {
+        k: "#110a1a",
+        d: "#3b235a",
+        m: "#6d42a3",
+        h: "#a474df",
+        a: "#f2c14e",
+        e: "#6ef3ff",
+        w: "#f4eefc",
+      },
       grid: [
-        ".....111111.....",
-        "...1122222211...",
-        "..122111111221..",
-        "..111111111111..",
-        ".11122111122111.",
-        ".11133111133111.",
-        ".11111122111111.",
-        "..111111111111..",
-        "...1211221121...",
-        ".11111133111111.",
-        "1121112332111211",
-        "11.1111221111.11",
-        "1..1112112111..1",
-        "...11.1111.11...",
-        "..11..1111..11..",
-        "..1...1..1...1..",
+        sym("......kk..kk"),
+        sym(".....kaakkaa"),
+        sym("....kawwaawa"),
+        sym("...kaaaaaaaa"),
+        sym("...kddmmhhhh"),
+        sym("..kdmhwwwwww"),
+        sym("..kdwwwwwwww"),
+        sym("..kdwwkkeeww"),
+        sym("..kdwwkeeeee"),
+        sym("..kdwwwkwwww"),
+        sym("...kdwwwwwkw"),
+        sym("..k.kdwwwwww"),
+        sym(".kaakkdwwkww"),
+        sym(".kddkmmmmmmm"),
+        sym("kdakmmhaaaam"),
+        sym("kaakmhhaddam"),
+        sym("kddkmhdameem"),
+        sym(".kkdmmhaddam"),
+        sym("..kdmhhhaaam"),
+        sym("..kdmhhhhhhm"),
+        sym("...kdmmhhmdm"),
+        sym("...kdmmddmmm"),
+        sym("..kdmmmdmmdd"),
+        sym("..kkkkkkkkkk"),
       ],
     },
     {
+      // Twin-headed armored sapphire hydra dragon
       id: "race-hydra",
       name: "Race Hydra",
       title: "Twin-Thread Terror",
       colorClass: "text-h1",
-      glowColor: "var(--color-h1)",
+      glowColor: "#82cfff",
+      palette: {
+        k: "#081421",
+        d: "#15446b",
+        m: "#2a7cb5",
+        h: "#6ec6ff",
+        a: "#ff6b6b",
+        e: "#ffe066",
+        w: "#eef9ff",
+      },
       grid: [
-        ".1111......1111.",
-        "122211....112221",
-        "113321....123311",
-        "111111.11.111111",
-        ".11211122111211.",
-        "..111113311111..",
-        "...1112222111...",
-        "...1111111111...",
-        "..121112211121..",
-        ".11211233211211.",
-        ".11111122111111.",
-        "..111111111111..",
-        ".111111..111111.",
-        ".11211....11211.",
-        "11111......11111",
-        "11............11",
+        sym(".kkkkk......"),
+        sym("kmmhhhkk...."),
+        sym("kmheeemk...."),
+        sym("kmhhwmmk...."),
+        sym("kmwmmmk..kk."),
+        sym(".kmmkaakkmmk"),
+        sym("..kddkk.khhk"),
+        sym("..kmmmk.kmmk"),
+        sym("..kmmhhkmhhk"),
+        sym("...kmmhhmhhm"),
+        sym("...kdmmhhhhm"),
+        sym("..kdmmhhmmhm"),
+        sym(".kdmmhhmwwhm"),
+        sym(".kdmmhmdwwmm"),
+        sym("kdmhhmmdeemm"),
+        sym("kdmmhmdmwwmm"),
+        sym("kddmmmdmhhmm"),
+        sym(".kddmmmdmmmm"),
+        sym("..kddmmddmmm"),
+        sym("..kdmmhmddmm"),
+        sym(".kdmmhhmkdmm"),
+        sym(".kddmmdk.kdd"),
+        sym("..kdddk..kdd"),
+        sym("..kkkk...kkk"),
       ],
     },
     {
+      // Towering golden-bronze runic golem with glowing visor & chest core
       id: "stack-golem",
       name: "Stack Golem",
       title: "Overflow Colossus",
       colorClass: "text-h3",
-      glowColor: "var(--color-h3)",
+      glowColor: "#f5c97a",
+      palette: {
+        k: "#171109",
+        d: "#5c4223",
+        m: "#9c723a",
+        h: "#d9a962",
+        a: "#ff7847",
+        e: "#ffe875",
+        w: "#fff4d9",
+      },
       grid: [
-        "...1111111111...",
-        "..122222222221..",
-        ".11211111111211.",
-        ".11113311331111.",
-        ".11111122111111.",
-        "1112222222222111",
-        "1221111111111221",
-        "1211122332211121",
-        "1211123333211121",
-        "1211122332211121",
-        "1111111111111111",
-        "..112211112211..",
-        "..11221..12211..",
-        "..11111..11111..",
-        ".112211..112211.",
-        ".111111..111111.",
+        sym(".....kkkkkkk"),
+        sym("....khhhhhhm"),
+        sym("...khhhhhhmm"),
+        sym("..kddkkkkkkk"),
+        sym("khhhkkddeeee"),
+        sym("khhmkkddeewe"),
+        sym("kmmddkddmmmm"),
+        sym("kddkkkddmhhh"),
+        sym(".kddmhhhhhhh"),
+        sym("kdmhhmmaaamm"),
+        sym("kdmhmdakeeea"),
+        sym("kdmhmdakeewe"),
+        sym("kddmhdakeeea"),
+        sym(".kddmmmaaaam"),
+        sym("kddkmmhhhhmm"),
+        sym("kmdkddmmhhmm"),
+        sym("kmwkddmmmmmm"),
+        sym("kwwkdmhhhmdm"),
+        sym("kkkkdmmmmmdm"),
+        sym("...kdmmmmmdm"),
+        sym("...kdmmhhmdm"),
+        sym("..kdmmmddmmm"),
+        sym("..kdddk..kdd"),
+        sym("..kkkk...kkk"),
       ],
     },
     {
+      // Hooded indigo void phantom with glowing cyan eyes & swirling void core
       id: "null-wraith",
       name: "Null Wraith",
       title: "Pointer Phantom",
       colorClass: "text-accent",
-      glowColor: "var(--color-accent)",
+      glowColor: "#7da2f7",
+      palette: {
+        k: "#090c17",
+        d: "#1d2747",
+        m: "#374c82",
+        h: "#6989d6",
+        a: "#9ec5ff",
+        e: "#6ef7ff",
+        w: "#f0f7ff",
+      },
       grid: [
-        ".....111111.....",
-        "...1122222211...",
-        "..122111111221..",
-        ".12111111111121.",
-        ".11113311331111.",
-        ".11113311331111.",
-        ".11111111111111.",
-        "1112111331112111",
-        "1211112332111121",
-        "1111111221111111",
-        ".11111111111111.",
-        ".11211111111211.",
-        ".11.11122111.11.",
-        ".1..11.11.11..1.",
-        "....1..11..1....",
-        ".......1........",
+        sym("......kkkkkk"),
+        sym(".....kdhhhhh"),
+        sym("....kdhhmhhh"),
+        sym("...kdhhddddd"),
+        sym("..kdmdkkdddd"),
+        sym("..kdmkdddddd"),
+        sym("..kdmkddeeed"),
+        sym("..kdmkddewed"),
+        sym("..kdmkddkkdd"),
+        sym(".kdmdmkddddd"),
+        sym("kdmhmdkmmaaa"),
+        sym("kmhmdkdaaewa"),
+        sym("kwwdkdaweewa"),
+        sym("kdddkdaaaewa"),
+        sym(".kdkkdmmaaaa"),
+        sym("..k.kdmmmmmm"),
+        sym("....kdmmhhhh"),
+        sym("...kdmmhhhmm"),
+        sym("...kdmmmhhmm"),
+        sym("..kdmdmdmmmm"),
+        sym("..kddkddmddd"),
+        sym(".kddk.kddkdd"),
+        sym("..k...kk..kk"),
+        sym("............"),
       ],
     },
     {
+      // Cybernetic teal scarab beetle with antennae, 6 legs, glowing crystal shell
       id: "heisenbug",
       name: "Heisenbug",
       title: "Observer's Curse",
       colorClass: "text-code",
-      glowColor: "var(--color-code)",
+      glowColor: "#7fd4ff",
+      palette: {
+        k: "#071319",
+        d: "#124252",
+        m: "#1e7c94",
+        h: "#55c6e0",
+        a: "#c792ea",
+        e: "#fff066",
+        w: "#e8fbff",
+      },
       grid: [
-        "..11...11...11..",
-        "...11.1221.11...",
-        "....11111111....",
-        "..112211112211..",
-        ".12113311331121.",
-        "1111111111111111",
-        "1.122113311221.1",
-        "..111123321111..",
-        "1.112112211211.1",
-        "11.1111111111.11",
-        "..112211112211..",
-        ".11.11111111.11.",
-        "11..11.11.11..11",
-        "....1..11..1....",
-        "...1...11...1...",
-        "................",
+        sym("..kk........"),
+        sym(".kaak..kk..."),
+        sym("..kk..khhk.."),
+        sym("...kk.kaak.."),
+        sym("....kkkmmmmm"),
+        sym("..kkdmmhhhhm"),
+        sym(".kddkdmhhhmm"),
+        sym("kdkkdmheeehm"),
+        sym("kk.kdmheewhm"),
+        sym("...kdmmhhhhm"),
+        sym("kkkdaammhhaa"),
+        sym("kddkdammaaah"),
+        sym(".kkkdmmhhhhh"),
+        sym("..kkdmhheeeh"),
+        sym(".kdkdmhheewe"),
+        sym("kdkkdmhheeeh"),
+        sym("kk.kdaamhhhh"),
+        sym("...kddmmhhhh"),
+        sym(".kk.kddmmmmm"),
+        sym("kdk..kdhhhmm"),
+        sym("kk...kdmmmmd"),
+        sym("......kddddd"),
+        sym(".......kkkkk"),
+        sym("............"),
       ],
     },
     {
+      // Crowned emerald acid slime king with fierce grin & dripping bubbles
       id: "memory-leech",
       name: "Heap Leech",
       title: "Leak Devourer",
       colorClass: "text-h2",
-      glowColor: "var(--color-h2)",
+      glowColor: "#7ee7a8",
+      palette: {
+        k: "#08170e",
+        d: "#175232",
+        m: "#2a9458",
+        h: "#6ee69d",
+        a: "#f5c97a",
+        e: "#ff5c6a",
+        w: "#f0fff5",
+      },
       grid: [
-        "....11111111....",
-        "..112222222211..",
-        ".12111111111121.",
-        "1111331111331111",
-        "1211112222111121",
-        "1111233333321111",
-        "1111231111321111",
-        "1121122222211211",
-        ".11111111111111.",
-        "..112112211211..",
-        ".11111111111111.",
-        "11.1121..1211.11",
-        "1..111....111..1",
-        "...11......11...",
-        "..11........11..",
-        "................",
+        sym("....kk...kk."),
+        sym("...kaakkkaak"),
+        sym("...kaawaaawa"),
+        sym("....kaaaaaaa"),
+        sym("...kdmmmmhhh"),
+        sym("..kdmmhhhhhh"),
+        sym(".kdmmhhwhhhh"),
+        sym("kdmmhmmmmhhh"),
+        sym("kdmmkkeeeemm"),
+        sym("kdmmkkeeewmm"),
+        sym("kdmmhmmmmmmm"),
+        sym("kdmmhkkkkkkk"),
+        sym("kdmhkwwkwwkw"),
+        sym("kdmhkddddddd"),
+        sym("kdmhkwwkwwkw"),
+        sym("kdmmhkkkkkkk"),
+        sym("kdmmhhhhhhhm"),
+        sym("kdmmhhmmmhhm"),
+        sym(".kdmmhhhhhhm"),
+        sym(".kdmmmddddmm"),
+        sym("kdmhdmddmdmh"),
+        sym("kdmmmmddmmmm"),
+        sym(".kkkkk..kkkk"),
+        sym("............"),
       ],
     },
     {
+      // Coiled golden serpent / cobra with flared hood & ruby crest
       id: "infinite-wyrm",
       name: "Loop Wyrm",
       title: "Endlessly Spinning",
       colorClass: "text-bold",
-      glowColor: "var(--color-bold)",
+      glowColor: "#ffcb6b",
+      palette: {
+        k: "#1a1106",
+        d: "#6b4111",
+        m: "#bf7a1f",
+        h: "#f7c45e",
+        a: "#e56b6f",
+        e: "#6ef3ff",
+        w: "#fff9e5",
+      },
       grid: [
-        "..11111..11111..",
-        ".12222111122221.",
-        "1211112112111121",
-        "1113311221133111",
-        "1111111111111111",
-        ".11221133112211.",
-        "..111123321111..",
-        ".11121122112111.",
-        "1211111111111121",
-        "1112211111122111",
-        "1111111111111111",
-        ".11211111111211.",
-        "..111222222111..",
-        "...1111111111...",
-        ".....111111.....",
-        "................",
+        sym("....kkkk...."),
+        sym("...kdhhhk..."),
+        sym("..kdhhhaah.."),
+        sym("..kdhheeeh.."),
+        sym("..kdhheewh.."),
+        sym("..kdhhhhhh.."),
+        sym(".kdmmwwmmhh."),
+        sym("kdmmhhhmmhhm"),
+        sym("kdmhhmmhhmhh"),
+        sym("kdhhmddmhhmd"),
+        sym(".kdmhmddmhhm"),
+        sym("..kdmmddmmhm"),
+        sym("...kdmmmmhhh"),
+        sym("..kdmmhhhhhm"),
+        sym(".kdmmhhddhhm"),
+        sym("kdmmhmd..mdm"),
+        sym("kdhhmmd..mdm"),
+        sym("kdhmmhhmmhhm"),
+        sym("kdmhhhmmhhhm"),
+        sym(".kdmhhhhhhmm"),
+        sym("..kdmmmmmmdd"),
+        sym("...kdddddd.."),
+        sym("....kkkkk..."),
+        sym("............"),
       ],
     },
     {
+      // Mischievous violet horned demon imp with bat wings & glowing emerald core
       id: "flaky-imp",
       name: "Flaky Imp",
       title: "Green on Retry",
       colorClass: "text-quote",
-      glowColor: "var(--color-quote)",
+      glowColor: "#a78bfa",
+      palette: {
+        k: "#120a1f",
+        d: "#3e266e",
+        m: "#7048c4",
+        h: "#ab8bf7",
+        a: "#7ee7a8",
+        e: "#ffe46b",
+        w: "#f6f2ff",
+      },
       grid: [
-        ".11..........11.",
-        "1211........1121",
-        "1121111111111211",
-        ".11222222222211.",
-        "..111111111111..",
-        "..113311113311..",
-        ".11111122111111.",
-        ".11211333311211.",
-        "..111111111111..",
-        ".11221122112211.",
-        "1111112332111111",
-        "11.1111221111.11",
-        "...1111111111...",
-        "..111.1111.111..",
-        "..11..1..1..11..",
-        "................",
+        sym("..kk........"),
+        sym(".kwwk......."),
+        sym(".kwwak..kkkk"),
+        sym("..kaak.khhhh"),
+        sym("..kddakmhhhh"),
+        sym("...kddkmhhmm"),
+        sym("..kdmhhhmmhh"),
+        sym(".kdmmhhkeeeh"),
+        sym(".kdmmhhkewwh"),
+        sym(".kdmhhhhmmhh"),
+        sym("..kdmmmwwwww"),
+        sym("kk.kdmmkwwkw"),
+        sym("kdkkdmhhhhhm"),
+        sym("khkkdmmmmmmm"),
+        sym(".kkkdmaaaaam"),
+        sym("..kdmkaeeeam"),
+        sym("..kdmkaeweam"),
+        sym("...kdkaaaaam"),
+        sym("...kddmhhhhm"),
+        sym("..kdmmmdmmmm"),
+        sym("..kdmhdkddmm"),
+        sym("..kddk..kddm"),
+        sym(".khhk...khhh"),
+        sym(".kkkk...kkkk"),
       ],
     },
     {
+      // Dark hooded skeleton reaper wielding a gleaming curved scythe
       id: "cron-reaper",
       name: "Cron Reaper",
       title: "Midnight Scythe",
       colorClass: "text-danger",
-      glowColor: "var(--color-danger)",
+      glowColor: "#e56b6f",
+      palette: {
+        k: "#0e0c12",
+        d: "#2e2838",
+        m: "#534866",
+        h: "#8b7da3",
+        a: "#d5dce6",
+        e: "#ff5c6a",
+        w: "#ffffff",
+      },
       grid: [
-        "1111111111......",
-        "122222221111....",
-        "111....112211...",
-        "......11111121..",
-        "......11331111..",
-        "......11111111..",
-        ".....111221111..",
-        "....1112332111..",
-        "...11111221111..",
-        "..111111111111..",
-        ".11..112112111..",
-        "11...11111111...",
-        ".....11.11.11...",
-        "....11..11..11..",
-        "....1...11...1..",
-        "................",
+        "....kkkkkk....kkkkkkkk..",
+        "...kdhhmmhk.kkwwwwaaaak.",
+        "..kdhhmmddkkaawwaaadddk.",
+        "..kdhddddddkwwaaakkkkk..",
+        "..kdhkwwkwkkaaakk.......",
+        "..kdhkwkeek.kdak........",
+        "..kdhkwwwwk.kdak........",
+        "..kdhdkkwkk.kdak........",
+        "...kdhmwmmk.kdak........",
+        "..kdhhmwwmk.kdak........",
+        ".kdhhmmeemk.kdak........",
+        ".kdhdmmeemk.kdak........",
+        "kdhhdmmmmmk.kdak........",
+        "kdhddkmmddk.kdak........",
+        "kddk.kdhddk.kdak........",
+        ".kk..kdhmdk.kdak........",
+        ".....kdhmdk.kdak........",
+        "....kdhhmdk.kdak........",
+        "....kdhhmdk.kdak........",
+        "...kdhhmmdk.kdak........",
+        "...kddmmdmk.kdak........",
+        "..kddmddmddk.kk.........",
+        "..kddk.kddk.............",
+        "..kkk...kkk.............",
       ],
     },
     {
+      // Spectral ice-blue horned knight ghost with glowing crimson visor
       id: "ghost-regression",
       name: "Regression",
       title: "Once Fixed Shade",
       colorClass: "text-h1",
-      glowColor: "var(--color-h1)",
+      glowColor: "#82cfff",
+      palette: {
+        k: "#08121a",
+        d: "#1c3d54",
+        m: "#3c7da6",
+        h: "#8cd4fa",
+        a: "#f5c97a",
+        e: "#ff6b6b",
+        w: "#f2fbff",
+      },
       grid: [
-        "....11111111....",
-        "..112222222211..",
-        ".12111111111121.",
-        ".11113311331111.",
-        ".11113311331111.",
-        "1111111111111111",
-        "1211112222111121",
-        "1111123333211111",
-        "1111112222111111",
-        ".11111111111111.",
-        ".11211111111211.",
-        ".11111111111111.",
-        ".111.112211.111.",
-        ".11..11..11..11.",
-        ".1...1....1...1.",
-        "................",
+        sym("..kk........"),
+        sym(".kaak..kkkkk"),
+        sym(".kwaakkhhhhh"),
+        sym("..kwwkhhhhhm"),
+        sym("..kdhhmhhmmm"),
+        sym(".kdhhmhhmhmm"),
+        sym(".kdhkddddddd"),
+        sym(".kdhkdeeeeee"),
+        sym(".kdhkdeweeee"),
+        sym(".kdhkddddddd"),
+        sym("kkdhkmmhhhmm"),
+        sym("khdmkddaaaad"),
+        sym("kdhmkdawwawd"),
+        sym("kdmhkddaaaad"),
+        sym(".kdkkdmhhhhm"),
+        sym("..k.kdmmhhhh"),
+        sym("...kdmmhhhmm"),
+        sym("...kdmmmhhmm"),
+        sym("..kdmdmhmmdm"),
+        sym("..kdmmddmdmm"),
+        sym(".kdmhdkddkdd"),
+        sym(".kddk.kdk.kk"),
+        sym("..k...k.k..."),
+        sym("............"),
       ],
     },
     {
+      // Fierce coral-red crowned kraken octopus with sweeping tentacles
       id: "cors-kraken",
       name: "CORS Kraken",
       title: "Origin Blocker",
       colorClass: "text-h3",
-      glowColor: "var(--color-h3)",
+      glowColor: "#f78c6c",
+      palette: {
+        k: "#170a09",
+        d: "#59221d",
+        m: "#a64035",
+        h: "#e87868",
+        a: "#f2c14e",
+        e: "#ffe866",
+        w: "#fff4ed",
+      },
       grid: [
-        ".....111111.....",
-        "...1122222211...",
-        "..122111111221..",
-        ".12111111111121.",
-        ".11133111133111.",
-        ".11111122111111.",
-        ".11112333321111.",
-        "..111112211111..",
-        ".11111111111111.",
-        "1121121111211211",
-        "11.1111221111.11",
-        "1..1111111111..1",
-        "...11.1111.11...",
-        "..11..11.11..11.",
-        ".11...1...1...11",
-        "................",
+        sym(".....kk..kk."),
+        sym("....kaakkaak"),
+        sym("...kawwaaawa"),
+        sym("..kddaaaaaaa"),
+        sym(".kdhhhhhmmmm"),
+        sym(".kdhhmhhhhhm"),
+        sym(".kdhhmhhhhhm"),
+        sym("..kdmmheeeeh"),
+        sym("..kdmmhewwhh"),
+        sym("..kdmmhhhhhh"),
+        sym("...kdmmhhhmm"),
+        sym("kk.kdmmddmmm"),
+        sym("kdkkdmmwwmmm"),
+        sym("kmkkdmmddmmm"),
+        sym(".kmdmmhhhmmm"),
+        sym("..kmmmddmmmm"),
+        sym(".kmdkdmmdkmm"),
+        sym("kmdk.kddk.km"),
+        sym("kdk..kmdk.kd"),
+        sym("kmk..kdk..kk"),
+        sym(".k..kmdk...."),
+        sym("....kdk....."),
+        sym("....kk......"),
+        sym("............"),
       ],
     },
   ];
 
-  interface BossPaths {
-    primary: string;
-    highlight: string;
-    core: string;
+  interface PathLayer {
+    fill: string;
+    d: string;
   }
 
-  const PATH_CACHE: Record<string, BossPaths> = Object.create(null);
+  const LAYER_CACHE: Record<string, PathLayer[]> = Object.create(null);
 
-  function getBossPaths(boss: BossDef): BossPaths {
-    const cached = PATH_CACHE[boss.id];
+  function getBossLayers(boss: BossDef): PathLayer[] {
+    const cached = LAYER_CACHE[boss.id];
     if (cached) return cached;
-    let primary = "";
-    let highlight = "";
-    let core = "";
+    const buckets: Record<string, string> = Object.create(null);
     for (let y = 0; y < boss.grid.length; y++) {
       const row = boss.grid[y] ?? "";
       for (let x = 0; x < row.length; x++) {
         const ch = row[x];
-        if (ch === "1") primary += `M${x} ${y}h1v1h-1z`;
-        else if (ch === "2") highlight += `M${x} ${y}h1v1h-1z`;
-        else if (ch === "3") core += `M${x} ${y}h1v1h-1z`;
+        if (!ch || ch === ".") continue;
+        buckets[ch] = (buckets[ch] ?? "") + `M${x} ${y}h1v1h-1z`;
       }
     }
-    const built = { primary, highlight, core };
-    PATH_CACHE[boss.id] = built;
-    return built;
+    const order: (keyof BossPalette)[] = ["k", "d", "m", "h", "a", "w", "e"];
+    const layers: PathLayer[] = [];
+    for (const key of order) {
+      const d = buckets[key];
+      if (d) {
+        layers.push({ fill: boss.palette[key], d });
+      }
+    }
+    LAYER_CACHE[boss.id] = layers;
+    return layers;
   }
 
   export function pickBossForPath(relPath: string): BossDef {
@@ -359,25 +601,19 @@
     class?: string;
   }
 
-  let { boss, size = 48, defeated = false, class: className = "" }: Props = $props();
-  let paths = $derived(getBossPaths(boss));
+  let { boss, size = 56, defeated = false, class: className = "" }: Props = $props();
+  let layers = $derived(getBossLayers(boss));
 </script>
 
 <svg
   width={size}
   height={size}
-  viewBox="0 0 16 16"
+  viewBox="0 0 24 24"
   shape-rendering="crispEdges"
-  class="shrink-0 {defeated ? 'text-subtle opacity-45' : boss.colorClass} {className}"
+  class="shrink-0 {defeated ? 'opacity-40 grayscale' : ''} {className}"
   aria-hidden="true"
 >
-  {#if paths.primary}
-    <path d={paths.primary} fill="currentColor" />
-  {/if}
-  {#if paths.highlight}
-    <path d={paths.highlight} fill="currentColor" opacity="0.6" />
-  {/if}
-  {#if paths.core}
-    <path d={paths.core} fill={defeated ? "currentColor" : "var(--color-heading)"} />
-  {/if}
+  {#each layers as layer (layer.fill)}
+    <path d={layer.d} fill={layer.fill} />
+  {/each}
 </svg>
