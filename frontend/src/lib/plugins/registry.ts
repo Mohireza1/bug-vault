@@ -12,6 +12,7 @@ import GitCloneMenuItem from "../components/GitCloneMenuItem.svelte";
 import GitPanel from "../components/GitPanel.svelte";
 import StatsToolbarButton from "../components/StatsToolbarButton.svelte";
 import StatsOverlays from "../components/StatsOverlays.svelte";
+import BossBanner from "../components/BossBanner.svelte";
 import QasePreviewView from "../components/QasePreviewView.svelte";
 import NewRunModal, { type NewRunMode } from "../components/NewRunModal.svelte";
 export type { NewRunMode };
@@ -84,6 +85,11 @@ export interface NewRunModalProps {
   onClose: () => void;
 }
 
+export interface BugBannerProps {
+  relPath: string;
+  bugs: BugEntry[];
+}
+
 export interface PluginUIEntry {
   defaultEnabled?: boolean;
   settingsForm?: Component<PluginSettingsProps>;
@@ -95,6 +101,7 @@ export interface PluginUIEntry {
   overlay?: Component;
   runnerView?: Component<RunnerViewProps>;
   newRunModal?: Component<NewRunModalProps>;
+  bugBanner?: Component<BugBannerProps>;
 }
 
 /**
@@ -121,5 +128,9 @@ export const PLUGIN_UI_REGISTRY: Record<string, PluginUIEntry> = {
   "qa-stats": {
     sidebarFooterAction: StatsToolbarButton,
     overlay: StatsOverlays,
+  },
+  "boss-fight": {
+    defaultEnabled: true,
+    bugBanner: BossBanner,
   },
 };

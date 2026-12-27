@@ -1,0 +1,381 @@
+<script module lang="ts">
+  import type { BugEntry, BugSeverity } from "../editor/bugs";
+
+  const HP_WEIGHT: Record<BugSeverity, number> = {
+    critical: 400,
+    high: 250,
+    medium: 150,
+    low: 100,
+  };
+
+  export function computeBossHP(bugs: readonly BugEntry[]): { current: number; max: number } {
+    let max = 0;
+    let current = 0;
+    for (const b of bugs) {
+      const w = HP_WEIGHT[b.severity] ?? 150;
+      max += w;
+      if (!b.done) current += w;
+    }
+    return { current, max };
+  }
+</script>
+
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import BossSprite, { pickBossForPath } from "./BossSprite.svelte";
+
+  interface Props {
+    relPath: string;
+    bugs: BugEntry[];
+  }
+
+  let { relPath, bugs }: Props = $props();
+
+  interface FloatingNum {
+    id: number;
+    amount: number;
+    kind: "dmg" | "heal";
+  }
+
+  const boss = $derived(pickBossForPath(relPath));
+  const hp = $derived(computeBossHP(bugs));
+  const defeated = $derived(hp.max > 0 && hp.current === 0);
+  const hpPct = $derived(hp.max > 0 ? Math.trunc((hp.current * 100) / hp.max) : 0);
+
+  let trailPct = $state(0);
+  let fx = $state<"idle" | "hit" | "heal" | "slain">("idle");
+  let fxKey = $state(0);
+  let floats = $state<FloatingNum[]>([]);
+  let nextFloatId = 1;
+
+  let prevPath = "";
+  let prevCurrent = -1;
+  let prevDefeated = false;
+  let fxTimer: ReturnType<typeof setTimeout> | null = null;
+  let trailTimer: ReturnType<typeof setTimeout> | null = null;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const floatTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  function spawnFloat(amount: number, kind: "dmg" | "heal"): void {
+    const id = nextFloatId++;
+    floats = [...floats.slice(-4), { id, amount, kind }];
+    const t = setTimeout(() => {
+      floatTimers.delete(t);
+      floats = floats.filter((f) => f.id !== id);
+    }, 950);
+    floatTimers.add(t);
+  }
+
+  function triggerFx(next: "hit" | "heal" | "slain", ms: number): void {
+    fx = next;
+    fxKey++;
+    if (fxTimer) clearTimeout(fxTimer);
+    fxTimer = setTimeout(() => {
+      fx = "idle";
+      fxTimer = null;
+    }, ms);
+  }
+
+  $effect(() => {
+    const curPath = relPath;
+    const curHP = hp.current;
+    const curPct = hpPct;
+    const isDefeated = defeated;
+
+    if (curPath !== prevPath) {
+      prevPath = curPath;
+      prevCurrent = curHP;
+      prevDefeated = isDefeated;
+      trailPct = curPct;
+      fx = "idle";
+      floats = [];
+      return;
+    }
+
+    if (prevCurrent < 0) {
+      prevCurrent = curHP;
+      prevDefeated = isDefeated;
+      trailPct = curPct;
+      return;
+    }
+
+    const delta = curHP - prevCurrent;
+    prevCurrent = curHP;
+
+    if (delta < 0) {
+      spawnFloat(-delta, "dmg");
+      if (isDefeated && !prevDefeated) {
+        triggerFx("slain", 900);
+      } else {
+        triggerFx("hit", 420);
+      }
+      if (trailTimer) clearTimeout(trailTimer);
+      trailTimer = setTimeout(() => {
+        trailPct = curPct;
+        trailTimer = null;
+      }, 280);
+    } else if (delta > 0) {
+      spawnFloat(delta, "heal");
+      triggerFx("heal", 520);
+      trailPct = curPct;
+    } else if (curPct !== trailPct) {
+      trailPct = curPct;
+    }
+
+    prevDefeated = isDefeated;
+  });
+
+  onDestroy(() => {
+    if (fxTimer) clearTimeout(fxTimer);
+    if (trailTimer) clearTimeout(trailTimer);
+    for (const t of floatTimers) clearTimeout(t);
+    floatTimers.clear();
+  });
+</script>
+
+{#if bugs.length > 0}
+  <div
+    class="relative shrink-0 overflow-hidden border-b border-border/60 bg-sidebar/60 px-5 py-2 transition-colors {fx ===
+    'hit'
+      ? 'bg-danger/10'
+      : fx === 'heal'
+        ? 'bg-h2/10'
+        : ''}"
+    style:--boss-glow={boss.glowColor}
+    role="status"
+    aria-label="Boss {boss.name}: {hp.current} of {hp.max} HP"
+  >
+    <div class="mx-auto flex max-w-3xl items-center gap-3">
+      <!-- Boss Sprite Stage -->
+      <div class="relative flex h-12 w-12 shrink-0 items-center justify-center">
+        {#if !defeated}
+          <div class="boss-aura absolute inset-1 rounded-full" aria-hidden="true"></div>
+        {/if}
+
+        {#key fx === "idle" ? "idle" : fxKey}
+          <div
+            class="relative z-10 {defeated && fx !== 'slain'
+              ? ''
+              : fx === 'hit'
+                ? 'boss-hit'
+                : fx === 'heal'
+                  ? 'boss-heal'
+                  : fx === 'slain'
+                    ? 'boss-slain'
+                    : 'boss-idle'}"
+          >
+            <BossSprite {boss} size={42} {defeated} />
+          </div>
+        {/key}
+
+        {#if fx === "slain"}
+          <div class="boss-burst pointer-events-none absolute inset-0" aria-hidden="true"></div>
+        {/if}
+
+        <!-- Floating integer damage / heal numbers -->
+        {#each floats as f (f.id)}
+          <span
+            class="boss-float pointer-events-none absolute top-0 left-1/2 z-20 -translate-x-1/2 font-mono text-[13px] font-bold tabular-nums drop-shadow {f.kind ===
+            'dmg'
+              ? 'text-danger'
+              : 'text-h2'}"
+            aria-hidden="true"
+          >
+            {f.kind === "dmg" ? `-${f.amount}` : `+${f.amount}`}
+          </span>
+        {/each}
+      </div>
+
+      <!-- Boss Info & Integer HP Bar -->
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="flex items-baseline justify-between gap-2">
+          <div class="flex min-w-0 items-baseline gap-2">
+            <span
+              class="truncate text-[12.5px] font-semibold tracking-tight {defeated
+                ? 'text-subtle line-through'
+                : 'text-text'}"
+            >
+              {boss.name}
+            </span>
+            <span class="hidden truncate text-[10.5px] text-subtle sm:inline">{boss.title}</span>
+            {#if defeated}
+              <span
+                class="rounded border border-h2/40 bg-h2/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider text-h2"
+              >
+                SLAIN
+              </span>
+            {/if}
+          </div>
+
+          <span
+            class="shrink-0 font-mono text-[11px] font-medium tabular-nums {defeated
+              ? 'text-h2'
+              : hpPct <= 25
+                ? 'text-danger'
+                : 'text-muted'}"
+          >
+            {hp.current} / {hp.max} HP
+          </span>
+        </div>
+
+        <div
+          class="relative h-2.5 overflow-hidden rounded-sm border border-border bg-bg"
+          role="progressbar"
+          aria-valuenow={hp.current}
+          aria-valuemin={0}
+          aria-valuemax={hp.max}
+        >
+          {#if trailPct > hpPct}
+            <div
+              class="absolute inset-y-0 left-0 bg-h3/75 transition-[width] duration-300 ease-out"
+              style:width="{trailPct}%"
+            ></div>
+          {/if}
+          <div
+            class="relative h-full transition-[width] duration-150 {defeated
+              ? 'bg-h2/50'
+              : fx === 'heal'
+                ? 'bg-h2'
+                : hpPct <= 25
+                  ? 'bg-danger'
+                  : 'bg-danger/85'}"
+            style:width="{hpPct}%"
+          ></div>
+        </div>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .boss-aura {
+    background: radial-gradient(circle, var(--boss-glow) 0%, transparent 72%);
+    opacity: 0.24;
+    animation: boss-pulse 2.8s ease-in-out infinite;
+  }
+
+  .boss-idle {
+    animation: boss-bob 2.6s ease-in-out infinite;
+  }
+
+  .boss-hit {
+    animation: boss-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    filter: brightness(1.8) saturate(1.4) drop-shadow(0 0 6px var(--color-danger));
+  }
+
+  .boss-heal {
+    animation: boss-bounce 0.45s ease-out both;
+    filter: brightness(1.35) drop-shadow(0 0 8px var(--color-h2));
+  }
+
+  .boss-slain {
+    animation: boss-defeat 0.85s ease-out both;
+  }
+
+  .boss-burst {
+    border: 2px solid var(--color-h2);
+    border-radius: 9999px;
+    animation: boss-ring 0.65s ease-out forwards;
+  }
+
+  .boss-float {
+    animation: boss-float-up 0.95s ease-out forwards;
+  }
+
+  @keyframes boss-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
+  }
+
+  @keyframes boss-pulse {
+    0%,
+    100% {
+      opacity: 0.18;
+      transform: scale(0.92);
+    }
+    50% {
+      opacity: 0.34;
+      transform: scale(1.1);
+    }
+  }
+
+  @keyframes boss-shake {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    20% {
+      transform: translateX(-4px) rotate(-3deg);
+    }
+    40% {
+      transform: translateX(4px) rotate(3deg);
+    }
+    60% {
+      transform: translateX(-3px) rotate(-2deg);
+    }
+    80% {
+      transform: translateX(2px) rotate(1deg);
+    }
+  }
+
+  @keyframes boss-bounce {
+    0% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(1.14) translateY(-3px);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes boss-defeat {
+    0% {
+      transform: scale(1);
+      filter: brightness(2.2);
+      opacity: 1;
+    }
+    35% {
+      transform: scale(1.18) rotate(6deg);
+      filter: brightness(1.8);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(0.95);
+      filter: grayscale(1);
+      opacity: 0.45;
+    }
+  }
+
+  @keyframes boss-ring {
+    0% {
+      transform: scale(0.4);
+      opacity: 0.95;
+    }
+    100% {
+      transform: scale(1.5);
+      opacity: 0;
+    }
+  }
+
+  @keyframes boss-float-up {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.85);
+    }
+    18% {
+      opacity: 1;
+      transform: translate(-50%, -6px) scale(1.12);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -26px) scale(1);
+    }
+  }
+</style>

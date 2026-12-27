@@ -22,6 +22,8 @@
     isTestRunnerEnabled,
     syncCaseStatusFromBug,
   } from "../plugins/runnerClient";
+  import { PLUGIN_UI_REGISTRY } from "../plugins/registry";
+  import { pluginsStore } from "../state/plugins.svelte";
   import { editorStore } from "../state/editor.svelte";
   import { emitPluginEvent } from "../plugins/events";
   import { uiStore } from "../state/ui.svelte";
@@ -1584,6 +1586,12 @@
     {/snippet}
 
     {#if totalCount > 0}
+      {#each Object.entries(PLUGIN_UI_REGISTRY) as [pluginId, entry] (pluginId)}
+        {#if entry.bugBanner && pluginsStore.isEnabled(pluginId)}
+          {@const BugBanner = entry.bugBanner}
+          <BugBanner relPath={editorStore.file?.relPath ?? ""} {bugs} />
+        {/if}
+      {/each}
       <div
         class="flex shrink-0 items-center gap-2.5 border-b border-border/60 bg-sidebar/50 px-5 py-1.5 text-[11px]"
       >

@@ -26,6 +26,8 @@ const (
 	IDGit = "git"
 	// IDStats is the identifier of the first-party QA gamification stats plugin.
 	IDStats = "qa-stats"
+	// IDBossFight is the identifier of the first-party bug boss fight plugin.
+	IDBossFight = "boss-fight"
 
 	stateFileName = "plugins.json"
 )
@@ -105,6 +107,18 @@ func Registry() []Descriptor {
 			Capabilities: []string{"streaks", "xp-levels", "badges", "story-quests", "daily-quests", "wrapped", "ship-celebration"},
 			BuiltIn:      true,
 			Configurable: false,
+		},
+		{
+			ID:             IDBossFight,
+			Name:           "Bug Boss Fight",
+			Description:    "Turn each *.bugs.md file into an animated pixel-art boss fight with integer HP, damage and heal animations, and floating numbers.",
+			Version:        "1.0.0",
+			Author:         "Bug Vault",
+			Category:       "gamification",
+			Capabilities:   []string{"boss-sprites", "hp-bar", "combat-fx"},
+			BuiltIn:        true,
+			Configurable:   false,
+			DefaultEnabled: true,
 		},
 	}
 }
