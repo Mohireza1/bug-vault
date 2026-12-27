@@ -70,6 +70,7 @@ export interface Status {
     "repoChangeCount": number;
     "suggestedVaultMsg": string;
     "suggestedRepoMsg": string;
+    "repoVaults": DiscoveredVault[] | null;
 }
 
 /**

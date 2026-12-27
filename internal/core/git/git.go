@@ -51,25 +51,26 @@ type Change struct {
 
 // Status is the full Git snapshot for a vault and its enclosing repository.
 type Status struct {
-	Available         bool     `json:"available"`
-	IsRepo            bool     `json:"isRepo"`
-	VaultPath         string   `json:"vaultPath"`
-	ParentDir         string   `json:"parentDir"`
-	RepoRoot          string   `json:"repoRoot"`
-	RepoName          string   `json:"repoName"`
-	VaultRelPath      string   `json:"vaultRelPath"`
-	IsSharedRepo      bool     `json:"isSharedRepo"`
-	Branch            string   `json:"branch"`
-	RemoteName        string   `json:"remoteName"`
-	RemoteURL         string   `json:"remoteUrl"`
-	HasUpstream       bool     `json:"hasUpstream"`
-	Ahead             int      `json:"ahead"`
-	Behind            int      `json:"behind"`
-	Changes           []Change `json:"changes"`
-	VaultChangeCount  int      `json:"vaultChangeCount"`
-	RepoChangeCount   int      `json:"repoChangeCount"`
-	SuggestedVaultMsg string   `json:"suggestedVaultMsg"`
-	SuggestedRepoMsg  string   `json:"suggestedRepoMsg"`
+	Available         bool              `json:"available"`
+	IsRepo            bool              `json:"isRepo"`
+	VaultPath         string            `json:"vaultPath"`
+	ParentDir         string            `json:"parentDir"`
+	RepoRoot          string            `json:"repoRoot"`
+	RepoName          string            `json:"repoName"`
+	VaultRelPath      string            `json:"vaultRelPath"`
+	IsSharedRepo      bool              `json:"isSharedRepo"`
+	Branch            string            `json:"branch"`
+	RemoteName        string            `json:"remoteName"`
+	RemoteURL         string            `json:"remoteUrl"`
+	HasUpstream       bool              `json:"hasUpstream"`
+	Ahead             int               `json:"ahead"`
+	Behind            int               `json:"behind"`
+	Changes           []Change          `json:"changes"`
+	VaultChangeCount  int               `json:"vaultChangeCount"`
+	RepoChangeCount   int               `json:"repoChangeCount"`
+	SuggestedVaultMsg string            `json:"suggestedVaultMsg"`
+	SuggestedRepoMsg  string            `json:"suggestedRepoMsg"`
+	RepoVaults        []DiscoveredVault `json:"repoVaults"`
 }
 
 // SyncResult summarizes the actions performed by Sync.
@@ -396,10 +397,11 @@ func readRemoteFromConfig(repoRoot, preferredRemote string) (string, string, boo
 func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 	cleanVault := filepath.Clean(vaultPath)
 	st := Status{
-		Available: Available(),
-		VaultPath: cleanVault,
-		ParentDir: filepath.Dir(cleanVault),
-		Changes:   []Change{},
+		Available:  Available(),
+		VaultPath:  cleanVault,
+		ParentDir:  filepath.Dir(cleanVault),
+		Changes:    []Change{},
+		RepoVaults: []DiscoveredVault{},
 	}
 	if !st.Available || cleanVault == "" {
 		return st
@@ -414,6 +416,9 @@ func DetectRepo(ctx context.Context, vaultPath, preferredRemote string) Status {
 	st.RepoName = filepath.Base(repoRoot)
 	st.VaultRelPath = vaultRel
 	st.IsSharedRepo = shared
+	if shared {
+		st.RepoVaults = discoverVaults(repoRoot)
+	}
 
 	// Single read-only git call for branch, upstream, ahead/behind counts, and all file changes.
 	if statusOut, _, sErr := runGit(ctx, repoRoot, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-uall"); sErr == nil {

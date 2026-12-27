@@ -35,6 +35,16 @@
       ? (status.vaultChangeCount ?? 0)
       : (status?.repoChangeCount ?? 0),
   );
+  function normPath(p: string): string {
+    return p.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+  }
+
+  let unregisteredRepoVaults = $derived.by(() => {
+    if (!status?.isSharedRepo || !status.repoVaults?.length) return [];
+    const known = new Set(vaultStore.vaults.map((v) => normPath(v.path)));
+    return status.repoVaults.filter((v) => !known.has(normPath(v.path)));
+  });
+
   let parentFolderName = $derived.by(() => {
     const p = status?.parentDir ?? "";
     const parts = p.split(/[\\/]/).filter(Boolean);
@@ -641,6 +651,33 @@
                   All vaults ({status.repoChangeCount})
                 </button>
               </div>
+            </div>
+          {/if}
+
+          {#if unregisteredRepoVaults.length > 0}
+            <div class="rounded-md border border-accent/40 bg-accent/10">
+              <div
+                class="flex items-center justify-between border-b border-accent/25 px-3 py-1.5 text-[11px] font-medium text-accent"
+              >
+                <span>New vaults in {status.repoName}</span>
+                <span class="font-mono">{unregisteredRepoVaults.length}</span>
+              </div>
+              <ul class="max-h-36 divide-y divide-accent/20 overflow-y-auto">
+                {#each unregisteredRepoVaults as v (v.path)}
+                  <li class="flex items-center justify-between gap-2 px-3 py-1.5 text-[12px]">
+                    <span class="min-w-0 flex-1 truncate font-medium text-text" dir="auto">
+                      {v.name}
+                    </span>
+                    <button
+                      type="button"
+                      onclick={() => void openClonedVault(v.path)}
+                      class="shrink-0 rounded bg-accent px-2.5 py-0.5 text-[11px] font-medium text-bg hover:opacity-90"
+                    >
+                      Open
+                    </button>
+                  </li>
+                {/each}
+              </ul>
             </div>
           {/if}
 
