@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { AppService, call, onFileChanged, type AppInfo, type TreeNode } from "./lib/ipc";
+  import {
+    AppService,
+    call,
+    onFileChanged,
+    onTreeChanged,
+    type AppInfo,
+    type TreeNode,
+  } from "./lib/ipc";
   import { uiStore } from "./lib/state/ui.svelte";
   import { vaultStore } from "./lib/state/vault.svelte";
   import { editorStore } from "./lib/state/editor.svelte";
@@ -85,6 +92,11 @@
     const unsubFileChanged = onFileChanged((ev) => {
       void editorStore.handleExternalChange(ev.relPath, ev.deleted);
     });
+    const unsubTreeChanged = onTreeChanged(() => {
+      if (vaultStore.activePath) {
+        void vaultStore.refreshTree(true);
+      }
+    });
     void Promise.all([
       vaultStore.load(),
       pluginsStore.load(),
@@ -94,6 +106,7 @@
     ]);
     return () => {
       unsubFileChanged();
+      unsubTreeChanged();
     };
   });
 

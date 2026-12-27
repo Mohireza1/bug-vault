@@ -171,6 +171,23 @@ func main() {
 		defer stopWatcher()
 	}
 
+	// Native Windows WindowFocus fallback: WebView2 does not always fire DOM
+	// window.focus when returning from File Explorer, so emit a throttled tree
+	// refresh whenever the window regains OS focus.
+	var focusMu sync.Mutex
+	var lastFocusEmit time.Time
+	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		focusMu.Lock()
+		now := time.Now()
+		if now.Sub(lastFocusEmit) < time.Second {
+			focusMu.Unlock()
+			return
+		}
+		lastFocusEmit = now
+		focusMu.Unlock()
+		app.Event.Emit("vault:tree-changed", nil)
+	})
+
 	if err := app.Run(); err != nil {
 		logger.Error("app exited with error", "err", err)
 		if stopWatcher != nil {

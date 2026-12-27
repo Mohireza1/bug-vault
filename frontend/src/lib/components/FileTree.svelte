@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { onTreeChanged } from "../ipc";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import { editorStore } from "../state/editor.svelte";
@@ -9,31 +8,42 @@
   import FileTreeNode from "./FileTreeNode.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
-  let pendingTreeRefresh = false;
+  let pendingTreeRefresh = $state(false);
+  let lastFocusRefreshAt = 0;
 
   onMount(() => {
     const silentRefresh = (): void => {
       if (document.visibilityState !== "visible") return;
       if (!vaultStore.activePath) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshAt < 1000) return;
+      lastFocusRefreshAt = now;
       if (creatingKind || pendingAction) {
         pendingTreeRefresh = true;
         return;
       }
       void vaultStore.refreshTree(true);
     };
-    const unsubTree = onTreeChanged(() => {
-      if (!vaultStore.activePath) return;
-      if (creatingKind || pendingAction) {
-        pendingTreeRefresh = true;
-        return;
-      }
-      void vaultStore.refreshTree(true);
-    });
     window.addEventListener("focus", silentRefresh);
+    document.addEventListener("visibilitychange", silentRefresh);
     return () => {
-      unsubTree();
       window.removeEventListener("focus", silentRefresh);
+      document.removeEventListener("visibilitychange", silentRefresh);
     };
+  });
+
+  // Safety guard: if pendingAction targeted a node that isn't mounted (e.g. a
+  // collapsed folder or source item), clear it on the next frame so it cannot
+  // permanently block tree refreshes.
+  $effect(() => {
+    if (!pendingAction) return;
+    const action = pendingAction;
+    const id = requestAnimationFrame(() => {
+      if (pendingAction === action) {
+        pendingAction = null;
+      }
+    });
+    return () => cancelAnimationFrame(id);
   });
 
   $effect(() => {

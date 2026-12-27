@@ -131,7 +131,7 @@ func (w *FileWatcher) SetTargets(targets []FileWatchTarget) {
 func (w *FileWatcher) SetTreeRoots(roots []string) {
 	nextDirs := make(map[string]string)
 	hitCap := false
-	for _, r := range roots {
+	for i, r := range roots {
 		r = strings.TrimSpace(r)
 		if r == "" {
 			continue
@@ -141,7 +141,14 @@ func (w *FileWatcher) SetTreeRoots(roots []string) {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		if collectWatchDirs(clean, nextDirs, maxWatchedDirs) {
+		// Active vault (roots[0]) is watched to full depth; linked source roots
+		// match BuildSourceTrees's maxSourceDepth so huge repos cannot starve
+		// the watch cap.
+		maxDepth := -1
+		if i > 0 {
+			maxDepth = maxSourceDepth
+		}
+		if collectWatchDirs(clean, nextDirs, maxWatchedDirs, maxDepth) {
 			hitCap = true
 		}
 	}
@@ -275,9 +282,11 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 		return
 	}
 	cleanPath := filepath.Clean(ev.Name)
+	baseName := filepath.Base(cleanPath)
+	isTempFile := strings.HasPrefix(baseName, ".bv-tmp-")
 	key := normWatchKey(cleanPath)
-	isStruct := ev.Has(fsnotify.Create) || ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)
-	isContent := ev.Has(fsnotify.Write) || isStruct
+	isStruct := !isTempFile && (ev.Has(fsnotify.Create) || ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename))
+	isContent := !isTempFile && (ev.Has(fsnotify.Write) || isStruct)
 
 	var (
 		matchedRel   string
@@ -302,13 +311,15 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 	// Clean up stale directory watch entries when a watched folder is deleted
 	// or renamed away so recreating the same folder path re-registers it.
 	if ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename) {
-		prefix := key + string(os.PathSeparator)
-		for dk, clean := range w.treeDirs {
-			if dk == key || strings.HasPrefix(dk, prefix) {
-				delete(w.treeDirs, dk)
-				if _, ok := w.watchedDirs[dk]; ok {
-					_ = w.fsw.Remove(clean)
-					delete(w.watchedDirs, dk)
+		if _, isDir := w.treeDirs[key]; isDir {
+			prefix := key + string(os.PathSeparator)
+			for dk, clean := range w.treeDirs {
+				if dk == key || strings.HasPrefix(dk, prefix) {
+					delete(w.treeDirs, dk)
+					if _, ok := w.watchedDirs[dk]; ok {
+						_ = w.fsw.Remove(clean)
+						delete(w.watchedDirs, dk)
+					}
 				}
 			}
 		}
@@ -339,7 +350,7 @@ func (w *FileWatcher) handleEvent(ev fsnotify.Event) {
 				return
 			}
 			added := make(map[string]string)
-			hitCap := collectWatchDirs(cleanPath, added, remainingCap)
+			hitCap := collectWatchDirs(cleanPath, added, remainingCap, -1)
 			w.mu.Lock()
 			if w.closed {
 				w.mu.Unlock()
@@ -492,9 +503,9 @@ func (w *FileWatcher) checkFile(relPath string) {
 }
 
 // collectWatchDirs walks root collecting clean dir paths keyed by normWatchKey,
-// skipping ignoredDirNames and stopping once limit entries are collected.
-// Returns true if the limit was reached.
-func collectWatchDirs(root string, out map[string]string, limit int) bool {
+// skipping ignoredDirNames and stopping once limit entries are collected or
+// maxDepth (when >= 0) is exceeded. Returns true if the limit was reached.
+func collectWatchDirs(root string, out map[string]string, limit, maxDepth int) bool {
 	if limit <= 0 {
 		return true
 	}
@@ -508,6 +519,14 @@ func collectWatchDirs(root string, out map[string]string, limit int) bool {
 		}
 		if path != root && isIgnoredDirName(d.Name()) {
 			return filepath.SkipDir
+		}
+		if maxDepth >= 0 && path != root {
+			if rel, rErr := filepath.Rel(root, path); rErr == nil {
+				depth := strings.Count(filepath.ToSlash(rel), "/") + 1
+				if depth >= maxDepth {
+					return filepath.SkipDir
+				}
+			}
 		}
 		clean := filepath.Clean(path)
 		key := normWatchKey(clean)
