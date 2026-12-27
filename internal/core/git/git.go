@@ -607,6 +607,14 @@ func CloneAndDiscover(ctx context.Context, repoURL, targetDir, token string) (Cl
 		return CloneResult{}, fmt.Errorf("%w: destination folder is required", ErrInvalidInput)
 	}
 
+	if existingRoot, _, _, isRepo := FindRepoRoot(ctx, cleanTarget); isRepo {
+		return CloneResult{}, fmt.Errorf(
+			"%w: destination is inside existing Git repository %q — use Pull/Sync instead, or choose a folder outside it",
+			ErrInvalidInput,
+			filepath.Base(existingRoot),
+		)
+	}
+
 	dest := cleanTarget
 	if entries, err := os.ReadDir(cleanTarget); err == nil && len(entries) > 0 {
 		// User picked an existing non-empty folder (e.g. ~/Documents): clone into a named subfolder.
@@ -649,9 +657,13 @@ func discoverVaults(repoRoot string) []DiscoveredVault {
 			continue
 		}
 		if e.IsDir() {
+			subPath := filepath.Join(repoRoot, name)
+			if _, gitErr := os.Stat(filepath.Join(subPath, ".git")); gitErr == nil {
+				continue
+			}
 			subdirs = append(subdirs, DiscoveredVault{
 				Name: name,
-				Path: filepath.Join(repoRoot, name),
+				Path: subPath,
 			})
 		} else if strings.HasSuffix(lower, ".bugs.md") || strings.HasSuffix(lower, ".cases.json") {
 			rootHasVaultFiles = true

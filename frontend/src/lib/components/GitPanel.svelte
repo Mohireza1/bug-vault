@@ -65,10 +65,13 @@
   }
 
   async function pickCloneDir(): Promise<void> {
-    const picked = await vaultStore.pickFolder(
-      "Choose folder for cloned repo",
-      status?.parentDir ?? "",
-    );
+    let startDir = status?.parentDir ?? "";
+    if (status?.isSharedRepo && status.repoRoot) {
+      const cleaned = status.repoRoot.replace(/[\\/]+$/, "");
+      const idx = Math.max(cleaned.lastIndexOf("/"), cleaned.lastIndexOf("\\"));
+      startDir = idx > 0 ? cleaned.slice(0, idx) : "";
+    }
+    const picked = await vaultStore.pickFolder("Choose folder for cloned repo", startDir);
     if (picked) cloneDir = picked;
   }
 

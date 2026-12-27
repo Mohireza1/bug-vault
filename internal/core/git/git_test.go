@@ -188,6 +188,10 @@ func TestCloneRepo(t *testing.T) {
 	if !st.IsRepo {
 		t.Fatalf("expected cloned dir to be a git repo, got %+v", st)
 	}
+	// Refusing to nest a clone inside an existing Git repo prevents duplicate copies.
+	if _, err := CloneAndDiscover(ctx, bareDir, res.RepoRoot, ""); err == nil {
+		t.Fatal("expected error when cloning inside an existing git repo")
+	}
 }
 
 func TestConnectOneStep(t *testing.T) {
