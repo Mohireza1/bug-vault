@@ -549,10 +549,10 @@
   <div class="flex min-h-0 min-w-0 flex-1 flex-col {activeFlatCase ? 'hidden lg:flex' : 'flex'}">
     <!-- Run Progress Summary Bar -->
     <div
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-bg/90 px-5 py-2.5"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/80 bg-bg/90 px-5 py-2.5"
     >
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-        <div class="h-1.5 w-28 overflow-hidden rounded-full bg-surface">
+      <div class="flex min-w-[260px] flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div class="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-surface">
           {#if summary.total > 0}
             <div class="flex h-full w-full">
               {#if summary.passed > 0}
@@ -588,7 +588,7 @@
             </div>
           {/if}
         </div>
-        <span class="font-mono text-[11px] text-muted tabular-nums">
+        <span class="shrink-0 font-mono text-[11px] whitespace-nowrap text-muted tabular-nums">
           {summary.executed}/{summary.total} run
         </span>
         <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
@@ -596,7 +596,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("passed")}
-              class="rounded px-1.5 py-0.5 text-h2 transition-colors hover:bg-h2/10 {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-h2 transition-colors hover:bg-h2/10 {statusFilter ===
               'passed'
                 ? 'bg-h2/15 ring-1 ring-h2/40'
                 : ''}"
@@ -608,7 +608,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("failed")}
-              class="rounded px-1.5 py-0.5 text-danger transition-colors hover:bg-danger/10 {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-danger transition-colors hover:bg-danger/10 {statusFilter ===
               'failed'
                 ? 'bg-danger/15 ring-1 ring-danger/40'
                 : ''}"
@@ -620,7 +620,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("blocked")}
-              class="rounded px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/10 {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-h3 transition-colors hover:bg-h3/10 {statusFilter ===
               'blocked'
                 ? 'bg-h3/15 ring-1 ring-h3/40'
                 : ''}"
@@ -632,7 +632,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("skipped")}
-              class="rounded px-1.5 py-0.5 text-subtle transition-colors hover:bg-hover {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-subtle transition-colors hover:bg-hover {statusFilter ===
               'skipped'
                 ? 'bg-surface ring-1 ring-border'
                 : ''}"
@@ -644,7 +644,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("invalid")}
-              class="rounded px-1.5 py-0.5 text-italic transition-colors hover:bg-italic/10 {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-italic transition-colors hover:bg-italic/10 {statusFilter ===
               'invalid'
                 ? 'bg-italic/15 ring-1 ring-italic/40'
                 : ''}"
@@ -656,7 +656,7 @@
             <button
               type="button"
               onclick={() => toggleStatusPill("untested")}
-              class="rounded px-1.5 py-0.5 text-subtle transition-colors hover:bg-hover hover:text-text {statusFilter ===
+              class="rounded px-1.5 py-0.5 whitespace-nowrap text-subtle transition-colors hover:bg-hover hover:text-text {statusFilter ===
               'untested'
                 ? 'bg-surface ring-1 ring-border'
                 : ''}"
@@ -667,7 +667,7 @@
           {#if modifiedCount > 0}
             {#if confirmingResetModified}
               <span
-                class="inline-flex items-center gap-1 rounded border border-h3/50 bg-h3/15 px-1.5 py-0.5 text-h3"
+                class="inline-flex items-center gap-1 rounded border border-h3/50 bg-h3/15 px-1.5 py-0.5 whitespace-nowrap text-h3"
               >
                 Reset {modifiedCount}?
                 <button
@@ -695,9 +695,9 @@
                 title="Reset {modifiedCount} modified case{modifiedCount === 1
                   ? ''
                   : 's'} back to untested"
-                class="inline-flex items-center gap-1 rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 text-h3 transition-colors hover:bg-h3/20"
+                class="inline-flex items-center gap-1 rounded border border-h3/40 bg-h3/10 px-1.5 py-0.5 whitespace-nowrap text-h3 transition-colors hover:bg-h3/20"
               >
-                <span class="h-1.5 w-1.5 rounded-full bg-h3" aria-hidden="true"></span>
+                <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-h3" aria-hidden="true"></span>
                 {modifiedCount} modified · Reset
               </button>
             {/if}
