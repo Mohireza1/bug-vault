@@ -32,7 +32,24 @@ type LogSnapshot struct {
 
 // AppService exposes general application information and log access to the UI.
 type AppService struct {
-	dataDir string
+	dataDir       string
+	restoreCursor func() bool
+}
+
+// SetCursorRestorer registers the UI-thread callback used by EnsureCursorVisible.
+// Kept as a package-level helper so Wails does not expose it as an RPC method.
+func SetCursorRestorer(s *AppService, fn func() bool) {
+	s.restoreCursor = fn
+}
+
+// EnsureCursorVisible restores the OS mouse cursor if Windows/WebView2 left it
+// stuck invisible after typing. Returns true if the cursor was hidden and had
+// to be restored.
+func (s *AppService) EnsureCursorVisible() bool {
+	if s.restoreCursor != nil {
+		return s.restoreCursor()
+	}
+	return platform.EnsureCursorVisible()
 }
 
 // NewAppService creates an AppService.

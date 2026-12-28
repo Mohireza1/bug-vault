@@ -22,6 +22,15 @@ export function ClearLogs(): $CancellablePromise<void> {
 }
 
 /**
+ * EnsureCursorVisible restores the OS mouse cursor if Windows/WebView2 left it
+ * stuck invisible after typing. Returns true if the cursor was hidden and had
+ * to be restored.
+ */
+export function EnsureCursorVisible(): $CancellablePromise<boolean> {
+    return $Call.ByID(1475869391);
+}
+
+/**
  * GetLogs returns the trailing lines from <dataDir>/logs/bugvault.log.
  */
 export function GetLogs(maxLines: number): $CancellablePromise<$models.LogSnapshot> {

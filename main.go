@@ -105,12 +105,17 @@ func main() {
 		return ignoreDialogCancel(dlg.PromptForSingleSelection())
 	})
 
+	appSvc := services.NewAppServiceWithDataDir(dataDir)
+	services.SetCursorRestorer(appSvc, func() bool {
+		return application.InvokeSyncWithResult(platform.EnsureCursorVisible)
+	})
+
 	app = application.New(application.Options{
 		Name:        "Bug Vault",
 		Description: "Write, organize and share QA bugs",
 		Logger:      logger,
 		Services: []application.Service{
-			application.NewService(services.NewAppServiceWithDataDir(dataDir)),
+			application.NewService(appSvc),
 			application.NewService(vaultSvc),
 			application.NewService(services.NewPluginService(dataDir)),
 			application.NewService(services.NewRunnerService(dataDir)),
@@ -183,6 +188,7 @@ func main() {
 	var focusMu sync.Mutex
 	var lastFocusEmit time.Time
 	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		platform.EnsureCursorVisible()
 		focusMu.Lock()
 		now := time.Now()
 		if now.Sub(lastFocusEmit) < time.Second {

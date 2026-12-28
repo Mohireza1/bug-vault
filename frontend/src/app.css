@@ -103,6 +103,13 @@
     line-height: 1.2;
   }
 
+  /* 1-frame cursor nudge used only when Win32 GetCursorInfo detects a stuck
+     invisible cursor (WebView2 "Hide pointer while typing" bug). */
+  html.bv-cursor-wake,
+  html.bv-cursor-wake * {
+    cursor: pointer !important;
+  }
+
   :focus-visible {
     outline: 1px solid var(--color-accent);
     outline-offset: -1px;

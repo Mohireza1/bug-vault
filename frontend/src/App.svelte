@@ -27,6 +27,29 @@
 
   let info = $state<AppInfo | null>(null);
   let resizing = $state(false);
+  let cursorMayBeHidden = false;
+  let lastCursorCheckAt = 0;
+  let lastMouseX = -1;
+  let lastMouseY = -1;
+
+  function nudgeBlinkCursor(): void {
+    const root = document.documentElement;
+    root.classList.add("bv-cursor-wake");
+    requestAnimationFrame(() => {
+      root.classList.remove("bv-cursor-wake");
+    });
+  }
+
+  function wakeCursorIfHidden(): void {
+    const now = Date.now();
+    if (now - lastCursorCheckAt < 300) return;
+    lastCursorCheckAt = now;
+    void call(AppService.EnsureCursorVisible())
+      .then((wasHidden) => {
+        if (wasHidden) nudgeBlinkCursor();
+      })
+      .catch(() => {});
+  }
 
   function findNode(nodes: TreeNode[], relPath: string): TreeNode | null {
     for (const n of nodes) {
@@ -104,7 +127,12 @@
         .then((i) => (info = i))
         .catch(() => {}),
     ]);
+    const onPointerEnter = (): void => {
+      wakeCursorIfHidden();
+    };
+    document.documentElement.addEventListener("pointerenter", onPointerEnter);
     return () => {
+      document.documentElement.removeEventListener("pointerenter", onPointerEnter);
       unsubFileChanged();
       unsubTreeChanged();
     };
@@ -117,6 +145,19 @@
   }
 
   function handleMouseMove(e: MouseEvent): void {
+    if (cursorMayBeHidden) {
+      if (
+        lastMouseX < 0 ||
+        Math.abs(e.clientX - lastMouseX) >= 2 ||
+        Math.abs(e.clientY - lastMouseY) >= 2
+      ) {
+        cursorMayBeHidden = false;
+        wakeCursorIfHidden();
+      }
+    }
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+
     if (!resizing) return;
     if ((e.buttons & 1) === 0) {
       resizing = false;
@@ -130,6 +171,9 @@
   }
 
   function handleKeydown(e: KeyboardEvent): void {
+    if (e.key !== "Shift" && e.key !== "Control" && e.key !== "Alt" && e.key !== "Meta") {
+      cursorMayBeHidden = true;
+    }
     if (e.key === "F1") {
       e.preventDefault();
       uiStore.openTutorial();
