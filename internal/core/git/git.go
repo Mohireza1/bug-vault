@@ -114,6 +114,9 @@ Thumbs.db
 desktop.ini
 *.swp
 *.tmp
+
+# Local screenshots & attachments
+attachments/
 `
 
 // Available reports whether the git CLI is available on PATH.

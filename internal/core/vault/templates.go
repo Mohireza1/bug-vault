@@ -36,7 +36,7 @@ var builtinTemplates = []templateSpec{
 			"README.md":            "# {{NAME}}\n\nQA bug vault for this project.\n\n- `bugs/tracker.bugs.md` — tracked bugs with severity, priority, and timestamps\n- `bugs/TEMPLATE.md` — standalone bug report template (Markdown + frontmatter)\n- `notes/` — exploratory notes and test plans\n- `attachments/` — pasted screenshots and logs\n",
 			"bugs/tracker.bugs.md": "# {{NAME}} — Bug Tracker\n",
 			"bugs/TEMPLATE.md":     "---\ntitle: \nseverity: medium\npriority: medium\nstatus: open\napp_version: \ntags: []\n---\n\n## Steps to Reproduce\n1. \n\n## Expected\n\n## Actual\n\n## Environment\n- OS: \n- Build/Browser: \n",
-			".gitignore":           ".bugvault/cache/\n*.tmp\n",
+			".gitignore":           "attachments/\n.bugvault/cache/\n*.tmp\n",
 		},
 	},
 	{
@@ -51,7 +51,7 @@ var builtinTemplates = []templateSpec{
 			"bugs/tracker.bugs.md":  "# {{NAME}} — Bug Tracker\n",
 			"bugs/TEMPLATE.md":      "---\ntitle: \nseverity: medium\npriority: medium\nstatus: open\napp_version: \ntags: []\n---\n\n## Steps to Reproduce\n1. \n\n## Expected\n\n## Actual\n\n## Related Test\n",
 			"tests/example.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest.describe('Smoke', () => {\n  test('opens home page @smoke', async ({ page }) => {\n    await page.goto('https://example.com');\n    await expect(page).toHaveTitle(/Example/);\n  });\n});\n",
-			".gitignore":            "node_modules/\ntest-results/\nplaywright-report/\n.bugvault/cache/\n*.tmp\n",
+			".gitignore":            "node_modules/\ntest-results/\nplaywright-report/\nattachments/\n.bugvault/cache/\n*.tmp\n",
 		},
 	},
 	{
@@ -66,7 +66,7 @@ var builtinTemplates = []templateSpec{
 			"bugs/tracker.bugs.md":  "# {{NAME}} — Bug Tracker\n",
 			"bugs/TEMPLATE.md":      "---\ntitle: \nseverity: medium\npriority: medium\nstatus: open\napp_version: \ntags: []\n---\n\n## Steps to Reproduce\n1. \n\n## Expected\n\n## Actual\n\n## Related Test\n",
 			"tests/test_example.py": "from playwright.sync_api import Page, expect\n\n\ndef test_opens_home_page(page: Page) -> None:\n    \"\"\"Verify the home page loads with the expected title.\"\"\"\n    page.goto(\"https://example.com\")\n    expect(page).to_have_title(\"Example Domain\")\n",
-			".gitignore":            "__pycache__/\n.venv/\ntest-results/\n.bugvault/cache/\n*.tmp\n",
+			".gitignore":            "__pycache__/\n.venv/\ntest-results/\nattachments/\n.bugvault/cache/\n*.tmp\n",
 		},
 	},
 	{
@@ -78,7 +78,7 @@ var builtinTemplates = []templateSpec{
 		},
 		files: map[string]string{
 			"README.md":  "# {{NAME}}\n",
-			".gitignore": ".bugvault/cache/\n*.tmp\n",
+			".gitignore": "attachments/\n.bugvault/cache/\n*.tmp\n",
 		},
 	},
 }
