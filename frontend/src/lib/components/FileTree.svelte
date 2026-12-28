@@ -701,7 +701,7 @@ def test_example(page: Page) -> None:
         {
           kind: "action",
           label: "Add to .gitignore",
-          icon: "clear",
+          icon: "ignore",
           onSelect: () => void vaultStore.addToGitignore(targetPath),
         },
         { kind: "separator" },
@@ -791,7 +791,7 @@ def test_example(page: Page) -> None:
       {
         kind: "action",
         label: "Add to .gitignore",
-        icon: "clear",
+        icon: "ignore",
         onSelect: () => void vaultStore.addToGitignore(targetPath),
       },
       { kind: "separator" },

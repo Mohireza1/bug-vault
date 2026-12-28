@@ -32,7 +32,8 @@
     | "rename"
     | "refresh"
     | "trash"
-    | "open";
+    | "open"
+    | "ignore";
 
   export type MenuItem =
     | { kind: "separator" }
@@ -237,6 +238,20 @@
       aria-hidden="true"
     >
       <path d="M4 7V4h16v3M12 4v6M3 21 21 3" />
+    </svg>
+  {:else if name === "ignore"}
+    <svg
+      class="h-3.5 w-3.5 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.6 5.6 12.8 12.8" />
     </svg>
   {:else if name === "heading"}
     <span
