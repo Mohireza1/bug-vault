@@ -259,25 +259,34 @@
     return groups;
   });
 
+  // Always navigate in the exact visual order rendered in groupedSuites.
+  const navList = $derived(groupedSuites.flatMap((g) => g.items));
+
   const activeFlatCase = $derived(
-    runnerCaseId !== null ? (visibleCases.find((c) => c.tc.id === runnerCaseId) ?? null) : null,
+    runnerCaseId !== null
+      ? (navList.find((c) => c.tc.id === runnerCaseId) ??
+          scopeCases.find((c) => c.tc.id === runnerCaseId) ??
+          null)
+      : null,
   );
 
-  // When changing the priority/search filter while the runner is open, jump to
-  // the first matching case instead of closing the runner.
+  // Only auto-jump or close the runner if the open case leaves the run scope
+  // (e.g. deleted or switched to a narrower run). Keep it pinned if it merely
+  // drops out of a statusFilter like "untested" after the user marks its status.
   $effect(() => {
     if (runnerCaseId === null) return;
-    if (visibleCases.length === 0) {
+    if (scopeCases.length === 0) {
       onCloseRunner();
       return;
     }
-    if (!visibleCases.some((c) => c.tc.id === runnerCaseId)) {
-      onOpenRunner(visibleCases[0]!.tc.id);
+    if (!scopeCases.some((c) => c.tc.id === runnerCaseId)) {
+      if (navList.length > 0) {
+        onOpenRunner(navList[0]!.tc.id);
+      } else {
+        onCloseRunner();
+      }
     }
   });
-
-  // Always navigate strictly within visibleCases (the active priority/search filter).
-  const navList = $derived(visibleCases);
 
   const activeNavIndex = $derived(
     runnerCaseId !== null ? navList.findIndex((c) => c.tc.id === runnerCaseId) : -1,
@@ -304,23 +313,32 @@
     return getCaseHistory(runHistory, activeFlatCase.tc.id);
   });
 
-  const nextUntestedCase = $derived.by(() => {
+  function findNextUntested(map: QaseRunMap, excludeId: number | null): QaseFlatCase | null {
     if (navList.length === 0) return null;
-    const startIdx = activeNavIndex >= 0 ? activeNavIndex + 1 : 0;
+    let startIdx = 0;
+    if (activeNavIndex >= 0) {
+      startIdx = (activeNavIndex + 1) % navList.length;
+    } else if (activeFlatCase) {
+      const afterIdx = navList.findIndex((c) => c.index > activeFlatCase.index);
+      startIdx = afterIdx >= 0 ? afterIdx : 0;
+    }
     for (let offset = 0; offset < navList.length; offset++) {
       const candidate = navList[(startIdx + offset) % navList.length]!;
-      const st = runMap[candidate.tc.id]?.status ?? "untested";
-      if (st === "untested" && candidate.tc.id !== runnerCaseId) return candidate;
+      const st = map[candidate.tc.id]?.status ?? "untested";
+      if (st === "untested" && candidate.tc.id !== excludeId) return candidate;
     }
     return null;
-  });
+  }
+
+  const nextUntestedCase = $derived(findNextUntested(runMap, runnerCaseId));
 
   function togglePreview(id: number): void {
     expandedPreview[id] = !expandedPreview[id];
   }
 
   function startRun(): void {
-    const first = nextUntestedCase ?? visibleCases[0];
+    if (activeFlatCase) return;
+    const first = nextUntestedCase ?? navList[0];
     if (first) onOpenRunner(first.tc.id);
   }
 
@@ -358,18 +376,13 @@
       onCasePassed?.(id);
     }
     if (advance && navList.length > 0) {
-      const startIdx = activeNavIndex >= 0 ? activeNavIndex + 1 : 0;
-      let target: QaseFlatCase | null = null;
-      for (let offset = 0; offset < navList.length; offset++) {
-        const candidate = navList[(startIdx + offset) % navList.length]!;
-        const st = nextRunMap[candidate.tc.id]?.status ?? "untested";
-        if (st === "untested" && candidate.tc.id !== id) {
-          target = candidate;
-          break;
+      let target = findNextUntested(nextRunMap, id);
+      if (!target) {
+        if (activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
+          target = navList[activeNavIndex + 1] ?? null;
+        } else if (activeFlatCase) {
+          target = navList.find((c) => c.index > activeFlatCase.index && c.tc.id !== id) ?? null;
         }
-      }
-      if (!target && activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
-        target = navList[activeNavIndex + 1] ?? null;
       }
       if (target) onOpenRunner(target.tc.id);
     }
@@ -489,15 +502,31 @@
   }
 
   function goPrev(): void {
-    if (activeNavIndex <= 0) return;
-    const prev = navList[activeNavIndex - 1];
-    if (prev) onOpenRunner(prev.tc.id);
+    if (activeNavIndex > 0) {
+      const prev = navList[activeNavIndex - 1];
+      if (prev) onOpenRunner(prev.tc.id);
+      return;
+    }
+    if (activeNavIndex === -1 && activeFlatCase) {
+      for (let i = navList.length - 1; i >= 0; i--) {
+        if (navList[i]!.index < activeFlatCase.index) {
+          onOpenRunner(navList[i]!.tc.id);
+          return;
+        }
+      }
+    }
   }
 
   function goNext(): void {
-    if (activeNavIndex < 0 || activeNavIndex >= navList.length - 1) return;
-    const next = navList[activeNavIndex + 1];
-    if (next) onOpenRunner(next.tc.id);
+    if (activeNavIndex >= 0 && activeNavIndex < navList.length - 1) {
+      const next = navList[activeNavIndex + 1];
+      if (next) onOpenRunner(next.tc.id);
+      return;
+    }
+    if (activeNavIndex === -1 && activeFlatCase) {
+      const next = navList.find((c) => c.index > activeFlatCase.index);
+      if (next) onOpenRunner(next.tc.id);
+    }
   }
 
   function goNextUntested(): void {
@@ -1001,7 +1030,8 @@
         <button
           type="button"
           onclick={startRun}
-          disabled={visibleCases.length === 0}
+          disabled={visibleCases.length === 0 || activeFlatCase !== null}
+          title={activeFlatCase !== null ? "Runner panel is already open" : undefined}
           class="inline-flex h-6 items-center gap-1 rounded bg-accent px-2.5 text-[11.5px] font-medium text-bg hover:opacity-90 disabled:opacity-40"
         >
           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
