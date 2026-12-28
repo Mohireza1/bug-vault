@@ -39,6 +39,20 @@ func TestStandardsEnforcementAndFinishGate(t *testing.T) {
 		t.Fatal("parent with unchecked subtask must not be marked done")
 	}
 
+	// Completing all subtasks must NOT auto-check the parent item, and unchecking
+	// a parent with all subtasks done must persist as false.
+	saved[6].Done = false
+	for j := range saved[6].Subtasks {
+		saved[6].Subtasks[j].Done = true
+	}
+	res, err := SaveStandards(entry.Path, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[6].Done {
+		t.Fatal("completing all subtasks must not auto-check parent standard")
+	}
+
 	for i := range saved {
 		saved[i].Done = true
 		for j := range saved[i].Subtasks {

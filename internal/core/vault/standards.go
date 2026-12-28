@@ -170,8 +170,8 @@ func normalizeStandards(items []StandardItem) []StandardItem {
 			subs = append(subs, StandardSubtask{ID: subID, Title: st, Done: sub.Done})
 		}
 		done := it.Done
-		if len(subs) > 0 {
-			done = allSubsDone
+		if len(subs) > 0 && !allSubsDone {
+			done = false
 		}
 		out = append(out, StandardItem{
 			ID:       itemID,

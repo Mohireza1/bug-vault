@@ -114,7 +114,7 @@ class StandardsStore {
         if (i.id !== itemId) return i;
         const subs = (i.subtasks ?? []).map((s) => (s.id === subId ? { ...s, done: !s.done } : s));
         const allDone = subs.length > 0 && subs.every((s) => s.done);
-        return { ...i, subtasks: subs, done: allDone };
+        return { ...i, subtasks: subs, done: allDone ? i.done : false };
       }),
     );
   }
@@ -149,7 +149,7 @@ class StandardsStore {
       current.map((i) => {
         if (i.id !== itemId) return i;
         const subs = (i.subtasks ?? []).filter((s) => s.id !== subId);
-        const done = subs.length > 0 ? subs.every((s) => s.done) : i.done;
+        const done = subs.length > 0 && !subs.every((s) => s.done) ? false : i.done;
         return { ...i, subtasks: subs, done };
       }),
     );
