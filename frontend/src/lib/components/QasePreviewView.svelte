@@ -147,6 +147,35 @@
   let autoAdvance = $state(true);
   let resizingRunner = $state(false);
   let containerEl = $state<HTMLDivElement | null>(null);
+  let caseListEl = $state<HTMLDivElement | null>(null);
+
+  function scrollCaseRowIntoList(caseId: number): void {
+    const list = caseListEl;
+    if (!list) return;
+    const row = list.querySelector<HTMLElement>(`[data-runner-case-id="${caseId}"]`);
+    if (!row) return;
+    const scale = uiStore.scale || 1;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const margin = 12;
+    if (rowRect.top < listRect.top + margin) {
+      list.scrollTop -= (listRect.top + margin - rowRect.top) / scale;
+    } else if (rowRect.bottom > listRect.bottom - margin) {
+      list.scrollTop += (rowRect.bottom - (listRect.bottom - margin)) / scale;
+    }
+  }
+
+  let lastScrolledCaseId: number | null = null;
+  $effect(() => {
+    const id = runnerCaseId;
+    if (id === null) {
+      lastScrolledCaseId = null;
+      return;
+    }
+    if (!caseListEl || id === lastScrolledCaseId) return;
+    lastScrolledCaseId = id;
+    queueMicrotask(() => scrollCaseRowIntoList(id));
+  });
 
   function startRunnerResize(e: MouseEvent): void {
     if (e.button !== 0) return;
@@ -1045,7 +1074,7 @@
     </div>
 
     <!-- Collapsed Case List -->
-    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+    <div bind:this={caseListEl} class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
       {#if groupedSuites.length === 0}
         <p class="py-12 text-center text-[12.5px] text-subtle">
           {flatCases.length === 0 ? "No test cases yet." : "No matching cases."}
@@ -1073,6 +1102,7 @@
                 {@const steps = tc.steps ?? []}
                 {@const rowBugData = linkedBugFile ? bugsByCaseId[tc.id] : undefined}
                 <div
+                  data-runner-case-id={tc.id}
                   class="transition-colors {isActiveInRunner
                     ? 'bg-accent/10'
                     : 'hover:bg-sidebar/70'}"
