@@ -126,6 +126,15 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: services.PreviewHandler(vaultSvc, application.AssetFileServerFS(assets)),
 		},
+		Windows: application.WindowsOptions{
+			// Bypass DirectComposition / MPO GPU swapchains, which cause the
+			// cursor to freeze or turn invisible inside WebView2 on Windows
+			// (especially dual-GPU Intel/AMD laptops) after minimize, focus
+			// changes, or native file picker dialogs.
+			AdditionalBrowserArgs: []string{
+				"--disable-gpu-compositing",
+			},
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			// Required by Wails; set once and never change it.
 			UniqueID: "com.bugvault.desktop",
