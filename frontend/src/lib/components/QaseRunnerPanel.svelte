@@ -254,10 +254,21 @@
     }
   }
 
+  const AUTO_ADVANCE_COOLDOWN_MS = 250;
+  let lastAutoAdvanceAt = 0;
+
+  function inAdvanceCooldown(): boolean {
+    return autoAdvance && performance.now() - lastAutoAdvanceAt < AUTO_ADVANCE_COOLDOWN_MS;
+  }
+
   function applyCaseStatus(status: QaseRunResult): void {
+    if (inAdvanceCooldown()) return;
     // Never auto-advance on failed/blocked so the user can enter actual behavior,
     // attach screenshots, or log a bug before moving on.
     const shouldAdvance = autoAdvance && status !== "failed" && status !== "blocked";
+    if (shouldAdvance) {
+      lastAutoAdvanceAt = performance.now();
+    }
     onSetCaseStatus(status, shouldAdvance);
     if (status === "failed" || status === "blocked") {
       void focusNoteBox();
@@ -469,7 +480,10 @@
         {#if hasNextUntested}
           <button
             type="button"
-            onclick={onNextUntested}
+            onclick={() => {
+              if (inAdvanceCooldown()) return;
+              onNextUntested();
+            }}
             class="h-6 rounded border border-border bg-bg/60 px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
             title="Jump to next untested case"
           >
@@ -1275,7 +1289,14 @@
       </button>
       <button
         type="button"
-        onclick={canNext ? onNext : onClose}
+        onclick={() => {
+          if (inAdvanceCooldown()) return;
+          if (canNext) {
+            onNext();
+          } else {
+            onClose();
+          }
+        }}
         class="h-7 rounded bg-accent px-3 text-[12px] font-medium text-bg hover:opacity-90"
       >
         {canNext ? "Next case" : "Done"}
