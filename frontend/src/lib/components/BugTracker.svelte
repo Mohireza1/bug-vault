@@ -7,6 +7,7 @@
     createBug,
     formatBugLine,
     parseBugFile,
+    parseTimestampMs,
     serializeBugFile,
     toggleBugDone,
     type BugEntry,
@@ -291,6 +292,31 @@
       // Storage may be unavailable.
     }
     return { sort, dir };
+  }
+
+  function formatBatchGap(diffMs: number): string {
+    const totalMin = Math.round(diffMs / 60_000);
+    if (totalMin < 60) return `${totalMin}m`;
+    const hours = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    if (hours < 24) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  }
+
+  function batchGapBefore(visIdx: number): string | null {
+    if (!uiStore.bugBatchSeparatorEnabled || visIdx <= 0) return null;
+    if (sortBy !== "created" && sortBy !== "manual") return null;
+    const prev = visibleBugs[visIdx - 1];
+    const cur = visibleBugs[visIdx];
+    if (!prev || !cur) return null;
+    const prevMs = parseTimestampMs(prev.created);
+    const curMs = parseTimestampMs(cur.created);
+    if (prevMs === null || curMs === null) return null;
+    const diffMs = Math.abs(curMs - prevMs);
+    if (diffMs < uiStore.bugBatchGapMinutes * 60_000) return null;
+    return formatBatchGap(diffMs);
   }
 
   const initialSort = loadBugSort();
@@ -1743,12 +1769,25 @@
         {:else}
           <div class="space-y-1.5">
             {#each visibleBugs as bug, visIdx (bug.id)}
+              {@const batchGap = batchGapBefore(visIdx)}
               {@const isSelected = !!selectedIds[bug.id]}
               {@const isDraggingBug = dragBugId === bug.id}
               {@const isDropBefore =
                 dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex > visIdx}
               {@const isDropAfter =
                 dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex < visIdx}
+              {#if batchGap}
+                <div
+                  class="flex items-center gap-2.5 px-1 py-1.5 text-[10px] text-subtle/60 select-none"
+                  aria-hidden="true"
+                >
+                  <span class="h-px flex-1 bg-border/50"></span>
+                  <span class="font-mono whitespace-nowrap tabular-nums">
+                    {batchGap} gap
+                  </span>
+                  <span class="h-px flex-1 bg-border/50"></span>
+                </div>
+              {/if}
               <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
               <article
                 data-bug-id={bug.id}

@@ -7,6 +7,8 @@ const AUTOSAVE_KEY = "bugvault:autosave-ms";
 const FONT_KEY = "bugvault:ui-font";
 const FONT_SIZE_KEY = "bugvault:ui-font-size";
 const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
+const BUG_BATCH_ENABLED_KEY = "bugvault:bug-batch-enabled";
+const BUG_BATCH_GAP_MIN_KEY = "bugvault:bug-batch-gap-minutes";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
 export type UiFont = "vazirmatn" | "system" | "mono";
@@ -73,6 +75,10 @@ export const DEFAULT_RUNNER_WIDTH = 460;
 export const MIN_SOURCES_HEIGHT = 72;
 export const MAX_SOURCES_HEIGHT = 500;
 export const DEFAULT_SOURCES_HEIGHT = 180;
+
+export const MIN_BUG_BATCH_GAP_MINUTES = 1;
+export const MAX_BUG_BATCH_GAP_MINUTES = 1440;
+export const DEFAULT_BUG_BATCH_GAP_MINUTES = 20;
 
 export const AUTOSAVE_OPTIONS = [500, 1000, 1500, 3000] as const;
 export const DEFAULT_AUTOSAVE_MS = 1500;
@@ -150,6 +156,14 @@ class UiStore {
     clamp(Math.round(readNumber(FONT_SIZE_KEY, DEFAULT_FONT_SIZE)), MIN_FONT_SIZE, MAX_FONT_SIZE),
   );
   bugAddPosition = $state<BugAddPosition>(readBugAddPosition());
+  bugBatchSeparatorEnabled = $state<boolean>(readNumber(BUG_BATCH_ENABLED_KEY, 1) === 1);
+  bugBatchGapMinutes = $state<number>(
+    clamp(
+      Math.round(readNumber(BUG_BATCH_GAP_MIN_KEY, DEFAULT_BUG_BATCH_GAP_MINUTES)),
+      MIN_BUG_BATCH_GAP_MINUTES,
+      MAX_BUG_BATCH_GAP_MINUTES,
+    ),
+  );
 
   settingsOpen = $state(false);
   tutorialOpen = $state(false);
@@ -209,6 +223,25 @@ class UiStore {
         // Ignore storage errors.
       }
     }
+  }
+
+  setBugBatchSeparatorEnabled(enabled: boolean): void {
+    this.bugBatchSeparatorEnabled = enabled;
+    writeNumber(BUG_BATCH_ENABLED_KEY, enabled ? 1 : 0);
+  }
+
+  setBugBatchGapMinutes(minutes: number): void {
+    if (!Number.isFinite(minutes)) return;
+    this.bugBatchGapMinutes = clamp(
+      Math.round(minutes),
+      MIN_BUG_BATCH_GAP_MINUTES,
+      MAX_BUG_BATCH_GAP_MINUTES,
+    );
+    writeNumber(BUG_BATCH_GAP_MIN_KEY, this.bugBatchGapMinutes);
+  }
+
+  resetBugBatchGapMinutes(): void {
+    this.setBugBatchGapMinutes(DEFAULT_BUG_BATCH_GAP_MINUTES);
   }
 
   setScale(value: number): void {

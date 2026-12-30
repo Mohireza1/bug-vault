@@ -61,6 +61,25 @@ export function compareTimestamps(a: string, b: string): number {
   return na < nb ? -1 : na > nb ? 1 : 0;
 }
 
+const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+/**
+ * Parse a local bug timestamp (`YYYY-MM-DD HH:mm` or `YYYY-MM-DD HH:mm:ss`)
+ * into epoch milliseconds, or return null if empty/invalid.
+ */
+export function parseTimestampMs(raw: string): number | null {
+  const m = TIMESTAMP_RE.exec(raw.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = m[6] ? Number(m[6]) : 0;
+  const ms = new Date(year, month, day, hour, minute, second).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
 function normalizeSeverity(raw: string | undefined): BugSeverity {
   const lower = (raw ?? "").trim().toLowerCase();
   return SEVERITIES.find((s) => s === lower) ?? "medium";

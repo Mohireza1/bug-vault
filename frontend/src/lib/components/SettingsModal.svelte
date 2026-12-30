@@ -10,10 +10,13 @@
   } from "../ipc";
   import {
     AUTOSAVE_OPTIONS,
+    DEFAULT_BUG_BATCH_GAP_MINUTES,
     FONT_OPTIONS,
+    MAX_BUG_BATCH_GAP_MINUTES,
     MAX_FONT_SIZE,
     MAX_SCALE,
     MAX_SIDEBAR_WIDTH,
+    MIN_BUG_BATCH_GAP_MINUTES,
     MIN_FONT_SIZE,
     MIN_SCALE,
     MIN_SIDEBAR_WIDTH,
@@ -988,6 +991,70 @@
                         {ms / 1000}s
                       </button>
                     {/each}
+                  </div>
+                </div>
+
+                <!-- Bug batch separator -->
+                <div
+                  class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+                >
+                  <div class="min-w-0">
+                    <span class="block text-[12.5px] font-medium text-text">
+                      Bug batch separator
+                    </span>
+                    <span class="text-[11.5px] text-subtle">
+                      Subtly group bugs when there is a time gap between submissions
+                    </span>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2.5">
+                    {#if uiStore.bugBatchSeparatorEnabled}
+                      <div class="flex items-center gap-1.5">
+                        <input
+                          id="setting-bug-batch-gap"
+                          type="number"
+                          min={MIN_BUG_BATCH_GAP_MINUTES}
+                          max={MAX_BUG_BATCH_GAP_MINUTES}
+                          step="1"
+                          value={uiStore.bugBatchGapMinutes}
+                          onchange={(e) => {
+                            const raw = Number((e.currentTarget as HTMLInputElement).value);
+                            if (Number.isFinite(raw)) uiStore.setBugBatchGapMinutes(raw);
+                            (e.currentTarget as HTMLInputElement).value = String(
+                              uiStore.bugBatchGapMinutes,
+                            );
+                          }}
+                          aria-label="Bug batch time gap in minutes"
+                          class="h-7 w-16 rounded-md border border-border bg-bg px-2 text-right font-mono text-[11.5px] text-text tabular-nums focus:border-accent focus:outline-none"
+                        />
+                        <span class="text-[11px] text-subtle">min</span>
+                        {#if uiStore.bugBatchGapMinutes !== DEFAULT_BUG_BATCH_GAP_MINUTES}
+                          <button
+                            type="button"
+                            onclick={() => uiStore.resetBugBatchGapMinutes()}
+                            class="rounded border border-border/80 px-1.5 py-0.5 text-[10.5px] text-subtle hover:bg-hover hover:text-text"
+                          >
+                            Reset
+                          </button>
+                        {/if}
+                      </div>
+                    {/if}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={uiStore.bugBatchSeparatorEnabled}
+                      aria-label="Toggle bug batch separator"
+                      onclick={() =>
+                        uiStore.setBugBatchSeparatorEnabled(!uiStore.bugBatchSeparatorEnabled)}
+                      class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {uiStore.bugBatchSeparatorEnabled
+                        ? 'border-accent bg-accent'
+                        : 'border-border bg-bg'}"
+                    >
+                      <span
+                        class="inline-block h-3.5 w-3.5 rounded-full bg-text transition-transform {uiStore.bugBatchSeparatorEnabled
+                          ? 'translate-x-4 bg-bg'
+                          : 'translate-x-0.5 bg-subtle'}"
+                      ></span>
+                    </button>
                   </div>
                 </div>
               </div>
