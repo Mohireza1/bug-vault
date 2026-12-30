@@ -355,6 +355,7 @@ describe("EditorPane", () => {
     expect(writeText.mock.calls[0]?.[0]).toContain("**Crash** in `auth.ts`");
     expect(writeText.mock.calls[0]?.[0]).toContain("Second bug");
     expect(writeText.mock.calls[0]?.[0]).not.toContain("Third bug");
+    expect(screen.queryByText("2 selected")).toBeNull();
 
     // Open Filters popover and use custom DatePicker to filter by Added date.
     await fireEvent.click(screen.getByRole("button", { name: "Filters" }));
@@ -365,7 +366,12 @@ describe("EditorPane", () => {
     expect(container.querySelectorAll("article").length).toBe(3);
     await fireEvent.keyDown(window, { key: "Escape" });
 
-    // Bulk Delete opens guard dialog and removes selected bugs on confirm.
+    // Re-select 2 bugs, then Bulk Delete opens guard dialog and removes selected bugs on confirm.
+    const refreshedCards = container.querySelectorAll("article");
+    await fireEvent.mouseDown(refreshedCards[0]!, { button: 0, buttons: 1, clientY: 100 });
+    await fireEvent.mouseEnter(refreshedCards[1]!, { buttons: 1, clientY: 140 });
+    await fireEvent.mouseUp(window);
+    expect(screen.getByText("2 selected")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const dlg = screen.getByRole("dialog");
     expect(dlg.textContent).toContain("Delete 2 selected bugs?");

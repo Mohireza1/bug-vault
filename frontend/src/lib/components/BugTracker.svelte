@@ -2390,7 +2390,7 @@
       {/if}
 
       <!-- Floating selection toolbar positioned near the mouse (falls back to bottom-center) -->
-      {#if selectedCount > 0}
+      {#if selectedCount > 0 && !bulkConfirm}
         <div
           bind:this={selectionBarEl}
           class="bv-anim-menu z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl {selectionBarPos
@@ -2436,7 +2436,11 @@
 
           <button
             type="button"
-            onclick={() => void copyLines(selectedBugs, "selected")}
+            onclick={() => {
+              const items = selectedBugs;
+              clearSelection();
+              void copyLines(items, "selected");
+            }}
             title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
             aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
             class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover {copiedLabel ===
@@ -2465,7 +2469,11 @@
 
           <button
             type="button"
-            onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
+            onclick={() => {
+              const items = selectedBugs;
+              clearSelection();
+              void exportBugsToMarkdown(items, "selected");
+            }}
             disabled={exportedState === "saving"}
             title="Export selected to Markdown (.md) with embedded images"
             aria-label="Export selected"
