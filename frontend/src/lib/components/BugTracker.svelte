@@ -576,8 +576,26 @@
     }
     commit();
     void tick().then(() => {
-      const card = bugListEl?.querySelector<HTMLElement>(`[data-bug-id="${entry.id}"]`);
-      scrollCardIntoList(card, false);
+      const list = bugListEl;
+      if (!list) return;
+      const runScroll = (): void => {
+        const lastIdx = visibleBugs.length - 1;
+        if (lastIdx >= 0 && visibleBugs[lastIdx]?.id === entry.id) {
+          list.scrollTo?.({ top: list.scrollHeight, behavior: "smooth" });
+          return;
+        }
+        if (visibleBugs[0]?.id === entry.id) {
+          list.scrollTo?.({ top: 0, behavior: "smooth" });
+          return;
+        }
+        const card = list.querySelector<HTMLElement>(`[data-bug-id="${entry.id}"]`);
+        scrollCardIntoList(card, false);
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(runScroll);
+      } else {
+        runScroll();
+      }
     });
   }
 
@@ -597,9 +615,13 @@
       const target = list.scrollTop + relTop - (list.clientHeight - relHeight) / 2;
       list.scrollTo?.({ top: Math.max(0, target), behavior: "smooth" });
     } else if (relTop < 0) {
-      list.scrollTo?.({ top: Math.max(0, list.scrollTop + relTop), behavior: "smooth" });
+      list.scrollTo?.({ top: Math.max(0, list.scrollTop + relTop - 12), behavior: "smooth" });
     } else if (relBottom > list.clientHeight) {
-      list.scrollTo?.({ top: list.scrollTop + relBottom - list.clientHeight, behavior: "smooth" });
+      const maxTop = Math.max(0, list.scrollHeight - list.clientHeight);
+      list.scrollTo?.({
+        top: Math.min(maxTop, list.scrollTop + relBottom - list.clientHeight + 12),
+        behavior: "smooth",
+      });
     }
   }
 
