@@ -796,6 +796,9 @@
     const before = bugs.find((b) => b.id === id);
     const willComplete = before && !before.done;
     const ref = before ? extractCaseRef(before.title) : null;
+    if (selectedIds[id]) {
+      setSelected(id, false);
+    }
     if (willComplete && statusFilter === "open" && uiStore.microAnimated) {
       completingIds = { ...completingIds, [id]: true };
       const prev = completingTimers.get(id);
@@ -930,9 +933,7 @@
   function removeBug(id: string): void {
     confirmingDeleteId = null;
     if (selectedIds[id]) {
-      const next = { ...selectedIds };
-      delete next[id];
-      selectedIds = next;
+      setSelected(id, false);
     }
     bugs = bugs.filter((b) => b.id !== id);
     commit();
@@ -966,6 +967,9 @@
       const next = { ...selectedIds };
       delete next[id];
       selectedIds = next;
+      if (Object.keys(next).length === 0) {
+        selectionAnchor = null;
+      }
     }
   }
 
@@ -999,7 +1003,7 @@
         }
       }
       bugs = bugs.map((b) => (selectedIds[b.id] && !b.done ? toggleBugDone(b) : b));
-      selectedIds = {};
+      clearSelection();
       commit();
       for (const type of closedEvents) {
         emitPluginEvent({ type });
@@ -1011,7 +1015,7 @@
     } else {
       bugs = bugs.filter((b) => !selectedIds[b.id]);
     }
-    selectedIds = {};
+    clearSelection();
     commit();
   }
 
