@@ -149,7 +149,17 @@
 
   let editingId = $state<string | null>(null);
   let editValue = $state("");
-  let editInput = $state<HTMLInputElement | null>(null);
+  let editInput = $state<HTMLTextAreaElement | null>(null);
+
+  function autoResizeEditInput(): void {
+    const el = editInput;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxH = 220;
+    const next = Math.min(el.scrollHeight, maxH);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > maxH ? "auto" : "hidden";
+  }
   let confirmingDeleteId = $state<string | null>(null);
   let editingMeta = $state<{ id: string; kind: "severity" | "priority" } | null>(null);
 
@@ -433,6 +443,7 @@
 
   $effect(() => {
     if (editingId && editInput) {
+      autoResizeEditInput();
       editInput.focus();
       editInput.select();
     }
@@ -764,7 +775,7 @@
 
   function commitEdit(id: string): void {
     if (editingId !== id) return;
-    const next = editValue.trim();
+    const next = editValue.replace(/\r?\n+/g, " ").trim();
     editingId = null;
     if (!next) return;
     const prev = bugs.find((b) => b.id === id);
@@ -1845,15 +1856,21 @@
 
                   <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pr-2">
                     {#if editingId === bug.id}
-                      <input
+                      <textarea
                         bind:this={editInput}
                         bind:value={editValue}
+                        rows="2"
                         dir="auto"
+                        oninput={autoResizeEditInput}
                         onblur={() => commitEdit(bug.id)}
                         onpaste={(e) => void handleBugEditPaste(bug.id, e)}
                         onkeydown={(e) => {
-                          handleFormatShortcut(e, (v) => (editValue = v));
-                          if (e.key === "Enter" && !e.isComposing) {
+                          handleFormatShortcut(e, (v) => {
+                            editValue = v;
+                            queueMicrotask(autoResizeEditInput);
+                          });
+                          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+                            e.preventDefault();
                             commitEdit(bug.id);
                           } else if (e.key === "Escape") {
                             e.preventDefault();
@@ -1862,8 +1879,8 @@
                           }
                         }}
                         aria-label="Edit bug title"
-                        class="h-6 min-w-[160px] flex-1 rounded border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
-                      />
+                        class="max-h-[220px] min-h-[48px] w-full min-w-[200px] flex-1 resize-none rounded border border-accent bg-bg px-2.5 py-1.5 text-[13px] leading-snug text-text outline-none"
+                      ></textarea>
                     {:else}
                       <button
                         type="button"
