@@ -44,13 +44,13 @@
 {#if standardsStore.finishModalOpen}
   {@const r = standardsStore.readiness}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="finish-project-title"
   >
     <div
-      class="max-h-[min(580px,100%)] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+      class="bv-anim-modal max-h-[min(580px,100%)] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
     >
       <div class="mb-4 flex items-center justify-between">
         <h2 id="finish-project-title" class="text-[15px] font-semibold text-text">

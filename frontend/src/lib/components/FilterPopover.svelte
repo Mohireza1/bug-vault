@@ -70,7 +70,7 @@
     <div
       role="dialog"
       aria-label="Filters"
-      class="absolute top-full z-40 mt-1.5 w-[272px] space-y-3 overflow-y-auto rounded-lg border border-border bg-sidebar p-3 shadow-2xl {align ===
+      class="bv-anim-menu absolute top-full z-40 mt-1.5 w-[272px] space-y-3 overflow-y-auto rounded-lg border border-border bg-sidebar p-3 shadow-2xl {align ===
       'end'
         ? 'right-0'
         : 'left-0'}"

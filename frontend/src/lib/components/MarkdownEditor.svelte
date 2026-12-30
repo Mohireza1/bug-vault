@@ -1861,7 +1861,7 @@
       title="Drag to reorder row"
       aria-label="Drag to reorder row {tableHover.rowIdx + 1}"
       onpointerdown={(e) => startTableDrag(e, "row")}
-      class="fixed z-30 flex h-5 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
+      class="bv-anim-menu fixed z-30 flex h-5 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
       style="left: {tableHover.rowHandle.left}px; top: {tableHover.rowHandle.top}px"
     >
       <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -1881,7 +1881,7 @@
       title="Drag to reorder column"
       aria-label="Drag to reorder column {tableHover.colIdx + 1}"
       onpointerdown={(e) => startTableDrag(e, "col")}
-      class="fixed z-30 flex h-3.5 w-6 -translate-x-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
+      class="bv-anim-menu fixed z-30 flex h-3.5 w-6 -translate-x-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
       style="left: {tableHover.colHandle.left}px; top: {tableHover.colHandle.top}px"
     >
       <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -1907,7 +1907,7 @@
   {/if}
   {@const scale = uiStore.scale || 1}
   <div
-    class="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1 text-[11.5px] font-medium text-text shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    class="bv-anim-menu pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1 text-[11.5px] font-medium text-text shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
     style="left: {Math.max(8, tableDrag.pointer.x / scale + 12)}px; top: {Math.max(
       8,
       tableDrag.pointer.y / scale - 28,
@@ -1931,7 +1931,7 @@
     role="toolbar"
     tabindex="-1"
     aria-label="Table actions"
-    class="fixed z-30 flex items-center gap-0.5 rounded-md border border-border bg-surface/95 px-1.5 py-0.5 text-[11px] shadow-lg backdrop-blur-sm"
+    class="bv-anim-slide-down fixed z-30 flex items-center gap-0.5 rounded-md border border-border bg-surface/95 px-1.5 py-0.5 text-[11px] shadow-lg backdrop-blur-sm"
     style="left: {tableBar.left}px; top: {tableBar.top}px"
     onmousedown={(e) => e.preventDefault()}
   >
@@ -1991,7 +1991,7 @@
 <!-- Floating selection formatting menu -->
 {#if bubble && mode === "rich"}
   <div
-    class="fixed z-40 flex -translate-x-1/2 items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl"
+    class="bv-anim-menu fixed z-40 flex -translate-x-1/2 items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl"
     style="left: {bubble.x}px; top: {bubble.y}px"
     role="toolbar"
     aria-label="Selection formatting"

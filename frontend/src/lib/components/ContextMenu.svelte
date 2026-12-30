@@ -515,7 +515,7 @@
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
   bind:this={menuEl}
-  class="fixed z-50 max-h-[calc(100%-12px)] w-52 overflow-y-auto rounded-md border border-border bg-surface py-1 text-[12.5px] shadow-2xl"
+  class="bv-anim-menu fixed z-50 max-h-[calc(100%-12px)] w-52 overflow-y-auto rounded-md border border-border bg-surface py-1 text-[12.5px] shadow-2xl"
   style="left: {pos.left}px; top: {pos.top}px"
   role="menu"
   aria-label={label}
@@ -597,7 +597,7 @@
 
 {#if openSubmenu !== null && activeSubmenuItems}
   <div
-    class="fixed z-50 max-h-[calc(100%-12px)] w-48 overflow-y-auto rounded-md border border-border bg-surface py-1 text-[12.5px] shadow-2xl"
+    class="bv-anim-menu fixed z-50 max-h-[calc(100%-12px)] w-48 overflow-y-auto rounded-md border border-border bg-surface py-1 text-[12.5px] shadow-2xl"
     style="left: {subPos.left}px; top: {subPos.top}px"
     role="menu"
     tabindex="-1"

@@ -170,7 +170,7 @@
 
 {#if vaultStore.newModalOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="new-vault-title"
@@ -178,7 +178,7 @@
     <form
       bind:this={dialogEl}
       onsubmit={submit}
-      class="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
+      class="bv-anim-modal max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border bg-sidebar p-5 shadow-2xl"
     >
       <div class="mb-4 flex items-center justify-between">
         <div>

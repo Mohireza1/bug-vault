@@ -16,7 +16,7 @@
 
 <aside
   aria-label="Document outline"
-  class="flex w-52 shrink-0 flex-col border-l border-border/80 bg-sidebar/50 text-[12px]"
+  class="bv-anim-drawer-right flex w-52 shrink-0 flex-col border-l border-border/80 bg-sidebar/50 text-[12px]"
 >
   <div class="flex items-center justify-between border-b border-border/60 px-3 py-2">
     <span class="text-[11px] font-semibold tracking-wide text-subtle uppercase">Outline</span>

@@ -223,12 +223,17 @@
 
 <div
   role="presentation"
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+  class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
   onclick={(e) => {
     if (e.target === e.currentTarget) onClose();
   }}
 >
-  <div role="dialog" aria-modal="true" aria-labelledby="new-run-title" class="w-full max-w-lg">
+  <div
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="new-run-title"
+    class="bv-anim-modal w-full max-w-lg"
+  >
     <form
       onsubmit={submit}
       class="flex max-h-[min(640px,100%)] w-full flex-col overflow-hidden rounded-xl border border-border bg-sidebar p-5 shadow-2xl"

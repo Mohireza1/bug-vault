@@ -59,12 +59,16 @@
     return draftKeySeq++;
   }
 
-  let activeTab = $state<"general" | "keybindings" | "protocols" | "plugins" | "logs">("general");
+  let activeTab = $state<
+    "general" | "animations" | "keybindings" | "protocols" | "plugins" | "logs"
+  >("general");
+  let animPreviewKey = $state(0);
   let recordingBindingId = $state<KeybindingId | null>(null);
   let bindingConflict = $state<string | null>(null);
 
   const TAB_META = {
     general: { title: "General", subtitle: "Appearance & editor" },
+    animations: { title: "Animations", subtitle: "Motion & interactive transitions" },
     keybindings: {
       title: "Keybindings",
       subtitle: "Click any shortcut to rebind it (works on non-Latin layouts)",
@@ -560,7 +564,7 @@
 
 {#if uiStore.settingsOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="settings-title"
@@ -568,7 +572,7 @@
     <div
       bind:this={dialogEl}
       data-recording-keybinding={recordingBindingId ? "true" : undefined}
-      class="@container h-[min(620px,100%)] w-full max-w-3xl overflow-hidden rounded-xl border border-border bg-sidebar shadow-2xl"
+      class="bv-anim-modal @container h-[min(620px,100%)] w-full max-w-3xl overflow-hidden rounded-xl border border-border bg-sidebar shadow-2xl"
     >
       <div class="flex h-full min-h-0 w-full @max-[560px]:flex-col">
         <!-- Left Navigation Rail (collapses to horizontal strip on narrow/zoomed windows) -->
@@ -621,6 +625,41 @@
                 />
               </svg>
               General
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "animations"}
+              onclick={() => {
+                activeTab = "animations";
+                stopRecording();
+                resetDragState();
+                editing = false;
+                protoError = null;
+              }}
+              class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors @max-[560px]:w-auto @max-[560px]:shrink-0 @max-[560px]:whitespace-nowrap {activeTab ===
+              'animations'
+                ? 'bg-surface text-text'
+                : 'text-muted hover:bg-hover/70 hover:text-text'}"
+            >
+              <svg
+                class="h-3.5 w-3.5 shrink-0 {activeTab === 'animations'
+                  ? 'text-accent'
+                  : 'text-subtle'}"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"
+                />
+              </svg>
+              Animations
             </button>
 
             <button
@@ -1142,6 +1181,122 @@
                         : 'translate-x-0.5 bg-subtle'}"
                     ></span>
                   </button>
+                </div>
+              </div>
+            {:else if activeTab === "animations"}
+              <div class="bv-anim-tab space-y-4">
+                <!-- Master switch -->
+                <div class="shrink-0 overflow-hidden rounded-lg border border-border bg-bg/40">
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+                  >
+                    <div class="min-w-0">
+                      <span class="block text-[13px] font-semibold text-text">
+                        Enable animations
+                      </span>
+                      <span class="text-[11.5px] text-subtle">
+                        Turn all UI transitions, pops, slides, and drag animations on or off
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onclick={() => uiStore.resetAnimations()}
+                        class="rounded border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:bg-hover hover:text-text"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={uiStore.animationsEnabled}
+                        aria-label="Toggle all animations"
+                        onclick={() => uiStore.setAnimationsEnabled(!uiStore.animationsEnabled)}
+                        class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {uiStore.animationsEnabled
+                          ? 'border-accent bg-accent'
+                          : 'border-border bg-bg'}"
+                      >
+                        <span
+                          class="inline-block h-3.5 w-3.5 rounded-full transition-transform {uiStore.animationsEnabled
+                            ? 'translate-x-4 bg-bg'
+                            : 'translate-x-0.5 bg-subtle'}"
+                        ></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Per-category toggles -->
+                <div
+                  class="shrink-0 divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40 transition-opacity {uiStore.animationsEnabled
+                    ? ''
+                    : 'pointer-events-none opacity-45'}"
+                >
+                  {#each [{ id: "lists" as const, label: "Lists & reordering", desc: "Smooth FLIP reordering and card enter animations in Bugs, Tasks, and Standards", checked: uiStore.animLists }, { id: "modals" as const, label: "Modals & overlays", desc: "Fade backdrops and gently lift dialogs and popups when opening", checked: uiStore.animModals }, { id: "menus" as const, label: "Menus, bars & drawers", desc: "Pop-in context menus, slash menu, Find bar, floating bars, and outline drawer", checked: uiStore.animMenus }, { id: "tabs" as const, label: "Tabs & view transitions", desc: "Subtle cross-fade and settle when switching Settings tabs or views", checked: uiStore.animTabs }, { id: "micro" as const, label: "Micro-interactions", desc: "Tactile button press feedback, checkbox pop, and progress shimmer", checked: uiStore.animMicro }] as cat (cat.id)}
+                    <div
+                      class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
+                    >
+                      <div class="min-w-0">
+                        <span class="block text-[12.5px] font-medium text-text">{cat.label}</span>
+                        <span class="text-[11.5px] text-subtle">{cat.desc}</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={cat.checked}
+                        aria-label="Toggle {cat.label}"
+                        disabled={!uiStore.animationsEnabled}
+                        onclick={() => uiStore.setAnimCategory(cat.id, !cat.checked)}
+                        class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {cat.checked
+                          ? 'border-accent bg-accent'
+                          : 'border-border bg-bg'}"
+                      >
+                        <span
+                          class="inline-block h-3.5 w-3.5 rounded-full transition-transform {cat.checked
+                            ? 'translate-x-4 bg-bg'
+                            : 'translate-x-0.5 bg-subtle'}"
+                        ></span>
+                      </button>
+                    </div>
+                  {/each}
+                </div>
+
+                <!-- Live preview -->
+                <div class="shrink-0 overflow-hidden rounded-lg border border-border bg-bg/40 p-4">
+                  <div class="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <span class="block text-[12.5px] font-medium text-text">Preview</span>
+                      <span class="text-[11px] text-subtle">
+                        Replay to feel how your current settings look
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onclick={() => (animPreviewKey += 1)}
+                      class="rounded border border-border bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text hover:bg-hover"
+                    >
+                      Replay
+                    </button>
+                  </div>
+                  {#key animPreviewKey}
+                    <div class="grid grid-cols-3 gap-2">
+                      <div
+                        class="bv-anim-item rounded border border-border/80 bg-sidebar/70 p-2 text-[11px] text-muted"
+                      >
+                        List card
+                      </div>
+                      <div
+                        class="bv-anim-menu rounded border border-border/80 bg-surface p-2 text-[11px] text-muted shadow"
+                      >
+                        Menu pop
+                      </div>
+                      <div
+                        class="bv-anim-slide-up rounded border border-accent/40 bg-accent/10 p-2 text-[11px] text-accent"
+                      >
+                        Toast / bar
+                      </div>
+                    </div>
+                  {/key}
                 </div>
               </div>
             {:else if activeTab === "keybindings"}
@@ -1758,7 +1913,7 @@
                         {#each draftStandards as std, sIdx (std._key)}
                           {@const isDraggingStd = dragStdKey === std._key}
                           <div
-                            animate:flip={{ duration: 150 }}
+                            animate:flip={{ duration: uiStore.flipDuration(150) }}
                             data-proto-std-key={std._key}
                             class="rounded border p-2 transition-colors {isDraggingStd
                               ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
@@ -1826,7 +1981,7 @@
                                   {@const isDraggingSub =
                                     dragSub?.stdKey === std._key && dragSub?.subKey === sub._key}
                                   <div
-                                    animate:flip={{ duration: 150 }}
+                                    animate:flip={{ duration: uiStore.flipDuration(150) }}
                                     data-proto-sub-key={sub._key}
                                     class="flex items-center gap-1.5 rounded border transition-colors {isDraggingSub
                                       ? 'border-dashed border-accent/70 bg-accent/8 px-1 opacity-45'
@@ -1930,7 +2085,7 @@
     {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
     {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
     <div
-      class="pointer-events-none fixed z-[60] flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+      class="bv-anim-menu pointer-events-none fixed z-[60] flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
       style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
       aria-hidden="true"
     >

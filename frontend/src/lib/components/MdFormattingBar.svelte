@@ -39,7 +39,7 @@
   role="toolbar"
   tabindex="-1"
   aria-label="Markdown formatting toolbar"
-  class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border/70 bg-sidebar/60 px-3 py-1"
+  class="bv-anim-slide-down flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border/70 bg-sidebar/60 px-3 py-1"
   onmousedown={(e) => e.preventDefault()}
 >
   <button

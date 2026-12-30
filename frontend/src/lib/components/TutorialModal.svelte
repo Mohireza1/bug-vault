@@ -133,14 +133,14 @@
 
 {#if uiStore.tutorialOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="tutorial-title"
   >
     <div
       bind:this={dialogEl}
-      class="@container flex h-[min(520px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-sidebar shadow-2xl"
+      class="bv-anim-modal @container flex h-[min(520px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-sidebar shadow-2xl"
     >
       <!-- Header -->
       <div

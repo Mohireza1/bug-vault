@@ -51,7 +51,7 @@
 <div
   role="search"
   aria-label="Find and replace"
-  class="fixed top-12 right-5 z-40 flex flex-col gap-1.5 rounded-lg border border-border bg-surface/95 p-2 text-[12px] shadow-2xl backdrop-blur-sm"
+  class="bv-anim-slide-down fixed top-12 right-5 z-40 flex flex-col gap-1.5 rounded-lg border border-border bg-surface/95 p-2 text-[12px] shadow-2xl backdrop-blur-sm"
 >
   <div class="flex items-center gap-1">
     <button

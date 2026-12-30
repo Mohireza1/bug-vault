@@ -11,6 +11,12 @@ const BUG_BATCH_ENABLED_KEY = "bugvault:bug-batch-enabled";
 const BUG_BATCH_GAP_MIN_KEY = "bugvault:bug-batch-gap-minutes";
 const MD_TOOLBAR_KEY = "bugvault:md-toolbar";
 const MD_OUTLINE_KEY = "bugvault:md-outline";
+const ANIM_ENABLED_KEY = "bugvault:anim-enabled";
+const ANIM_LISTS_KEY = "bugvault:anim-lists";
+const ANIM_MODALS_KEY = "bugvault:anim-modals";
+const ANIM_MENUS_KEY = "bugvault:anim-menus";
+const ANIM_TABS_KEY = "bugvault:anim-tabs";
+const ANIM_MICRO_KEY = "bugvault:anim-micro";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
 export type UiFont = "vazirmatn" | "system" | "mono";
@@ -169,6 +175,23 @@ class UiStore {
   mdToolbarVisible = $state<boolean>(readNumber(MD_TOOLBAR_KEY, 0) === 1);
   mdOutlineVisible = $state<boolean>(readNumber(MD_OUTLINE_KEY, 0) === 1);
 
+  animationsEnabled = $state<boolean>(readNumber(ANIM_ENABLED_KEY, 1) === 1);
+  animLists = $state<boolean>(readNumber(ANIM_LISTS_KEY, 1) === 1);
+  animModals = $state<boolean>(readNumber(ANIM_MODALS_KEY, 1) === 1);
+  animMenus = $state<boolean>(readNumber(ANIM_MENUS_KEY, 1) === 1);
+  animTabs = $state<boolean>(readNumber(ANIM_TABS_KEY, 1) === 1);
+  animMicro = $state<boolean>(readNumber(ANIM_MICRO_KEY, 1) === 1);
+
+  listsAnimated = $derived(this.animationsEnabled && this.animLists);
+  modalsAnimated = $derived(this.animationsEnabled && this.animModals);
+  menusAnimated = $derived(this.animationsEnabled && this.animMenus);
+  tabsAnimated = $derived(this.animationsEnabled && this.animTabs);
+  microAnimated = $derived(this.animationsEnabled && this.animMicro);
+
+  flipDuration(ms = 150): number {
+    return this.listsAnimated ? ms : 0;
+  }
+
   settingsOpen = $state(false);
   tutorialOpen = $state(false);
   tutorialDone = $state(readNumber(TUTORIAL_DONE_KEY, 0) === 1);
@@ -193,7 +216,59 @@ class UiStore {
         "--font-scale",
         String(this.fontSize / DEFAULT_FONT_SIZE),
       );
+      document.documentElement.dataset.animations = this.animationsEnabled ? "on" : "off";
+      document.documentElement.dataset.animLists = this.animLists ? "on" : "off";
+      document.documentElement.dataset.animModals = this.animModals ? "on" : "off";
+      document.documentElement.dataset.animMenus = this.animMenus ? "on" : "off";
+      document.documentElement.dataset.animTabs = this.animTabs ? "on" : "off";
+      document.documentElement.dataset.animMicro = this.animMicro ? "on" : "off";
     }
+  }
+
+  setAnimationsEnabled(enabled: boolean): void {
+    this.animationsEnabled = enabled;
+    writeNumber(ANIM_ENABLED_KEY, enabled ? 1 : 0);
+    this.apply();
+  }
+
+  setAnimCategory(
+    category: "lists" | "modals" | "menus" | "tabs" | "micro",
+    enabled: boolean,
+  ): void {
+    const val = enabled ? 1 : 0;
+    if (category === "lists") {
+      this.animLists = enabled;
+      writeNumber(ANIM_LISTS_KEY, val);
+    } else if (category === "modals") {
+      this.animModals = enabled;
+      writeNumber(ANIM_MODALS_KEY, val);
+    } else if (category === "menus") {
+      this.animMenus = enabled;
+      writeNumber(ANIM_MENUS_KEY, val);
+    } else if (category === "tabs") {
+      this.animTabs = enabled;
+      writeNumber(ANIM_TABS_KEY, val);
+    } else {
+      this.animMicro = enabled;
+      writeNumber(ANIM_MICRO_KEY, val);
+    }
+    this.apply();
+  }
+
+  resetAnimations(): void {
+    this.animationsEnabled = true;
+    this.animLists = true;
+    this.animModals = true;
+    this.animMenus = true;
+    this.animTabs = true;
+    this.animMicro = true;
+    writeNumber(ANIM_ENABLED_KEY, 1);
+    writeNumber(ANIM_LISTS_KEY, 1);
+    writeNumber(ANIM_MODALS_KEY, 1);
+    writeNumber(ANIM_MENUS_KEY, 1);
+    writeNumber(ANIM_TABS_KEY, 1);
+    writeNumber(ANIM_MICRO_KEY, 1);
+    this.apply();
   }
 
   setFontSize(px: number): void {
