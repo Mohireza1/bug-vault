@@ -5,10 +5,70 @@
   import { standardsStore } from "../state/standards.svelte";
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   let newItemTitle = $state("");
   let listEl = $state<HTMLDivElement | null>(null);
   let subtaskDrafts = $state<Record<string, string>>({});
+  let stdCtxMenu = $state<{ x: number; y: number; itemId: string | null } | null>(null);
+
+  function handleStandardsContextMenu(e: MouseEvent): void {
+    if (e.shiftKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea")) return;
+    e.preventDefault();
+    const card = target?.closest<HTMLElement>("[data-std-id]");
+    stdCtxMenu = { x: e.clientX, y: e.clientY, itemId: card?.dataset.stdId ?? null };
+  }
+
+  const stdCtxMenuItems = $derived.by((): MenuItem[] => {
+    const m = stdCtxMenu;
+    if (!m) return [];
+    if (!m.itemId) {
+      return [
+        {
+          kind: "action",
+          label: "Save as template…",
+          icon: "file",
+          disabled: standardsStore.items.length === 0,
+          onSelect: () => openSaveTemplate(),
+        },
+        {
+          kind: "action",
+          label: "Finish project…",
+          icon: "task",
+          onSelect: () => void standardsStore.openFinishModal(),
+        },
+      ];
+    }
+    const item = standardsStore.items.find((i) => i.id === m.itemId);
+    if (!item) return [];
+    const subs = item.subtasks ?? [];
+    const blocked = subs.length > 0 && !subs.every((s) => s.done);
+    return [
+      {
+        kind: "action",
+        label: item.done ? "Mark incomplete" : "Mark complete",
+        icon: "task",
+        disabled: blocked,
+        onSelect: () => void standardsStore.toggleItem(item.id),
+      },
+      {
+        kind: "action",
+        label: "Copy title",
+        icon: "copy",
+        onSelect: () => void navigator.clipboard.writeText(item.title).catch(() => {}),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Remove standard",
+        icon: "trash",
+        danger: true,
+        onSelect: () => void standardsStore.removeItem(item.id),
+      },
+    ];
+  });
 
   // Save current standards checklist as a reusable protocol template
   let savingTplOpen = $state(false);
@@ -398,7 +458,8 @@
   {/if}
 
   <!-- Checklist -->
-  <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4" oncontextmenu={handleStandardsContextMenu}>
     <div bind:this={listEl} class="mx-auto max-w-2xl space-y-2.5">
       {#if standardsStore.error}
         <p class="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
@@ -611,4 +672,14 @@
       {dragPreviewLabel}
     </span>
   </div>
+{/if}
+
+{#if stdCtxMenu && stdCtxMenuItems.length > 0}
+  <ContextMenu
+    x={stdCtxMenu.x}
+    y={stdCtxMenu.y}
+    items={stdCtxMenuItems}
+    label={stdCtxMenu.itemId ? "Standard actions" : "Standards actions"}
+    onClose={() => (stdCtxMenu = null)}
+  />
 {/if}

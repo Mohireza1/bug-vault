@@ -18,6 +18,7 @@
   import { findVerticalDropIndex, moveItem } from "../editor/reorder";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import DatePicker from "./DatePicker.svelte";
   import FilterPopover from "./FilterPopover.svelte";
 
@@ -45,8 +46,89 @@
   let dueFilter = $state("");
 
   let newTitle = $state("");
+  let newTitleInput = $state<HTMLInputElement | null>(null);
   let newPriority = $state<TaskPriority>("p2");
   let newDue = $state("");
+  let taskCtxMenu = $state<{ x: number; y: number; taskId: string | null } | null>(null);
+
+  function handleTaskListContextMenu(e: MouseEvent): void {
+    if (e.shiftKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select")) return;
+    e.preventDefault();
+    const card = target?.closest<HTMLElement>("[data-task-id]");
+    taskCtxMenu = { x: e.clientX, y: e.clientY, taskId: card?.dataset.taskId ?? null };
+  }
+
+  const taskCtxMenuItems = $derived.by((): MenuItem[] => {
+    const m = taskCtxMenu;
+    if (!m) return [];
+    if (!m.taskId) {
+      return [
+        {
+          kind: "action",
+          label: "Add new task",
+          icon: "file",
+          onSelect: () => newTitleInput?.focus(),
+        },
+        {
+          kind: "action",
+          label: "Copy open tasks",
+          icon: "copy",
+          disabled: openCount === 0,
+          onSelect: () => void copyOpen(),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Switch to Source",
+          icon: "code",
+          onSelect: () => switchMode("source"),
+        },
+      ];
+    }
+    const task = tasks.find((t) => t.id === m.taskId);
+    if (!task) return [];
+    return [
+      {
+        kind: "action",
+        label: "Edit task",
+        icon: "rename",
+        onSelect: () => startEdit(task),
+      },
+      {
+        kind: "action",
+        label: task.done ? "Reopen task" : "Mark complete",
+        icon: "task",
+        onSelect: () => toggleTask(task.id),
+      },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: `Priority (${task.priority.toUpperCase()})`,
+        icon: "format",
+        items: TASK_PRIORITIES.map((p) => ({
+          kind: "action",
+          label: p.toUpperCase() + (task.priority === p ? " ✓" : ""),
+          onSelect: () => setPriority(task.id, p),
+        })),
+      },
+      {
+        kind: "action",
+        label: "Copy task",
+        icon: "copy",
+        onSelect: () => void navigator.clipboard.writeText(formatTaskBlock(task)).catch(() => {}),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Delete task",
+        icon: "trash",
+        danger: true,
+        onSelect: () => (confirmingDeleteId = task.id),
+      },
+    ];
+  });
 
   let editingId = $state<string | null>(null);
   let editValue = $state("");
@@ -510,6 +592,7 @@
     <form onsubmit={addTask} class="shrink-0 space-y-2 border-b border-border/70 bg-bg px-4 py-2.5">
       <div class="flex items-center gap-2">
         <input
+          bind:this={newTitleInput}
           bind:value={newTitle}
           dir="auto"
           onkeydown={(e) => handleFormatShortcut(e, (v) => (newTitle = v))}
@@ -551,7 +634,8 @@
     </form>
 
     <!-- Task cards -->
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" oncontextmenu={handleTaskListContextMenu}>
       {#if visibleTasks.length === 0}
         <div class="py-10 text-center text-[12.5px] text-subtle">
           {#if statusFilter === "open" && doneCount > 0}
@@ -865,4 +949,14 @@
       {draggedTask.priority}
     </span>
   </div>
+{/if}
+
+{#if taskCtxMenu && taskCtxMenuItems.length > 0}
+  <ContextMenu
+    x={taskCtxMenu.x}
+    y={taskCtxMenu.y}
+    items={taskCtxMenuItems}
+    label={taskCtxMenu.taskId ? "Task actions" : "Task tracker actions"}
+    onClose={() => (taskCtxMenu = null)}
+  />
 {/if}

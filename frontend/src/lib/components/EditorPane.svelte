@@ -4,10 +4,10 @@
   type HtmlViewerCmp = (typeof import("./HtmlViewer.svelte"))["default"];
   type TestDashboardCmp = (typeof import("./TestDashboard.svelte"))["default"];
 
-  let resolvedMarkdown: MarkdownEditorCmp | null = null;
-  let resolvedQase: QaseCasesEditorCmp | null = null;
-  let resolvedHtml: HtmlViewerCmp | null = null;
-  let resolvedTest: TestDashboardCmp | null = null;
+  let resolvedMarkdown = $state.raw<MarkdownEditorCmp | null>(null);
+  let resolvedQase = $state.raw<QaseCasesEditorCmp | null>(null);
+  let resolvedHtml = $state.raw<HtmlViewerCmp | null>(null);
+  let resolvedTest = $state.raw<TestDashboardCmp | null>(null);
 
   let mdMod: Promise<MarkdownEditorCmp> | null = null;
   let qaseMod: Promise<QaseCasesEditorCmp> | null = null;
@@ -48,6 +48,7 @@
   import { editorStore } from "../state/editor.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import BugTracker from "./BugTracker.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import FileIcon from "./FileIcon.svelte";
   import TaskTracker from "./TaskTracker.svelte";
   import TextEditor from "./TextEditor.svelte";
@@ -68,6 +69,70 @@
     await editorStore.closeTab(relPath);
     vaultStore.selectedPath = editorStore.file?.relPath ?? null;
   }
+
+  let tabCtxMenu = $state<{ x: number; y: number; relPath: string } | null>(null);
+
+  async function closeOtherTabs(keepRelPath: string): Promise<void> {
+    const others = editorStore.tabs.map((t) => t.relPath).filter((p) => p !== keepRelPath);
+    for (const p of others) {
+      await editorStore.closeTab(p);
+    }
+    vaultStore.selectedPath = editorStore.file?.relPath ?? null;
+  }
+
+  async function closeAllTabs(): Promise<void> {
+    const all = editorStore.tabs.map((t) => t.relPath);
+    for (const p of all) {
+      await editorStore.closeTab(p);
+    }
+    vaultStore.selectedPath = null;
+  }
+
+  const tabCtxMenuItems = $derived.by((): MenuItem[] => {
+    const m = tabCtxMenu;
+    if (!m) return [];
+    const relPath = m.relPath;
+    const isSource = relPath.startsWith("@src/");
+    return [
+      {
+        kind: "action",
+        label: "Close",
+        icon: "clear",
+        shortcut: "Ctrl+W",
+        onSelect: () => void closeTab(relPath),
+      },
+      {
+        kind: "action",
+        label: "Close others",
+        icon: "clear",
+        disabled: editorStore.tabs.length <= 1,
+        onSelect: () => void closeOtherTabs(relPath),
+      },
+      {
+        kind: "action",
+        label: "Close all",
+        icon: "clear",
+        onSelect: () => void closeAllTabs(),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Copy relative path",
+        icon: "copy",
+        onSelect: () => void navigator.clipboard.writeText(relPath).catch(() => {}),
+      },
+      ...(!isSource
+        ? [
+            {
+              kind: "action" as const,
+              label: "Reveal in Explorer",
+              icon: "folder" as const,
+              onSelect: () => void vaultStore.openInExplorer(relPath),
+            },
+          ]
+        : []),
+    ];
+  });
 </script>
 
 {#if editorStore.loading && !editorStore.file}
@@ -100,6 +165,11 @@
                 e.preventDefault();
                 void closeTab(tab.relPath);
               }
+            }}
+            oncontextmenu={(e) => {
+              if (e.shiftKey) return;
+              e.preventDefault();
+              tabCtxMenu = { x: e.clientX, y: e.clientY, relPath: tab.relPath };
             }}
           >
             <button
@@ -332,4 +402,14 @@
       </div>
     {/key}
   </div>
+{/if}
+
+{#if tabCtxMenu && tabCtxMenuItems.length > 0}
+  <ContextMenu
+    x={tabCtxMenu.x}
+    y={tabCtxMenu.y}
+    items={tabCtxMenuItems}
+    label="Tab actions"
+    onClose={() => (tabCtxMenu = null)}
+  />
 {/if}

@@ -32,6 +32,7 @@
   import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import DatePicker from "./DatePicker.svelte";
   import FilterPopover from "./FilterPopover.svelte";
 
@@ -69,6 +70,172 @@
   let bulkDialogEl = $state<HTMLElement | null>(null);
   let bulkCancelBtn = $state<HTMLButtonElement | null>(null);
   let bulkPreviousFocus: HTMLElement | null = null;
+  let bugCtxMenu = $state<{ x: number; y: number; bugId: string | null } | null>(null);
+
+  function handleBugListContextMenu(e: MouseEvent): void {
+    if (e.shiftKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select")) return;
+    e.preventDefault();
+    const card = target?.closest<HTMLElement>("[data-bug-id]");
+    bugCtxMenu = { x: e.clientX, y: e.clientY, bugId: card?.dataset.bugId ?? null };
+  }
+
+  const bugCtxMenuItems = $derived.by((): MenuItem[] => {
+    const m = bugCtxMenu;
+    if (!m) return [];
+    if (!m.bugId) {
+      return [
+        {
+          kind: "action",
+          label: "Add new bug",
+          icon: "file",
+          onSelect: () => newTitleEl?.focus(),
+        },
+        {
+          kind: "action",
+          label: "Select all visible",
+          icon: "selectAll",
+          disabled: visibleBugs.length === 0,
+          onSelect: () => selectAllVisible(),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: "Copy open bugs",
+          icon: "copy",
+          disabled: openCount === 0,
+          onSelect: () =>
+            void copyLines(
+              bugs.filter((b) => !b.done),
+              "open",
+            ),
+        },
+        {
+          kind: "action",
+          label: "Export open bugs (.md)",
+          icon: "file",
+          disabled: openCount === 0 || exportedState === "saving",
+          onSelect: () =>
+            void exportBugsToMarkdown(
+              bugs.filter((b) => !b.done),
+              "open",
+            ),
+        },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label:
+            uiStore.bugAddPosition === "top" ? "Move composer to bottom" : "Move composer to top",
+          icon: "switch",
+          onSelect: () => uiStore.toggleBugAddPosition(),
+        },
+        {
+          kind: "action",
+          label: "Switch to Source",
+          icon: "code",
+          onSelect: () => switchMode("source"),
+        },
+      ];
+    }
+    const bug = bugs.find((b) => b.id === m.bugId);
+    if (!bug) return [];
+    const caseRef = extractCaseRef(bug.title);
+    const isSel = !!selectedIds[bug.id];
+    return [
+      {
+        kind: "action",
+        label: "Edit bug",
+        icon: "rename",
+        onSelect: () => startEdit(bug),
+      },
+      {
+        kind: "action",
+        label: bug.done ? "Reopen bug" : "Mark complete",
+        icon: "task",
+        onSelect: () => toggle(bug.id),
+      },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: `Severity (${bug.severity})`,
+        icon: "format",
+        items: SEVERITIES.map((sev) => ({
+          kind: "action",
+          label: sev.charAt(0).toUpperCase() + sev.slice(1) + (bug.severity === sev ? " ✓" : ""),
+          onSelect: () => setSeverity(bug.id, sev),
+        })),
+      },
+      {
+        kind: "submenu",
+        label: `Priority (${bug.priority.toUpperCase()})`,
+        icon: "format",
+        items: PRIORITIES.map((prio) => ({
+          kind: "action",
+          label: prio.toUpperCase() + (bug.priority === prio ? " ✓" : ""),
+          onSelect: () => setPriority(bug.id, prio),
+        })),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: "Copy bug",
+        icon: "copy",
+        onSelect: () => void copyLines([bug], bug.id),
+      },
+      {
+        kind: "action",
+        label: "Export bug (.md)",
+        icon: "file",
+        disabled: exportedState === "saving",
+        onSelect: () => void exportBugsToMarkdown([bug], "selected"),
+      },
+      {
+        kind: "action",
+        label: "Attach image…",
+        icon: "folder",
+        onSelect: () => {
+          const input = bugListEl?.querySelector<HTMLInputElement>(
+            `[data-bug-id="${bug.id}"] input[type="file"]`,
+          );
+          input?.click();
+        },
+      },
+      ...(caseRef
+        ? [
+            {
+              kind: "action" as const,
+              label: `Open linked case #${caseRef.caseId}`,
+              icon: "link" as const,
+              onSelect: () => void openCaseFromBug(caseRef.caseId),
+            },
+          ]
+        : isTestRunnerEnabled()
+          ? [
+              {
+                kind: "action" as const,
+                label: "Create test case from bug",
+                icon: "file" as const,
+                onSelect: () => void createTestCaseFromBug(bug),
+              },
+            ]
+          : []),
+      { kind: "separator" },
+      {
+        kind: "action",
+        label: isSel ? "Deselect" : "Select",
+        icon: "selectAll",
+        onSelect: () => setSelected(bug.id, !isSel),
+      },
+      {
+        kind: "action",
+        label: "Delete bug",
+        icon: "trash",
+        danger: true,
+        onSelect: () => (confirmingDeleteId = bug.id),
+      },
+    ];
+  });
 
   $effect(() => {
     if (bulkConfirm) {
@@ -1886,8 +2053,10 @@
 
     <!-- Bug entries -->
     <div class="relative flex min-h-0 flex-1 flex-col">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         bind:this={bugListEl}
+        oncontextmenu={handleBugListContextMenu}
         class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 {selectedCount > 0 ? 'pb-16' : 'pb-3'}"
       >
         {#if pendingCasePassIds.length > 0}
@@ -2621,4 +2790,14 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if bugCtxMenu && bugCtxMenuItems.length > 0}
+  <ContextMenu
+    x={bugCtxMenu.x}
+    y={bugCtxMenu.y}
+    items={bugCtxMenuItems}
+    label={bugCtxMenu.bugId ? "Bug actions" : "Bug tracker actions"}
+    onClose={() => (bugCtxMenu = null)}
+  />
 {/if}
