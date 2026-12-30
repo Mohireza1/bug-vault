@@ -11,6 +11,7 @@ export type PluginEvent =
   | { type: "bug:linked" }
   | { type: "screenshot:added" }
   | { type: "case:executed" }
+  | { type: "case:reset"; count: number }
   | { type: "run:clean_sweep" }
   | { type: "release:shipped"; title: string };
 

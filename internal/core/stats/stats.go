@@ -27,6 +27,7 @@ const (
 	EventBugLinked         = "bug_linked"
 	EventScreenshotAdded   = "screenshot_added"
 	EventCaseExecuted      = "case_executed"
+	EventCaseReset         = "case_reset"
 	EventCleanSweep        = "clean_sweep"
 	EventReleaseShipped    = "release_shipped"
 )
@@ -415,6 +416,34 @@ func RecordEvent(dataDir, event string, now time.Time) (Snapshot, error) {
 	defer mu.Unlock()
 
 	st := loadRaw(dataDir)
+	if event == EventCaseReset {
+		if st.CasesExecuted > 0 {
+			st.CasesExecuted--
+		}
+		if st.XP >= 5 {
+			st.XP -= 5
+		} else {
+			st.XP = 0
+		}
+		if st.TotalActions > 0 {
+			st.TotalActions--
+		}
+		today := now.Format("2006-01-02")
+		if st.DailyDate == today && st.DailyCounts != nil {
+			if st.DailyCounts[EventCaseExecuted] > 0 {
+				st.DailyCounts[EventCaseExecuted]--
+			}
+			if st.DailyCounts["total_today"] > 0 {
+				st.DailyCounts["total_today"]--
+			}
+		}
+		target := filepath.Join(filepath.Clean(dataDir), statsFileName)
+		if err := platform.WriteJSONAtomic(target, st, 0o644); err != nil {
+			return Snapshot{}, fmt.Errorf("save stats: %w", err)
+		}
+		return toSnapshot(st, nil, now), nil
+	}
+
 	xpGain := 0
 	switch event {
 	case EventBugLogged:

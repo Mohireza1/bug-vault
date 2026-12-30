@@ -903,6 +903,8 @@
     }
     if (nextSummary.executed > prevSummary.executed) {
       emitPluginEvent({ type: "case:executed" });
+    } else if (nextSummary.executed < prevSummary.executed) {
+      emitPluginEvent({ type: "case:reset", count: prevSummary.executed - nextSummary.executed });
     }
     if (
       scope.length > 0 &&

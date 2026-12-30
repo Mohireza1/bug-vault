@@ -27,6 +27,11 @@
         case "case:executed":
           void statsStore.record("case_executed");
           break;
+        case "case:reset":
+          for (let i = 0; i < Math.min(ev.count, 100); i++) {
+            void statsStore.record("case_reset");
+          }
+          break;
         case "run:clean_sweep":
           void statsStore.record("clean_sweep");
           break;

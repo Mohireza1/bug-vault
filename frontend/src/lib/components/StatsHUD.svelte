@@ -12,22 +12,69 @@
     >
       {#each statsStore.xpFloats as item (item.id)}
         <div
-          class="xp-float inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-surface/95 px-2.5 py-1 font-mono text-[11px] font-semibold text-accent shadow-lg backdrop-blur-sm"
+          class="xp-float inline-flex items-center gap-1.5 rounded-full border bg-surface/95 px-2.5 py-1 font-mono text-[11px] font-semibold shadow-lg backdrop-blur-sm {item.amount <
+          0
+            ? 'border-danger/40 text-danger'
+            : 'border-accent/40 text-accent'}"
         >
-          <span>+{item.amount} XP</span>
+          <span>{item.amount > 0 ? `+${item.amount}` : item.amount} XP</span>
           <span class="text-[10px] font-normal text-muted">{item.label}</span>
         </div>
       {/each}
     </div>
   {/if}
 
-  <!-- Level-up & Badge Unlock slide-up toasts (bottom-right) -->
-  {#if statsStore.levelUpToast || statsStore.badgeToast}
+  <!-- Level-up, Quest & Badge Unlock slide-up toasts (bottom-right) -->
+  {#if statsStore.levelUpToast || statsStore.questToast || statsStore.badgeToast}
     <div
       class="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2"
       role="status"
       aria-live="polite"
     >
+      {#if statsStore.questToast}
+        {@const qt = statsStore.questToast}
+        <button
+          type="button"
+          onclick={() => {
+            statsStore.dismissQuestToast();
+            void statsStore.openModal();
+          }}
+          class="toast-slide flex items-center gap-3 rounded-lg border bg-surface px-3.5 py-2.5 text-left shadow-2xl transition-colors hover:bg-hover {qt.kind ===
+          'daily'
+            ? 'border-accent/45'
+            : 'border-h3/50'}"
+        >
+          <div
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border {qt.kind ===
+            'daily'
+              ? 'border-accent/35 bg-accent/10 text-accent'
+              : 'border-h3/40 bg-h3/15 text-h3'}"
+          >
+            <PixelSprite name={qt.kind === "chapter" ? "crown" : "spark"} size={20} />
+          </div>
+          <div>
+            <div
+              class="font-mono text-[10px] font-semibold tracking-wider uppercase {qt.kind ===
+              'daily'
+                ? 'text-accent'
+                : 'text-h3'}"
+            >
+              {qt.kind === "chapter"
+                ? "Chapter Complete!"
+                : qt.kind === "daily"
+                  ? "Daily Quest Complete"
+                  : "Quest Complete"}
+            </div>
+            <div class="text-[12.5px] font-semibold text-text">
+              {qt.title}
+              {#if qt.xp > 0}
+                <span class="ml-1 font-mono text-[11px] font-medium text-h2">+{qt.xp} XP</span>
+              {/if}
+            </div>
+            <div class="text-[10.5px] text-subtle">{qt.detail}</div>
+          </div>
+        </button>
+      {/if}
       {#if statsStore.levelUpToast}
         {@const lv = statsStore.levelUpToast}
         <button

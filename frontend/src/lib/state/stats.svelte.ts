@@ -10,6 +10,7 @@ export type StatsEvent =
   | "bug_linked"
   | "screenshot_added"
   | "case_executed"
+  | "case_reset"
   | "clean_sweep"
   | "release_shipped";
 
@@ -33,6 +34,14 @@ export interface LevelUpToast {
   title: string;
 }
 
+export interface QuestToast {
+  id: number;
+  kind: "quest" | "chapter" | "daily";
+  title: string;
+  detail: string;
+  xp: number;
+}
+
 const EVENT_META: Record<StatsEvent, { xp: number; label: string }> = {
   bug_logged: { xp: 10, label: "Bug logged" },
   bug_closed: { xp: 15, label: "Bug squashed" },
@@ -40,6 +49,7 @@ const EVENT_META: Record<StatsEvent, { xp: number; label: string }> = {
   bug_linked: { xp: 10, label: "Case linked" },
   screenshot_added: { xp: 5, label: "Screenshot" },
   case_executed: { xp: 5, label: "Case run" },
+  case_reset: { xp: -5, label: "Case reset" },
   clean_sweep: { xp: 40, label: "Clean sweep!" },
   release_shipped: { xp: 100, label: "Release shipped!" },
 };
@@ -57,11 +67,13 @@ class StatsStore {
   xpFloats = $state<XpFloat[]>([]);
   badgeToast = $state<BadgeToast | null>(null);
   levelUpToast = $state<LevelUpToast | null>(null);
+  questToast = $state<QuestToast | null>(null);
   pulseTick = $state(0);
 
   private nextId = 1;
   private badgeTimer: ReturnType<typeof setTimeout> | null = null;
   private levelTimer: ReturnType<typeof setTimeout> | null = null;
+  private questTimer: ReturnType<typeof setTimeout> | null = null;
   private recordChain: Promise<void> = Promise.resolve();
   private loadInFlight: Promise<void> | null = null;
 
@@ -115,10 +127,34 @@ class StatsStore {
     this.levelUpToast = null;
   }
 
+  dismissQuestToast(): void {
+    if (this.questTimer) {
+      clearTimeout(this.questTimer);
+      this.questTimer = null;
+    }
+    this.questToast = null;
+  }
+
+  private showQuestToast(toast: Omit<QuestToast, "id">): void {
+    if (this.questTimer) clearTimeout(this.questTimer);
+    this.questToast = { id: this.nextId++, ...toast };
+    this.questTimer = setTimeout(() => {
+      this.questToast = null;
+    }, 4500);
+  }
+
   private pushXpFloat(event: StatsEvent, actualGain?: number): void {
     const meta = EVENT_META[event];
     const id = this.nextId++;
-    const amount = actualGain && actualGain > 0 ? actualGain : meta.xp;
+    const amount =
+      event === "case_reset"
+        ? actualGain !== undefined
+          ? actualGain
+          : meta.xp
+        : actualGain && actualGain > 0
+          ? actualGain
+          : meta.xp;
+    if (event === "case_reset" && amount === 0) return;
     this.xpFloats = [...this.xpFloats.slice(-3), { id, amount, label: meta.label }];
     this.pulseTick += 1;
     setTimeout(() => {
@@ -136,6 +172,52 @@ class StatsStore {
         const gain = prev ? snap.xp - prev.xp : undefined;
         this.snapshot = snap;
         this.pushXpFloat(event, gain);
+
+        if (prev && event !== "case_reset") {
+          // Story chapter completion toast
+          if (
+            snap.story &&
+            prev.story &&
+            (snap.story.stage > prev.story.stage || (!prev.story.completed && snap.story.completed))
+          ) {
+            this.showQuestToast({
+              kind: "chapter",
+              title: `Chapter ${prev.story.stage} Complete`,
+              detail: prev.story.title,
+              xp: prev.story.rewardXp,
+            });
+          } else if (snap.story?.quests && prev.story?.quests) {
+            // Individual story quest completion toast
+            const prevDone = new Set(prev.story.quests.filter((q) => q.done).map((q) => q.id));
+            const newlyDone = snap.story.quests.filter((q) => q.done && !prevDone.has(q.id));
+            const q = newlyDone[0];
+            if (q) {
+              const extra = newlyDone.length - 1;
+              this.showQuestToast({
+                kind: "quest",
+                title: extra > 0 ? `${q.title} (+${extra} more)` : q.title,
+                detail: q.detail,
+                xp: q.bonusXp,
+              });
+            }
+          }
+
+          // Daily quest completion toast
+          if (snap.quests && prev.quests) {
+            const prevDailyDone = new Set(prev.quests.filter((q) => q.done).map((q) => q.id));
+            const newlyDaily = snap.quests.filter((q) => q.done && !prevDailyDone.has(q.id));
+            const dq = newlyDaily[0];
+            if (dq) {
+              const extra = newlyDaily.length - 1;
+              this.showQuestToast({
+                kind: "daily",
+                title: extra > 0 ? `${dq.title} (+${extra} more)` : dq.title,
+                detail: dq.detail,
+                xp: dq.bonusXp,
+              });
+            }
+          }
+        }
 
         if (prev && snap.level.level > prev.level.level) {
           if (this.levelTimer) clearTimeout(this.levelTimer);
@@ -187,6 +269,7 @@ class StatsStore {
         this.xpFloats = [];
         this.dismissBadgeToast();
         this.dismissLevelUpToast();
+        this.dismissQuestToast();
       } catch (e) {
         this.error = errorMessage(e);
       }
