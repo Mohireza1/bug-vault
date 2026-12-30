@@ -366,8 +366,8 @@
     const scale = uiStore.scale || 1;
     const vw = viewportSize.w / scale;
     const vh = viewportSize.h / scale;
-    const w = selectionBarEl?.offsetWidth ?? 270;
-    const h = selectionBarEl?.offsetHeight ?? 38;
+    const w = Math.max(310, selectionBarEl?.offsetWidth ?? 310);
+    const h = selectionBarEl?.offsetHeight ?? 40;
     const rawX = selectionAnchor.x / scale;
     const rawY = selectionAnchor.y / scale;
     const left = Math.max(12, Math.min(rawX - w / 2, vw - w - 12));
@@ -2562,7 +2562,7 @@
       {#if selectedCount > 0 && !bulkConfirm}
         <div
           bind:this={selectionBarEl}
-          class="bv-anim-menu z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl {selectionBarPos
+          class="bv-anim-menu z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 whitespace-nowrap shadow-xl {selectionBarPos
             ? 'fixed'
             : 'absolute bottom-3 left-1/2 -translate-x-1/2'}"
           style={selectionBarPos
@@ -2572,7 +2572,7 @@
           aria-label="Selected bugs"
         >
           <span
-            class="px-2 font-mono text-[11.5px] font-medium text-text tabular-nums"
+            class="px-2 font-mono text-[11.5px] font-medium whitespace-nowrap text-text tabular-nums"
             title="{selectedCount} selected"
           >
             {selectedCount} selected
