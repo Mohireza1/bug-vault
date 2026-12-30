@@ -795,7 +795,7 @@
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">
             {#if activeTab === "general"}
               <div
-                class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40"
+                class="shrink-0 divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-bg/40"
               >
                 <!-- UI scale -->
                 <div
