@@ -66,6 +66,7 @@
   let menuEl = $state<HTMLElement | null>(null);
   let pos = $state<{ left: number; top: number }>({ left: 0, top: 0 });
   let openSubmenu = $state<number | null>(null);
+  let subPos = $state<{ left: number; top: number }>({ left: 0, top: 0 });
   let flipSubmenuLeft = $state(false);
   let closeSubTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -76,10 +77,40 @@
     }
   }
 
-  function showSubmenu(idx: number): void {
+  function computeSubPos(anchorEl: HTMLElement | null, itemCount: number): void {
+    const scale = uiStore.scale || 1;
+    const vw = window.innerWidth / scale;
+    const vh = window.innerHeight / scale;
+    const subW = 196;
+    const estH = Math.min(itemCount * 30 + 16, vh - 12);
+    if (!anchorEl) {
+      const menuW = menuEl?.offsetWidth ?? 208;
+      const left = flipSubmenuLeft ? Math.max(6, pos.left - subW - 4) : pos.left + menuW + 4;
+      subPos = { left, top: pos.top };
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    const left = flipSubmenuLeft
+      ? Math.max(6, r.left / scale - subW - 2)
+      : Math.min(vw - subW - 6, r.right / scale + 2);
+    const top = Math.max(6, Math.min(r.top / scale - 4, vh - estH - 6));
+    subPos = { left, top };
+  }
+
+  function showSubmenu(idx: number, anchorEl?: HTMLElement | null): void {
     cancelSubClose();
     openSubmenu = idx;
+    const it = items[idx];
+    if (it && it.kind === "submenu") {
+      computeSubPos(anchorEl ?? null, it.items.length);
+    }
   }
+
+  const activeSubmenuItems = $derived.by(() => {
+    if (openSubmenu === null) return null;
+    const it = items[openSubmenu];
+    return it && it.kind === "submenu" ? it.items : null;
+  });
 
   function scheduleSubClose(idx: number): void {
     cancelSubClose();
@@ -519,7 +550,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="relative"
-        onmouseenter={() => showSubmenu(idx)}
+        onmouseenter={(e) => showSubmenu(idx, e.currentTarget)}
         onmouseleave={() => scheduleSubClose(idx)}
       >
         <button
@@ -527,7 +558,13 @@
           role="menuitem"
           aria-haspopup="menu"
           aria-expanded={openSubmenu === idx}
-          onclick={() => (openSubmenu = openSubmenu === idx ? null : idx)}
+          onclick={(e) => {
+            if (openSubmenu === idx) {
+              openSubmenu = null;
+            } else {
+              showSubmenu(idx, e.currentTarget.parentElement);
+            }
+          }}
           class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-text transition-colors hover:bg-hover {openSubmenu ===
           idx
             ? 'bg-hover'
@@ -550,42 +587,48 @@
             <path d="m9 18 6-6-6-6" />
           </svg>
         </button>
-
-        {#if openSubmenu === idx}
-          <div
-            class="absolute top-0 z-50 {flipSubmenuLeft ? 'right-full pr-1' : 'left-full pl-1'}"
-            onmouseenter={() => showSubmenu(idx)}
-            onmouseleave={() => scheduleSubClose(idx)}
-          >
-            <div
-              class="w-48 rounded-md border border-border bg-surface py-1 shadow-2xl"
-              role="menu"
-            >
-              {#each item.items as sub, sidx (sidx)}
-                {#if sub.kind === "separator"}
-                  <div class="my-1 border-t border-border"></div>
-                {:else if sub.kind === "action"}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={sub.disabled}
-                    onclick={() => run(sub)}
-                    class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-text transition-colors hover:bg-hover disabled:opacity-40"
-                  >
-                    <span class="text-muted">
-                      {@render iconSvg(sub.icon)}
-                    </span>
-                    <span class="flex-1 truncate">{sub.label}</span>
-                    {#if sub.shortcut}
-                      <span class="shrink-0 font-mono text-[10px] text-subtle">{sub.shortcut}</span>
-                    {/if}
-                  </button>
-                {/if}
-              {/each}
-            </div>
-          </div>
-        {/if}
       </div>
     {/if}
   {/each}
 </div>
+
+{#if openSubmenu !== null && activeSubmenuItems}
+  <div
+    class="fixed z-50 max-h-[calc(100%-12px)] w-48 overflow-y-auto rounded-md border border-border bg-surface py-1 text-[12.5px] shadow-2xl"
+    style="left: {subPos.left}px; top: {subPos.top}px"
+    role="menu"
+    tabindex="-1"
+    onmousedown={(e) => e.preventDefault()}
+    onclick={(e) => e.stopPropagation()}
+    oncontextmenu={(e) => e.preventDefault()}
+    onkeydown={handleWindowKey}
+    onmouseenter={() => cancelSubClose()}
+    onmouseleave={() => {
+      if (openSubmenu !== null) scheduleSubClose(openSubmenu);
+    }}
+  >
+    {#each activeSubmenuItems as sub, sidx (sidx)}
+      {#if sub.kind === "separator"}
+        <div class="my-1 border-t border-border"></div>
+      {:else if sub.kind === "action"}
+        <button
+          type="button"
+          role="menuitem"
+          disabled={sub.disabled}
+          onclick={() => run(sub)}
+          class="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left transition-colors hover:bg-hover disabled:opacity-40 {sub.danger
+            ? 'text-danger'
+            : 'text-text'}"
+        >
+          <span class={sub.danger ? "text-danger" : "text-muted"}>
+            {@render iconSvg(sub.icon)}
+          </span>
+          <span class="flex-1 truncate">{sub.label}</span>
+          {#if sub.shortcut}
+            <span class="shrink-0 font-mono text-[10px] text-subtle">{sub.shortcut}</span>
+          {/if}
+        </button>
+      {/if}
+    {/each}
+  </div>
+{/if}
