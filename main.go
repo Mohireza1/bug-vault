@@ -5,9 +5,11 @@ import (
 	"embed"
 	"log/slog"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -147,31 +149,69 @@ func main() {
 		},
 	})
 
-	state := platform.LoadWindowState(dataDir).Fit(screenAreas(app))
+	rawState := platform.LoadWindowState(dataDir)
+	screens := platform.MonitorWorkAreas()
+	state := rawState
+	if !state.NativePlacement {
+		state = rawState.Fit(screens)
+	}
+
+	minW, minH := platform.MinWidth, platform.MinHeight
+	if len(screens) > 0 {
+		if screens[0].Width > 0 && minW > screens[0].Width {
+			minW = screens[0].Width
+		}
+		if screens[0].Height > 0 && minH > screens[0].Height {
+			minH = screens[0].Height
+		}
+	}
+
+	useNativeRestore := runtime.GOOS == "windows" && state.NativePlacement && state.Placed
 
 	opts := application.WebviewWindowOptions{
 		Title:            "Bug Vault",
 		Width:            state.Width,
 		Height:           state.Height,
-		MinWidth:         platform.MinWidth,
-		MinHeight:        platform.MinHeight,
+		MinWidth:         minW,
+		MinHeight:        minH,
 		BackgroundColour: bgColour,
 		URL:              "/",
+		Hidden:           useNativeRestore,
 	}
-	if state.Placed {
-		opts.InitialPosition = application.WindowXY
-		opts.X, opts.Y = state.X, state.Y
-	} else {
-		opts.InitialPosition = application.WindowCentered
-	}
-	if state.Maximised {
-		opts.StartState = application.WindowStateMaximised
+	if !useNativeRestore {
+		if state.Placed && !state.Maximised {
+			opts.InitialPosition = application.WindowXY
+			opts.X, opts.Y = state.X, state.Y
+		} else {
+			opts.InitialPosition = application.WindowCentered
+		}
+		// Never combine StartState=WindowStateMaximised with WindowXY because
+		// Wails v3.1.0 applies StartState before SetPosition, dragging the
+		// maximized window off-screen.
+		if state.Maximised && runtime.GOOS != "windows" {
+			opts.StartState = application.WindowStateMaximised
+		}
 	}
 	win = app.Window.NewWithOptions(opts)
 
-	// Wails v3 on Windows can ignore StartState=WindowStateMaximised when paired
-	// with explicit InitialPosition/Bounds; re-apply once on first show.
-	if state.Maximised {
+	if useNativeRestore {
+		var once sync.Once
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			once.Do(func() {
+				application.InvokeSync(func() {
+					hwnd := uintptr(unsafe.Pointer(win.NativeWindow()))
+					if !platform.ApplyWindowPlacement(hwnd, state) {
+						win.Show()
+						if state.Maximised {
+							win.Maximise()
+						}
+					}
+				})
+			})
+		})
+	} else if state.Maximised && runtime.GOOS == "windows" {
+		// First launch or migration from legacy window.json: let Wails create
+		// a normal centered window, then maximize cleanly once shown.
 		var once sync.Once
 		win.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
 			once.Do(func() {
@@ -231,32 +271,26 @@ func focusWindow(w *application.WebviewWindow) {
 	w.Focus()
 }
 
-// screenAreas returns the usable area of every connected screen.
-func screenAreas(app *application.App) []platform.Rect {
-	var out []platform.Rect
-	for _, s := range app.Screen.GetAll() {
-		out = append(out, platform.Rect{
-			X: s.WorkArea.X, Y: s.WorkArea.Y,
-			Width: s.WorkArea.Width, Height: s.WorkArea.Height,
-		})
-	}
-	return out
-}
-
 // trackWindowState saves the window geometry (debounced) whenever it moves or
-// resizes, and immediately when it closes. While maximised, the last normal
-// bounds are kept so "restore" still works after relaunch.
+// resizes, and synchronously before the window closes. On Windows it uses
+// Win32 GetWindowPlacement so the OS-tracked restored rectangle is always
+// preserved accurately across maximize, minimize, and Aero Snap.
 func trackWindowState(w *application.WebviewWindow, dir string, initial platform.WindowState, logger *slog.Logger) {
 	var (
 		mu     sync.Mutex
 		cur    = initial
+		seq    uint64
 		timer  *time.Timer
 		closed bool
 	)
 
-	// captureSnapshot MUST only be called from UI-thread window event callbacks
-	// and never while holding mu, avoiding an AB-BA deadlock with WindowClosing.
 	captureSnapshot := func(prev platform.WindowState) platform.WindowState {
+		if runtime.GOOS == "windows" {
+			hwnd := uintptr(unsafe.Pointer(w.NativeWindow()))
+			if wp, ok := platform.CaptureWindowPlacement(hwnd); ok {
+				return wp
+			}
+		}
 		if w.IsMinimised() {
 			return prev
 		}
@@ -292,13 +326,15 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 			mu.Unlock()
 			return
 		}
+		seq++
+		mySeq := seq
 		prev := cur
 		mu.Unlock()
 
 		next := captureSnapshot(prev)
 
 		mu.Lock()
-		if closed {
+		if closed || mySeq != seq {
 			mu.Unlock()
 			return
 		}
@@ -310,6 +346,9 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 		mu.Unlock()
 	}
 
+	// RegisterHook runs synchronously on the closing path BEFORE Wails's
+	// destroy listener marks the window destroyed, preventing races that
+	// previously overwrote maximised=true with false or dropped the save.
 	onClosing := func(*application.WindowEvent) {
 		mu.Lock()
 		if closed {
@@ -323,6 +362,7 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 
 		mu.Lock()
 		closed = true
+		seq++
 		cur = next
 		if timer != nil {
 			timer.Stop()
@@ -339,5 +379,5 @@ func trackWindowState(w *application.WebviewWindow, dir string, initial platform
 	w.OnWindowEvent(events.Common.WindowMaximise, schedule)
 	w.OnWindowEvent(events.Common.WindowUnMaximise, schedule)
 	w.OnWindowEvent(events.Common.WindowRestore, schedule)
-	w.OnWindowEvent(events.Common.WindowClosing, onClosing)
+	w.RegisterHook(events.Common.WindowClosing, onClosing)
 }

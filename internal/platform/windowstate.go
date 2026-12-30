@@ -29,6 +29,10 @@ type WindowState struct {
 	// Placed is false when there is no saved position, so the window should be
 	// centred by the OS instead of placed at X/Y.
 	Placed bool `json:"placed"`
+	// NativePlacement is true when Rect was captured via Win32
+	// GetWindowPlacement (RcNormalPosition in workspace coordinates) and should
+	// be restored atomically via SetWindowPlacement.
+	NativePlacement bool `json:"nativePlacement,omitempty"`
 }
 
 // DefaultWindowState is used on first launch or when saved state is unusable.
@@ -75,7 +79,20 @@ func (s WindowState) Fit(screens []Rect) WindowState {
 	if s.Height < MinHeight {
 		s.Height = MinHeight
 	}
-	if !s.Placed || len(screens) == 0 {
+	if len(screens) == 0 {
+		return s
+	}
+	if !s.Placed {
+		// Still clamp default/unplaced size to the primary screen work area so
+		// the window never opens taller or wider than the display on high-DPI
+		// laptops.
+		primary := screens[0]
+		if primary.Width > 0 && s.Width > primary.Width {
+			s.Width = primary.Width
+		}
+		if primary.Height > 0 && s.Height > primary.Height {
+			s.Height = primary.Height
+		}
 		return s
 	}
 

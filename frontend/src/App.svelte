@@ -163,7 +163,9 @@
       resizing = false;
       return;
     }
-    uiStore.setSidebarWidth(e.clientX / (uiStore.scale || 1));
+    const scale = uiStore.scale || 1;
+    const maxW = Math.floor((window.innerWidth / scale) * 0.42);
+    uiStore.setSidebarWidth(Math.min(e.clientX / scale, maxW));
   }
 
   function stopResize(): void {
@@ -436,7 +438,7 @@
     </div>
   {/if}
 
-  <main class="relative flex min-w-0 flex-1 flex-col bg-bg">
+  <main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">
     {#if vaultStore.error}
       <div
         class="flex items-center justify-between gap-3 border-b border-danger/25 bg-danger/10 px-4 py-1.5 text-[12px] text-danger"

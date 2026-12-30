@@ -986,7 +986,7 @@ def test_example(page: Page) -> None:
     <div
       class="flex min-h-0 shrink-0 flex-col px-1.5 pt-1 pb-1.5 {uiStore.sourcesCollapsed
         ? 'border-t border-border'
-        : ''}"
+        : 'max-h-[50%]'}"
       style={uiStore.sourcesCollapsed ? undefined : `height: ${uiStore.sourcesHeight}px`}
       oncontextmenu={handleSourcesContextMenu}
       role="region"

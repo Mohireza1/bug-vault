@@ -70,3 +70,14 @@ func TestFitPullsOverhangingWindowInside(t *testing.T) {
 		t.Fatalf("window still overhangs: %+v", got)
 	}
 }
+
+func TestFitClampsUnplacedDefaultToSmallScreen(t *testing.T) {
+	smallScreen := Rect{X: 0, Y: 0, Width: 1093, Height: 576}
+	got := DefaultWindowState().Fit([]Rect{smallScreen})
+	if got.Placed {
+		t.Fatalf("unplaced state must remain unplaced, got %+v", got)
+	}
+	if got.Width != 1093 || got.Height != 576 {
+		t.Fatalf("expected default clamped to 1093x576, got %+v", got)
+	}
+}

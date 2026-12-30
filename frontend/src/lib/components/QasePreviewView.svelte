@@ -191,7 +191,8 @@
     }
     const rect = containerEl.getBoundingClientRect();
     const scale = uiStore.scale || 1;
-    const width = (rect.right - e.clientX) / scale;
+    const maxW = Math.floor((rect.width / scale) * 0.75);
+    const width = Math.min((rect.right - e.clientX) / scale, maxW);
     uiStore.setRunnerWidth(width);
   }
 
@@ -572,10 +573,12 @@
 
 <div
   bind:this={containerEl}
-  class="flex min-h-0 flex-1 overflow-hidden {resizingRunner ? 'cursor-col-resize' : ''}"
+  class="@container flex min-h-0 flex-1 overflow-hidden {resizingRunner ? 'cursor-col-resize' : ''}"
 >
   <!-- Left: Collapsed Cases Preview Page -->
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col {activeFlatCase ? 'hidden lg:flex' : 'flex'}">
+  <div
+    class="flex min-h-0 min-w-0 flex-1 flex-col {activeFlatCase ? 'hidden @[760px]:flex' : 'flex'}"
+  >
     <!-- Run Progress Summary Bar -->
     <div
       class="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/80 bg-bg/90 px-5 py-2.5"
@@ -1438,12 +1441,12 @@
           uiStore.setRunnerWidth(uiStore.runnerWidth - 24);
         }
       }}
-      class="hidden w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 lg:block {resizingRunner
+      class="hidden w-1 shrink-0 cursor-col-resize bg-transparent p-0 transition-colors hover:bg-accent/50 @[760px]:block {resizingRunner
         ? 'bg-accent'
         : ''}"
     ></button>
     <div
-      class="w-full shrink-0 lg:w-[var(--runner-w)] lg:max-w-[75%] lg:min-w-[320px]"
+      class="w-full shrink-0 @[760px]:w-[var(--runner-w)] @[760px]:max-w-[75%] @[760px]:min-w-[min(320px,100%)]"
       style="--runner-w: {uiStore.runnerWidth}px"
     >
       <QaseRunnerPanel
