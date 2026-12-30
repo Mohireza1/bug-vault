@@ -31,6 +31,7 @@
     findDocMatches,
     findStringMatches,
     searchPluginKey,
+    serializeSliceToPlainText,
   } from "../editor/mdExtensions";
   import { findHorizontalDropIndex, findVerticalDropIndex } from "../editor/reorder";
   import {
@@ -1445,7 +1446,7 @@
     if (!editor) return;
     const { from, to } = editor.state.selection;
     if (from === to) return;
-    const text = editor.state.doc.textBetween(from, to, "\n");
+    const text = serializeSliceToPlainText(editor.state.doc.slice(from, to));
     try {
       await navigator.clipboard.writeText(text);
       editor.chain().focus().deleteSelection().run();
@@ -1459,7 +1460,7 @@
     if (!editor) return;
     const { from, to } = editor.state.selection;
     if (from === to) return;
-    const text = editor.state.doc.textBetween(from, to, "\n");
+    const text = serializeSliceToPlainText(editor.state.doc.slice(from, to));
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -1545,6 +1546,9 @@
           class: "bv-editor",
           "aria-label": "Markdown editor",
           spellcheck: "true",
+        },
+        clipboardTextSerializer(slice) {
+          return serializeSliceToPlainText(slice);
         },
         handlePaste(_view, event) {
           const hasImage = Array.from(event.clipboardData?.items ?? []).some((i) =>

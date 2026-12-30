@@ -1,7 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Fragment, Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 
 const DIR_BLOCK_TYPES = new Set([
   "paragraph",
@@ -316,3 +316,43 @@ export const LineShortcuts = Extension.create({
     };
   },
 });
+
+/**
+ * Serializes a ProseMirror selection Slice to clean plain text without ProseMirror's
+ * default double/triple blank-line explosion across list items, nested blocks, and tables.
+ */
+export function serializeSliceToPlainText(slice: Slice): string {
+  const serializeFragment = (frag: Fragment): string => {
+    const parts: string[] = [];
+    for (let i = 0; i < frag.childCount; i++) {
+      parts.push(serializeNode(frag.child(i)));
+    }
+    return parts.join("\n");
+  };
+
+  const serializeNode = (node: ProseMirrorNode): string => {
+    if (node.isText) return node.text ?? "";
+    if (node.type.name === "hardBreak") return "\n";
+    if (node.isTextblock) {
+      let out = "";
+      node.forEach((child) => {
+        if (child.isText) out += child.text ?? "";
+        else if (child.type.name === "hardBreak") out += "\n";
+      });
+      return out;
+    }
+    if (node.type.name === "tableRow") {
+      const cells: string[] = [];
+      for (let i = 0; i < node.childCount; i++) {
+        cells.push(serializeNode(node.child(i)).replace(/\n+/g, " ").trim());
+      }
+      return cells.join("\t");
+    }
+    if (node.type.name === "tableCell" || node.type.name === "tableHeader") {
+      return serializeFragment(node.content);
+    }
+    return serializeFragment(node.content);
+  };
+
+  return serializeFragment(slice.content).replace(/\n{3,}/g, "\n\n");
+}
