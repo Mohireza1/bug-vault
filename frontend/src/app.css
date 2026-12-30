@@ -682,38 +682,15 @@ html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-tab {
   animation: bv-tab-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Lists & Items */
+/* Lists & Items (used selectively for previews/new items — never bulk-animated on 100+ cards) */
 html:not([data-animations="off"]):not([data-anim-lists="off"]) .bv-anim-item {
-  animation: bv-card-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-card-in 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Subtle Micro-interactions */
-html:not([data-animations="off"]):not([data-anim-micro="off"]) button:not(:disabled) {
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease,
-    opacity 120ms ease,
-    transform 90ms ease;
-}
-
-html:not([data-animations="off"]):not([data-anim-micro="off"]) button:not(:disabled):active {
-  transform: scale(0.975);
-}
-
+/* Lightweight Micro-interactions (scoped — no global transition on every button/input,
+   and no infinite CPU-bound animations under WebView2 software compositing) */
 html:not([data-animations="off"]):not([data-anim-micro="off"]) input[type="checkbox"]:checked {
-  animation: bv-check-pop 190ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-anim-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.08) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: bv-shimmer 2.2s linear infinite;
+  animation: bv-check-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes bv-slide-in-left {
@@ -730,7 +707,16 @@ html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-anim-shimmer 
 @keyframes bv-editor-swap {
   from {
     opacity: 0;
-    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bv-welcome-hero {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -738,47 +724,14 @@ html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-anim-shimmer 
   }
 }
 
-@keyframes bv-welcome-hero {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-editor-swap {
-  animation: bv-editor-swap 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-editor-swap 110ms ease-out both;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-slide-in-left {
-  animation: bv-slide-in-left 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-slide-in-left 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-hero {
-  animation: bv-welcome-hero 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-anim-lift {
-  transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 130ms ease;
-}
-
-html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-anim-lift:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-}
-
-html:not([data-animations="off"]):not([data-anim-micro="off"]) input,
-html:not([data-animations="off"]):not([data-anim-micro="off"]) textarea,
-html:not([data-animations="off"]):not([data-anim-micro="off"]) select {
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease,
-    box-shadow 120ms ease;
+  animation: bv-welcome-hero 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

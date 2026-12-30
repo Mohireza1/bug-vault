@@ -898,6 +898,7 @@
     colHandle: { left: number; top: number };
   }
   let tableHover = $state<TableHoverState | null>(null);
+  let lastHoveredTableCell: HTMLTableCellElement | null = null;
 
   interface TableDragState {
     axis: "row" | "col";
@@ -987,7 +988,9 @@
     if (tableDrag || mode !== "rich" || !editor) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("[data-table-handle]")) return;
-    const cell = target?.closest<HTMLTableCellElement>("td, th");
+    const cell = target?.closest<HTMLTableCellElement>("td, th") ?? null;
+    if (cell === lastHoveredTableCell) return;
+    lastHoveredTableCell = cell;
     const row = cell?.closest<HTMLTableRowElement>("tr");
     const tableEl = row?.closest<HTMLTableElement>("table");
     if (!cell || !row || !tableEl || !editorEl?.contains(tableEl)) {
@@ -1044,6 +1047,7 @@
     bubble = null;
     contextMenu = null;
     tableHover = null;
+    lastHoveredTableCell = null;
     tableDrag = {
       axis,
       tablePos: found.pos,
@@ -1626,7 +1630,7 @@
 
   <!-- Compact floating Rich / Source toggle -->
   <div
-    class="absolute right-5 z-20 flex shrink-0 items-center rounded border border-border bg-sidebar/90 p-0.5 text-[11px] shadow-sm backdrop-blur-sm {uiStore.mdToolbarVisible
+    class="absolute right-5 z-20 flex shrink-0 items-center rounded border border-border bg-sidebar p-0.5 text-[11px] shadow-sm {uiStore.mdToolbarVisible
       ? 'top-10'
       : 'top-2'}"
     role="group"
@@ -1666,11 +1670,15 @@
         contextMenu = null;
         slashMenu = null;
         tableHover = null;
+        lastHoveredTableCell = null;
         updateTableBar();
       }}
       onmousemove={handleRichMouseMove}
       onmouseleave={() => {
-        if (!tableDrag) tableHover = null;
+        if (!tableDrag) {
+          tableHover = null;
+          lastHoveredTableCell = null;
+        }
       }}
       oncontextmenu={handleContextMenu}
     >
@@ -1907,7 +1915,7 @@
   {/if}
   {@const scale = uiStore.scale || 1}
   <div
-    class="bv-anim-menu pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1 text-[11.5px] font-medium text-text shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    class="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-accent/75 bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text shadow-xl ring-1 ring-accent/35"
     style="left: {Math.max(8, tableDrag.pointer.x / scale + 12)}px; top: {Math.max(
       8,
       tableDrag.pointer.y / scale - 28,
@@ -1931,7 +1939,7 @@
     role="toolbar"
     tabindex="-1"
     aria-label="Table actions"
-    class="bv-anim-slide-down fixed z-30 flex items-center gap-0.5 rounded-md border border-border bg-surface/95 px-1.5 py-0.5 text-[11px] shadow-lg backdrop-blur-sm"
+    class="bv-anim-slide-down fixed z-30 flex items-center gap-0.5 rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] shadow-lg"
     style="left: {tableBar.left}px; top: {tableBar.top}px"
     onmousedown={(e) => e.preventDefault()}
   >

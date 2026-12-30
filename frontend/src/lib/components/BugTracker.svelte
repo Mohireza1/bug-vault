@@ -1938,7 +1938,7 @@
               {@const batchGap = batchGapBefore(visIdx)}
               {@const isSelected = !!selectedIds[bug.id]}
               {@const isDraggingBug = dragBugId === bug.id}
-              <div animate:flip={{ duration: uiStore.flipDuration(150) }}>
+              <div animate:flip={{ duration: dragBugId ? uiStore.flipDuration(140) : 0 }}>
                 {#if batchGap && !dragBugId}
                   <div
                     class="flex items-center gap-2.5 px-1 py-2 text-[10px] text-subtle/55 select-none"
@@ -1957,7 +1957,7 @@
                   ondrop={(e) => onBugDrop(e, bug.id)}
                   onmousedown={(e) => handleCardMouseDown(e, bug.id)}
                   onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
-                  class="bv-anim-item bv-anim-lift group rounded-md border px-2.5 py-1.5 transition-colors {isDraggingBug
+                  class="group rounded-md border px-2.5 py-1.5 transition-colors {isDraggingBug
                     ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                     : isSelected
                       ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'
@@ -2325,7 +2325,7 @@
         {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
         {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
         <div
-          class="bv-anim-menu pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+          class="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface px-2.5 py-1.5 shadow-xl ring-1 ring-accent/35"
           style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
           aria-hidden="true"
         >
@@ -2366,7 +2366,7 @@
       {#if selectedCount > 0}
         <div
           bind:this={selectionBarEl}
-          class="bv-anim-menu z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface/95 p-1 shadow-xl backdrop-blur-sm {selectionBarPos
+          class="bv-anim-menu z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl {selectionBarPos
             ? 'fixed'
             : 'absolute bottom-3 left-1/2 -translate-x-1/2'}"
           style={selectionBarPos

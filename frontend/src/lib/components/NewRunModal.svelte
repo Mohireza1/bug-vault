@@ -393,7 +393,7 @@
                         ).length}
                         <div class="border-b border-border/50 last:border-b-0">
                           <label
-                            class="sticky top-0 z-10 flex cursor-pointer items-center gap-2 bg-sidebar/95 px-2.5 py-1.5 text-[11px] font-medium text-muted backdrop-blur-sm hover:bg-hover"
+                            class="sticky top-0 z-10 flex cursor-pointer items-center gap-2 bg-sidebar px-2.5 py-1.5 text-[11px] font-medium text-muted hover:bg-hover"
                           >
                             <input
                               type="checkbox"

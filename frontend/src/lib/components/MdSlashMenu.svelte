@@ -33,7 +33,7 @@
   role="listbox"
   tabindex="-1"
   aria-label="Insert block"
-  class="bv-anim-menu fixed z-50 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-surface/95 p-1 text-[12px] shadow-2xl backdrop-blur-sm"
+  class="bv-anim-menu fixed z-50 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-[12px] shadow-2xl"
   style="left: {left}px; top: {top}px"
   onmousedown={(e) => e.preventDefault()}
 >

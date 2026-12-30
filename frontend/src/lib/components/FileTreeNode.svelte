@@ -1,7 +1,5 @@
 <script lang="ts">
   import type { TreeNode } from "../ipc";
-  import { parseBugFile } from "../editor/bugs";
-  import { parseTaskFile } from "../editor/tasks";
   import { vaultStore } from "../state/vault.svelte";
   import { editorStore } from "../state/editor.svelte";
   import { standardsStore } from "../state/standards.svelte";
@@ -50,13 +48,35 @@
   const lowerName = $derived(node.name.toLowerCase());
   const isBugFile = $derived(!node.isDir && lowerName.endsWith(".bugs.md"));
   const isTaskFile = $derived(!node.isDir && lowerName.endsWith(".tasks.md"));
+  function countOpenCheckboxes(text: string, topLevelOnly: boolean): number {
+    let count = 0;
+    let inFence = false;
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i]!;
+      const trimmed = raw.trimStart();
+      if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (topLevelOnly && (raw.startsWith(" ") || raw.startsWith("\t"))) continue;
+      if (
+        (trimmed.startsWith("- [ ] ") ||
+          trimmed.startsWith("* [ ] ") ||
+          trimmed.startsWith("+ [ ] ")) &&
+        trimmed.length > 6
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   const openCount = $derived.by(() => {
     if (!isBugFile && !isTaskFile) return 0;
     if (editorStore.file?.relPath === node.relPath) {
-      if (isBugFile) {
-        return parseBugFile(editorStore.draftText).bugs.filter((b) => !b.done).length;
-      }
-      return parseTaskFile(editorStore.draftText).tasks.filter((t) => !t.done).length;
+      return countOpenCheckboxes(editorStore.draftText, isTaskFile);
     }
     return node.openCount ?? 0;
   });

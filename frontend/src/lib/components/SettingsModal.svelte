@@ -1913,7 +1913,9 @@
                         {#each draftStandards as std, sIdx (std._key)}
                           {@const isDraggingStd = dragStdKey === std._key}
                           <div
-                            animate:flip={{ duration: uiStore.flipDuration(150) }}
+                            animate:flip={{
+                              duration: dragStdKey !== null ? uiStore.flipDuration(140) : 0,
+                            }}
                             data-proto-std-key={std._key}
                             class="rounded border p-2 transition-colors {isDraggingStd
                               ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
@@ -1981,7 +1983,9 @@
                                   {@const isDraggingSub =
                                     dragSub?.stdKey === std._key && dragSub?.subKey === sub._key}
                                   <div
-                                    animate:flip={{ duration: uiStore.flipDuration(150) }}
+                                    animate:flip={{
+                                      duration: dragSub ? uiStore.flipDuration(140) : 0,
+                                    }}
                                     data-proto-sub-key={sub._key}
                                     class="flex items-center gap-1.5 rounded border transition-colors {isDraggingSub
                                       ? 'border-dashed border-accent/70 bg-accent/8 px-1 opacity-45'
@@ -2085,7 +2089,7 @@
     {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
     {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
     <div
-      class="bv-anim-menu pointer-events-none fixed z-[60] flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+      class="pointer-events-none fixed z-[60] flex items-center gap-2 rounded-md border border-accent/75 bg-surface px-2.5 py-1.5 shadow-xl ring-1 ring-accent/35"
       style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
       aria-hidden="true"
     >

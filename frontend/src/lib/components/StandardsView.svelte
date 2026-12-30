@@ -285,9 +285,7 @@
       </span>
       <div class="hidden h-1.5 w-24 overflow-hidden rounded-full bg-surface sm:block">
         <div
-          class="h-full transition-all duration-200 {pct === 100
-            ? 'bg-h2'
-            : 'bv-anim-shimmer bg-accent'}"
+          class="h-full transition-all duration-200 {pct === 100 ? 'bg-h2' : 'bg-accent'}"
           style="width: {pct}%"
         ></div>
       </div>
@@ -413,9 +411,9 @@
         {@const blocked = subs.length > 0 && !subs.every((s) => s.done)}
         {@const isDraggingItem = dragItem?.id === item.id}
         <section
-          animate:flip={{ duration: uiStore.flipDuration(150) }}
+          animate:flip={{ duration: dragItem ? uiStore.flipDuration(140) : 0 }}
           data-std-id={item.id}
-          class="bv-anim-item bv-anim-lift group rounded-md border px-3.5 py-2.5 transition-colors {isDraggingItem
+          class="group rounded-md border px-3.5 py-2.5 transition-colors {isDraggingItem
             ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
             : 'border-border/80 bg-sidebar/50'}"
           aria-label={item.title}
@@ -491,7 +489,7 @@
             {#each subs as sub, subIdx (sub.id)}
               {@const isDraggingSub = dragSub?.itemId === item.id && dragSub?.subId === sub.id}
               <div
-                animate:flip={{ duration: uiStore.flipDuration(150) }}
+                animate:flip={{ duration: dragSub ? uiStore.flipDuration(140) : 0 }}
                 data-sub-id={sub.id}
                 class="group/sub flex items-center justify-between gap-2 rounded border transition-colors {isDraggingSub
                   ? 'border-dashed border-accent/70 bg-accent/8 px-1 opacity-45'
@@ -597,7 +595,7 @@
   {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
   {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
   <div
-    class="bv-anim-menu pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-3 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    class="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface px-3 py-1.5 shadow-xl ring-1 ring-accent/35"
     style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
     aria-hidden="true"
   >

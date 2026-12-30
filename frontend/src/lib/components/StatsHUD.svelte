@@ -12,7 +12,7 @@
     >
       {#each statsStore.xpFloats as item (item.id)}
         <div
-          class="xp-float inline-flex items-center gap-1.5 rounded-full border bg-surface/95 px-2.5 py-1 font-mono text-[11px] font-semibold shadow-lg backdrop-blur-sm {item.amount <
+          class="xp-float inline-flex items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold shadow-lg {item.amount <
           0
             ? 'border-danger/40 text-danger'
             : 'border-accent/40 text-accent'}"

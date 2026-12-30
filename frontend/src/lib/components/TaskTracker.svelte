@@ -564,9 +564,9 @@
             {@const isDragging = dragTaskId === task.id}
             {@const subDone = task.subtasks.filter((s) => s.done).length}
             <article
-              animate:flip={{ duration: uiStore.flipDuration(150) }}
+              animate:flip={{ duration: dragTaskId ? uiStore.flipDuration(140) : 0 }}
               data-task-id={task.id}
-              class="bv-anim-item bv-anim-lift group rounded-md border px-3 py-2.5 transition-colors {isDragging
+              class="group rounded-md border px-3 py-2.5 transition-colors {isDragging
                 ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                 : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
             >
@@ -815,7 +815,7 @@
   {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
   {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
   <div
-    class="bv-anim-menu pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-3 py-2 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    class="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface px-3 py-2 shadow-xl ring-1 ring-accent/35"
     style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
     aria-hidden="true"
   >
