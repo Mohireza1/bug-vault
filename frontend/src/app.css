@@ -657,45 +657,46 @@ html[data-animations="off"] *::after {
   scroll-behavior: auto !important;
 }
 
-/* Modals & Backdrops */
+/* Modals & Backdrops (use `backwards` so completed animations never leave a `transform`
+   that traps `position: fixed` descendants inside a transformed containing block) */
 html:not([data-animations="off"]):not([data-anim-modals="off"]) .bv-anim-backdrop {
-  animation: bv-fade-in 180ms ease-out both;
+  animation: bv-fade-in 180ms ease-out backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-modals="off"]) .bv-anim-modal {
-  animation: bv-modal-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-modal-in 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Menus, Popovers, Bars & Drawers */
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-menu {
-  animation: bv-pop-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-pop-in 190ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   transform-origin: top left;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-slide-down {
-  animation: bv-slide-down 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-slide-down 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-slide-up {
-  animation: bv-slide-up 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-slide-up 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-drawer-right {
-  animation: bv-drawer-right 230ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-drawer-right 230ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-toast {
-  animation: bv-toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Tabs & View Transitions */
 html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-tab {
-  animation: bv-tab-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-tab-in 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Lists & Items (used selectively for previews/new items — never bulk-animated on 100+ cards) */
 html:not([data-animations="off"]):not([data-anim-lists="off"]) .bv-anim-item {
-  animation: bv-card-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-card-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Lightweight Micro-interactions (scoped — no global transition on every button/input,
@@ -726,11 +727,9 @@ html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-completing {
 @keyframes bv-editor-swap {
   from {
     opacity: 0;
-    transform: translateY(7px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -746,13 +745,13 @@ html:not([data-animations="off"]):not([data-anim-micro="off"]) .bv-completing {
 }
 
 html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-editor-swap {
-  animation: bv-editor-swap 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-editor-swap 160ms ease-out backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-menus="off"]) .bv-anim-slide-in-left {
-  animation: bv-slide-in-left 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-slide-in-left 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 html:not([data-animations="off"]):not([data-anim-tabs="off"]) .bv-anim-hero {
-  animation: bv-welcome-hero 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bv-welcome-hero 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
