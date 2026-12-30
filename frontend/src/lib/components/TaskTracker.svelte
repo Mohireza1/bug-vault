@@ -361,11 +361,16 @@
         </div>
       </FilterPopover>
       {#if tasks.length > 0}
-        <div class="hidden h-1.5 w-20 overflow-hidden rounded-full bg-surface sm:block">
-          <div
-            class="h-full transition-all duration-200 {pct === 100 ? 'bg-h2' : 'bg-accent'}"
-            style="width: {pct}%"
-          ></div>
+        <div class="hidden items-center gap-2 sm:flex">
+          <div class="h-1.5 w-20 overflow-hidden rounded-full bg-surface">
+            <div
+              class="h-full transition-all duration-200 {pct === 100 ? 'bg-h2' : 'bg-accent'}"
+              style="width: {pct}%"
+            ></div>
+          </div>
+          <span class="font-mono text-[11px] whitespace-nowrap text-subtle tabular-nums">
+            {doneCount}/{tasks.length}
+          </span>
         </div>
       {/if}
     </div>
@@ -485,13 +490,28 @@
     <!-- Task cards -->
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       {#if visibleTasks.length === 0}
-        <p class="py-10 text-center text-[12.5px] text-subtle">
-          {statusFilter === "open"
-            ? "No open tasks."
-            : statusFilter === "done"
-              ? "No completed tasks yet."
-              : "No tasks yet."}
-        </p>
+        <div class="py-10 text-center text-[12.5px] text-subtle">
+          {#if statusFilter === "open" && doneCount > 0}
+            <p>
+              All tasks completed.
+              <button
+                type="button"
+                onclick={() => (statusFilter = "done")}
+                class="ml-1 text-accent hover:underline"
+              >
+                View {doneCount} done
+              </button>
+            </p>
+          {:else}
+            <p>
+              {statusFilter === "open"
+                ? "No open tasks."
+                : statusFilter === "done"
+                  ? "No completed tasks yet."
+                  : "No tasks yet."}
+            </p>
+          {/if}
+        </div>
       {:else}
         <div class="space-y-1.5">
           {#each visibleTasks as task (task.id)}
