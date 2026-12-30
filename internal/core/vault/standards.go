@@ -340,3 +340,39 @@ func countBugLines(content string) (open, done int) {
 	}
 	return open, done
 }
+
+// countTopLevelOpenTasks counts unindented open task checkboxes (`- [ ] ...`)
+// outside fenced code blocks so indented subtasks are not double-counted.
+func countTopLevelOpenTasks(content string) int {
+	inFence := false
+	open := 0
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || len(line) < 5 {
+			continue
+		}
+		// Skip indented lines (subtasks).
+		if line[0] == ' ' || line[0] == '\t' {
+			continue
+		}
+		bullet := line[0]
+		if (bullet != '-' && bullet != '*' && bullet != '+') || line[1] != ' ' {
+			continue
+		}
+		rest := strings.TrimSpace(line[2:])
+		if !strings.HasPrefix(rest, "[") || len(rest) < 3 || rest[2] != ']' {
+			continue
+		}
+		if len(rest) > 3 && rest[3] != ' ' && rest[3] != '\t' {
+			continue
+		}
+		if rest[1] == ' ' {
+			open++
+		}
+	}
+	return open
+}

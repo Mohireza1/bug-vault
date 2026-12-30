@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -19,7 +19,9 @@ import * as stats$0 from "../core/stats/models.js";
  * GetSnapshot returns the current local QA stats snapshot.
  */
 export function GetSnapshot(): $CancellablePromise<stats$0.Snapshot> {
-    return $Call.ByID(2279165021);
+    return $Call.ByID(2279165021).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -33,12 +35,19 @@ export function PluginID(): $CancellablePromise<string> {
  * RecordEvent records a QA action event and returns the updated snapshot.
  */
 export function RecordEvent(event: string): $CancellablePromise<stats$0.Snapshot> {
-    return $Call.ByID(2843936342, event);
+    return $Call.ByID(2843936342, event).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * Reset clears all local QA stats.
  */
 export function Reset(): $CancellablePromise<stats$0.Snapshot> {
-    return $Call.ByID(4083528714);
+    return $Call.ByID(4083528714).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = stats$0.Snapshot.createFrom;

@@ -42,10 +42,11 @@ type Meta struct {
 
 // Node represents a file or folder in the in-app file tree.
 type Node struct {
-	Name     string `json:"name"`
-	RelPath  string `json:"relPath"`
-	IsDir    bool   `json:"isDir"`
-	Children []Node `json:"children"`
+	Name      string `json:"name"`
+	RelPath   string `json:"relPath"`
+	IsDir     bool   `json:"isDir"`
+	OpenCount int    `json:"openCount,omitempty"`
+	Children  []Node `json:"children"`
 }
 
 var ignoredDirNames = map[string]bool{
@@ -212,6 +213,19 @@ func readDirNodesDepth(root, relDir, relPrefix string, depth, maxDepth int) ([]N
 				return nil, err
 			}
 			n.Children = children
+		} else if !e.IsDir() {
+			lowerName := strings.ToLower(name)
+			if strings.HasSuffix(lowerName, ".bugs.md") || strings.HasSuffix(lowerName, ".tasks.md") {
+				filePath := filepath.Join(absDir, name)
+				if data, readErr := os.ReadFile(filePath); readErr == nil {
+					if strings.HasSuffix(lowerName, ".bugs.md") {
+						open, _ := countBugLines(string(data))
+						n.OpenCount = open
+					} else {
+						n.OpenCount = countTopLevelOpenTasks(string(data))
+					}
+				}
+			}
 		}
 		nodes = append(nodes, n)
 	}

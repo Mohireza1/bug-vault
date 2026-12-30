@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,13 +17,21 @@ import * as plugins$0 from "../core/plugins/models.js";
 /**
  * List returns all registered plugins with their persisted enabled state.
  */
-export function List(): $CancellablePromise<plugins$0.Plugin[] | null> {
-    return $Call.ByID(3033395761);
+export function List(): $CancellablePromise<plugins$0.Plugin[]> {
+    return $Call.ByID(3033395761).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
  * SetEnabled enables or disables a registered plugin by ID.
  */
-export function SetEnabled(id: string, enabled: boolean): $CancellablePromise<plugins$0.Plugin[] | null> {
-    return $Call.ByID(484820168, id, enabled);
+export function SetEnabled(id: string, enabled: boolean): $CancellablePromise<plugins$0.Plugin[]> {
+    return $Call.ByID(484820168, id, enabled).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = plugins$0.Plugin.createFrom;
+const $$createType1 = $Create.Array($$createType0);

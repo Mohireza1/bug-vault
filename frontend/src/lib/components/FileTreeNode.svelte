@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { TreeNode } from "../ipc";
+  import { parseBugFile } from "../editor/bugs";
+  import { parseTaskFile } from "../editor/tasks";
   import { vaultStore } from "../state/vault.svelte";
   import { editorStore } from "../state/editor.svelte";
   import { standardsStore } from "../state/standards.svelte";
@@ -45,6 +47,19 @@
   const isTabbable = $derived(tabbablePath === node.relPath);
   const children = $derived(node.children ?? []);
   const indentPx = $derived(8 + depth * 14);
+  const lowerName = $derived(node.name.toLowerCase());
+  const isBugFile = $derived(!node.isDir && lowerName.endsWith(".bugs.md"));
+  const isTaskFile = $derived(!node.isDir && lowerName.endsWith(".tasks.md"));
+  const openCount = $derived.by(() => {
+    if (!isBugFile && !isTaskFile) return 0;
+    if (editorStore.file?.relPath === node.relPath) {
+      if (isBugFile) {
+        return parseBugFile(editorStore.draftText).bugs.filter((b) => !b.done).length;
+      }
+      return parseTaskFile(editorStore.draftText).tasks.filter((t) => !t.done).length;
+    }
+    return node.openCount ?? 0;
+  });
 
   $effect(() => {
     if (pendingAction && pendingAction.path === node.relPath) {
@@ -233,6 +248,22 @@
           <FileIcon name={node.name} />
         {/if}
         <span dir="auto" class="truncate">{node.name}</span>
+        {#if openCount > 0}
+          <span
+            class="bv-anim-menu ml-auto shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] leading-tight font-medium tabular-nums {isBugFile
+              ? 'bg-danger/15 text-danger'
+              : 'bg-accent/15 text-accent'}"
+            title="{openCount} open {isBugFile
+              ? openCount === 1
+                ? 'bug'
+                : 'bugs'
+              : openCount === 1
+                ? 'task'
+                : 'tasks'}"
+          >
+            {openCount}
+          </span>
+        {/if}
       </button>
 
       {#if confirmingDelete}

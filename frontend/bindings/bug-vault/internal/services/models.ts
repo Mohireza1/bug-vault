@@ -3,53 +3,227 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import { Create as $Create } from "@wailsio/runtime";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as vault$0 from "../core/vault/models.js";
 
 /**
  * AppInfo describes the running application.
  */
-export interface AppInfo {
+export class AppInfo {
     "name": string;
     "version": string;
     "os": string;
+
+    /** Creates a new AppInfo instance. */
+    constructor($$source: Partial<AppInfo> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("os" in $$source)) {
+            this["os"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AppInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AppInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AppInfo($$parsedSource as Partial<AppInfo>);
+    }
 }
 
 /**
  * LogSnapshot holds the active log file path and trailing lines.
  */
-export interface LogSnapshot {
+export class LogSnapshot {
     "path": string;
-    "lines": string[] | null;
+    "lines": string[];
+
+    /** Creates a new LogSnapshot instance. */
+    constructor($$source: Partial<LogSnapshot> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("lines" in $$source)) {
+            this["lines"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LogSnapshot instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LogSnapshot {
+        const $$createField1_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("lines" in $$parsedSource) {
+            $$parsedSource["lines"] = $$createField1_0($$parsedSource["lines"]);
+        }
+        return new LogSnapshot($$parsedSource as Partial<LogSnapshot>);
+    }
 }
 
 /**
  * TreeMutationResult is returned by copy and move RPCs with the resulting
  * vault-relative path and the refreshed tree.
  */
-export interface TreeMutationResult {
+export class TreeMutationResult {
     "relPath": string;
-    "tree": vault$0.Node[] | null;
+    "tree": vault$0.Node[];
+
+    /** Creates a new TreeMutationResult instance. */
+    constructor($$source: Partial<TreeMutationResult> = {}) {
+        if (!("relPath" in $$source)) {
+            this["relPath"] = "";
+        }
+        if (!("tree" in $$source)) {
+            this["tree"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TreeMutationResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TreeMutationResult {
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tree" in $$parsedSource) {
+            $$parsedSource["tree"] = $$createField1_0($$parsedSource["tree"]);
+        }
+        return new TreeMutationResult($$parsedSource as Partial<TreeMutationResult>);
+    }
 }
 
 /**
  * TreeSnapshot is the lightweight payload returned when refreshing only the
  * active vault file tree and linked sources (skipping protocols & templates).
  */
-export interface TreeSnapshot {
+export class TreeSnapshot {
     "activePath": string;
-    "tree": vault$0.Node[] | null;
-    "sources": vault$0.SourceNode[] | null;
+    "tree": vault$0.Node[];
+    "sources": vault$0.SourceNode[];
+
+    /** Creates a new TreeSnapshot instance. */
+    constructor($$source: Partial<TreeSnapshot> = {}) {
+        if (!("activePath" in $$source)) {
+            this["activePath"] = "";
+        }
+        if (!("tree" in $$source)) {
+            this["tree"] = [];
+        }
+        if (!("sources" in $$source)) {
+            this["sources"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TreeSnapshot instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TreeSnapshot {
+        const $$createField1_0 = $$createType2;
+        const $$createField2_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tree" in $$parsedSource) {
+            $$parsedSource["tree"] = $$createField1_0($$parsedSource["tree"]);
+        }
+        if ("sources" in $$parsedSource) {
+            $$parsedSource["sources"] = $$createField2_0($$parsedSource["sources"]);
+        }
+        return new TreeSnapshot($$parsedSource as Partial<TreeSnapshot>);
+    }
 }
 
 /**
  * VaultState is the snapshot returned to the UI whenever vaults change.
  */
-export interface VaultState {
+export class VaultState {
     "activePath": string;
     "defaultParent": string;
-    "vaults": vault$0.Entry[] | null;
-    "templates": vault$0.Template[] | null;
-    "protocols": vault$0.Protocol[] | null;
-    "tree": vault$0.Node[] | null;
-    "sources": vault$0.SourceNode[] | null;
+    "vaults": vault$0.Entry[];
+    "templates": vault$0.Template[];
+    "protocols": vault$0.Protocol[];
+    "tree": vault$0.Node[];
+    "sources": vault$0.SourceNode[];
+
+    /** Creates a new VaultState instance. */
+    constructor($$source: Partial<VaultState> = {}) {
+        if (!("activePath" in $$source)) {
+            this["activePath"] = "";
+        }
+        if (!("defaultParent" in $$source)) {
+            this["defaultParent"] = "";
+        }
+        if (!("vaults" in $$source)) {
+            this["vaults"] = [];
+        }
+        if (!("templates" in $$source)) {
+            this["templates"] = [];
+        }
+        if (!("protocols" in $$source)) {
+            this["protocols"] = [];
+        }
+        if (!("tree" in $$source)) {
+            this["tree"] = [];
+        }
+        if (!("sources" in $$source)) {
+            this["sources"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VaultState instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VaultState {
+        const $$createField2_0 = $$createType6;
+        const $$createField3_0 = $$createType8;
+        const $$createField4_0 = $$createType10;
+        const $$createField5_0 = $$createType2;
+        const $$createField6_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("vaults" in $$parsedSource) {
+            $$parsedSource["vaults"] = $$createField2_0($$parsedSource["vaults"]);
+        }
+        if ("templates" in $$parsedSource) {
+            $$parsedSource["templates"] = $$createField3_0($$parsedSource["templates"]);
+        }
+        if ("protocols" in $$parsedSource) {
+            $$parsedSource["protocols"] = $$createField4_0($$parsedSource["protocols"]);
+        }
+        if ("tree" in $$parsedSource) {
+            $$parsedSource["tree"] = $$createField5_0($$parsedSource["tree"]);
+        }
+        if ("sources" in $$parsedSource) {
+            $$parsedSource["sources"] = $$createField6_0($$parsedSource["sources"]);
+        }
+        return new VaultState($$parsedSource as Partial<VaultState>);
+    }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = vault$0.Node.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = vault$0.SourceNode.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = vault$0.Entry.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = vault$0.Template.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = vault$0.Protocol.createFrom;
+const $$createType10 = $Create.Array($$createType9);

@@ -18,7 +18,7 @@ export {
     VaultService
 };
 
-export type {
+export {
     AppInfo,
     LogSnapshot,
     TreeMutationResult,

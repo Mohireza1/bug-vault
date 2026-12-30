@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -34,7 +34,9 @@ export function EnsureCursorVisible(): $CancellablePromise<boolean> {
  * GetLogs returns the trailing lines from <dataDir>/logs/bugvault.log.
  */
 export function GetLogs(maxLines: number): $CancellablePromise<$models.LogSnapshot> {
-    return $Call.ByID(3623856790, maxLines);
+    return $Call.ByID(3623856790, maxLines).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -42,7 +44,9 @@ export function GetLogs(maxLines: number): $CancellablePromise<$models.LogSnapsh
  * foundation to prove the typed Go -> UI bridge end to end.
  */
 export function Info(): $CancellablePromise<$models.AppInfo> {
-    return $Call.ByID(2480470303);
+    return $Call.ByID(2480470303).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -58,3 +62,7 @@ export function LogClientEvent(level: string, source: string, message: string): 
 export function OpenLogsFolder(): $CancellablePromise<void> {
     return $Call.ByID(4159576328);
 }
+
+// Private type creation functions
+const $$createType0 = $models.LogSnapshot.createFrom;
+const $$createType1 = $models.AppInfo.createFrom;

@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -25,7 +25,9 @@ import * as $models from "./models.js";
  * AddSource links an external source directory into the active vault.
  */
 export function AddSource(dirPath: string, displayName: string): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(3842058194, dirPath, displayName);
+    return $Call.ByID(3842058194, dirPath, displayName).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -41,21 +43,27 @@ export function AddToGitignore(relPath: string): $CancellablePromise<boolean> {
  * (empty string for the vault root) and returns the new path and tree.
  */
 export function CopyEntry(srcRel: string, destDirRel: string): $CancellablePromise<$models.TreeMutationResult> {
-    return $Call.ByID(3528764303, srcRel, destDirRel);
+    return $Call.ByID(3528764303, srcRel, destDirRel).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
  * CreateFile creates an empty file inside the active vault and returns the new tree.
  */
-export function CreateFile(relPath: string): $CancellablePromise<vault$0.Node[] | null> {
-    return $Call.ByID(3917952030, relPath);
+export function CreateFile(relPath: string): $CancellablePromise<vault$0.Node[]> {
+    return $Call.ByID(3917952030, relPath).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * CreateFolder creates a directory inside the active vault and returns the new tree.
  */
-export function CreateFolder(relPath: string): $CancellablePromise<vault$0.Node[] | null> {
-    return $Call.ByID(3659805068, relPath);
+export function CreateFolder(relPath: string): $CancellablePromise<vault$0.Node[]> {
+    return $Call.ByID(3659805068, relPath).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
@@ -63,22 +71,28 @@ export function CreateFolder(relPath: string): $CancellablePromise<vault$0.Node[
  * optional linked source directories), remembers its parent directory for next
  * time, activates it, and returns the updated state.
  */
-export function CreateVault(parentDir: string, name: string, templateID: string, protocolID: string, sources: vault$0.Source[] | null): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(2082701260, parentDir, name, templateID, protocolID, sources);
+export function CreateVault(parentDir: string, name: string, templateID: string, protocolID: string, sources: vault$0.Source[]): $CancellablePromise<$models.VaultState> {
+    return $Call.ByID(2082701260, parentDir, name, templateID, protocolID, sources).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * DeleteEntry deletes a file or folder inside the active vault and returns the new tree.
  */
-export function DeleteEntry(relPath: string): $CancellablePromise<vault$0.Node[] | null> {
-    return $Call.ByID(4175569041, relPath);
+export function DeleteEntry(relPath: string): $CancellablePromise<vault$0.Node[]> {
+    return $Call.ByID(4175569041, relPath).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * DeleteProtocol deletes a custom user protocol by ID.
  */
-export function DeleteProtocol(id: string): $CancellablePromise<vault$0.Protocol[] | null> {
-    return $Call.ByID(1639405843, id);
+export function DeleteProtocol(id: string): $CancellablePromise<vault$0.Protocol[]> {
+    return $Call.ByID(1639405843, id).then(($result: any) => {
+        return $$createType5($result);
+    });
 }
 
 /**
@@ -93,14 +107,18 @@ export function ExportMarkdownFile(suggestedName: string, content: string): $Can
  * FinishProject enforces all readiness gates and marks the active vault finished.
  */
 export function FinishProject(): $CancellablePromise<vault$0.ProjectReadiness> {
-    return $Call.ByID(1472210936);
+    return $Call.ByID(1472210936).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
 /**
  * GetStandards returns the active vault's project quality standards checklist.
  */
-export function GetStandards(): $CancellablePromise<vault$0.StandardItem[] | null> {
-    return $Call.ByID(1623515498);
+export function GetStandards(): $CancellablePromise<vault$0.StandardItem[]> {
+    return $Call.ByID(1623515498).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 /**
@@ -108,7 +126,9 @@ export function GetStandards(): $CancellablePromise<vault$0.StandardItem[] | nul
  * (empty string for the vault root) and returns the new path and tree.
  */
 export function MoveEntry(srcRel: string, destDirRel: string): $CancellablePromise<$models.TreeMutationResult> {
-    return $Call.ByID(434224391, srcRel, destDirRel);
+    return $Call.ByID(434224391, srcRel, destDirRel).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -130,7 +150,9 @@ export function OpenInExplorer(relPath: string): $CancellablePromise<void> {
  * the recent list, and returns the updated state.
  */
 export function OpenVault(path: string): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(1166247720, path);
+    return $Call.ByID(1166247720, path).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -138,7 +160,9 @@ export function OpenVault(path: string): $CancellablePromise<$models.VaultState>
  * into structured suites, descriptions, tags, steps, and static states.
  */
 export function ParseTestFile(relPath: string): $CancellablePromise<tests$0.FileReport> {
-    return $Call.ByID(369186193, relPath);
+    return $Call.ByID(369186193, relPath).then(($result: any) => {
+        return $$createType9($result);
+    });
 }
 
 /**
@@ -161,14 +185,18 @@ export function PickFolder(title: string, startDir: string): $CancellablePromise
  * ProjectReadiness evaluates all *.bugs.md files and standards/subtasks.
  */
 export function ProjectReadiness(): $CancellablePromise<vault$0.ProjectReadiness> {
-    return $Call.ByID(3521645875);
+    return $Call.ByID(3521645875).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
 /**
  * ReadFile reads a file from the active vault (or a linked source) with its detected FileKind.
  */
 export function ReadFile(relPath: string): $CancellablePromise<vault$0.FileContent> {
-    return $Call.ByID(310334470, relPath);
+    return $Call.ByID(310334470, relPath).then(($result: any) => {
+        return $$createType10($result);
+    });
 }
 
 /**
@@ -182,8 +210,10 @@ export function ReadRawText(relPath: string): $CancellablePromise<string> {
 /**
  * RefreshTree rescans the currently active vault and returns its file tree.
  */
-export function RefreshTree(): $CancellablePromise<vault$0.Node[] | null> {
-    return $Call.ByID(1607014891);
+export function RefreshTree(): $CancellablePromise<vault$0.Node[]> {
+    return $Call.ByID(1607014891).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
@@ -191,28 +221,36 @@ export function RefreshTree(): $CancellablePromise<vault$0.Node[] | null> {
  * deleting any files on disk.
  */
 export function RemoveSource(id: string): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(2490021113, id);
+    return $Call.ByID(2490021113, id).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * RemoveVault removes a vault from the recent list (files on disk are kept).
  */
 export function RemoveVault(path: string): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(716140568, path);
+    return $Call.ByID(716140568, path).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * RenameEntry renames a file or folder inside the active vault and returns the new tree.
  */
-export function RenameEntry(oldRel: string, newName: string): $CancellablePromise<vault$0.Node[] | null> {
-    return $Call.ByID(4241856998, oldRel, newName);
+export function RenameEntry(oldRel: string, newName: string): $CancellablePromise<vault$0.Node[]> {
+    return $Call.ByID(4241856998, oldRel, newName).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * ReopenProject clears the finished mark on the active vault.
  */
 export function ReopenProject(): $CancellablePromise<vault$0.ProjectReadiness> {
-    return $Call.ByID(1136185322);
+    return $Call.ByID(1136185322).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
 /**
@@ -226,36 +264,44 @@ export function SaveAttachment(fileName: string, dataBase64: string): $Cancellab
 /**
  * SaveProtocol creates or updates a custom user protocol.
  */
-export function SaveProtocol(p: vault$0.Protocol): $CancellablePromise<vault$0.Protocol[] | null> {
-    return $Call.ByID(4032071073, p);
+export function SaveProtocol(p: vault$0.Protocol): $CancellablePromise<vault$0.Protocol[]> {
+    return $Call.ByID(4032071073, p).then(($result: any) => {
+        return $$createType5($result);
+    });
 }
 
 /**
  * SaveStandards saves the active vault's standards checklist (enforcing parent
  * completion rules) and returns the normalized checklist.
  */
-export function SaveStandards(items: vault$0.StandardItem[] | null): $CancellablePromise<vault$0.StandardItem[] | null> {
-    return $Call.ByID(2503746061, items);
+export function SaveStandards(items: vault$0.StandardItem[]): $CancellablePromise<vault$0.StandardItem[]> {
+    return $Call.ByID(2503746061, items).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 /**
  * State returns the recent vaults, templates, active vault, and its file tree.
  */
 export function State(): $CancellablePromise<$models.VaultState> {
-    return $Call.ByID(3910071073);
+    return $Call.ByID(3910071073).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * TreeAndSources returns only the active vault file tree and linked sources.
  */
 export function TreeAndSources(): $CancellablePromise<$models.TreeSnapshot> {
-    return $Call.ByID(4189534873);
+    return $Call.ByID(4189534873).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 /**
  * WatchFiles updates the set of currently open files monitored for external changes.
  */
-export function WatchFiles(relPaths: string[] | null): $CancellablePromise<void> {
+export function WatchFiles(relPaths: string[]): $CancellablePromise<void> {
     return $Call.ByID(259080470, relPaths);
 }
 
@@ -265,3 +311,17 @@ export function WatchFiles(relPaths: string[] | null): $CancellablePromise<void>
 export function WriteFile(relPath: string, content: string): $CancellablePromise<void> {
     return $Call.ByID(3876740645, relPath, content);
 }
+
+// Private type creation functions
+const $$createType0 = $models.VaultState.createFrom;
+const $$createType1 = $models.TreeMutationResult.createFrom;
+const $$createType2 = vault$0.Node.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = vault$0.Protocol.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = vault$0.ProjectReadiness.createFrom;
+const $$createType7 = vault$0.StandardItem.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = tests$0.FileReport.createFrom;
+const $$createType10 = vault$0.FileContent.createFrom;
+const $$createType11 = $models.TreeSnapshot.createFrom;

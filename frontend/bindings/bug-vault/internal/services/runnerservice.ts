@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -18,8 +18,10 @@ import * as runner$0 from "../core/runner/models.js";
 /**
  * FindCaseFilesForBug returns all *.cases.json paths linked to bugRelPath.
  */
-export function FindCaseFilesForBug(bugRelPath: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3378975629, bugRelPath);
+export function FindCaseFilesForBug(bugRelPath: string): $CancellablePromise<string[]> {
+    return $Call.ByID(3378975629, bugRelPath).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -27,7 +29,9 @@ export function FindCaseFilesForBug(bugRelPath: string): $CancellablePromise<str
  * Falls back to migrating legacy .bugvault/qase-runs.json on read.
  */
 export function GetRunsState(relPath: string): $CancellablePromise<runner$0.FileRunsState> {
-    return $Call.ByID(512115531, relPath);
+    return $Call.ByID(512115531, relPath).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -52,3 +56,7 @@ export function SaveRunsState(relPath: string, state: runner$0.FileRunsState): $
 export function SyncCaseStatusFromBug(bugRelPath: string, caseID: number, status: string): $CancellablePromise<number> {
     return $Call.ByID(3036422729, bugRelPath, caseID, status);
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = runner$0.FileRunsState.createFrom;

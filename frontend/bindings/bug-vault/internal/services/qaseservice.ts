@@ -10,7 +10,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -22,21 +22,27 @@ import * as qase$0 from "../core/qase/models.js";
  * suite deletion order, and bounded concurrency for case updates & deletes.
  */
 export function ApplySync(targetRelPath: string, localJSON: string, includeDeletes: boolean): $CancellablePromise<qase$0.SyncApplyResult> {
-    return $Call.ByID(585116383, targetRelPath, localJSON, includeDeletes);
+    return $Call.ByID(585116383, targetRelPath, localJSON, includeDeletes).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * ClearConfig removes the saved Qase API configuration.
  */
 export function ClearConfig(): $CancellablePromise<qase$0.ConfigView> {
-    return $Call.ByID(2048640007);
+    return $Call.ByID(2048640007).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
  * GetConfig returns the safe UI config view without exposing the raw API token.
  */
 export function GetConfig(): $CancellablePromise<qase$0.ConfigView> {
-    return $Call.ByID(267402594);
+    return $Call.ByID(267402594).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -61,16 +67,20 @@ export function LinkSyncTarget(targetRelPath: string, projectCode: string, rootS
  * ListProjects verifies the API token and returns accessible Qase projects.
  * Results are cached in memory for 5 minutes per API URL/token.
  */
-export function ListProjects(): $CancellablePromise<qase$0.Project[] | null> {
-    return $Call.ByID(2123676834);
+export function ListProjects(): $CancellablePromise<qase$0.Project[]> {
+    return $Call.ByID(2123676834).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * ListSuites returns all test suites for a Qase project code.
  * Results are cached in memory for 5 minutes per project/API URL/token.
  */
-export function ListSuites(projectCode: string): $CancellablePromise<qase$0.SuiteSummary[] | null> {
-    return $Call.ByID(3721742005, projectCode);
+export function ListSuites(projectCode: string): $CancellablePromise<qase$0.SuiteSummary[]> {
+    return $Call.ByID(3721742005, projectCode).then(($result: any) => {
+        return $$createType5($result);
+    });
 }
 
 /**
@@ -92,8 +102,10 @@ export function PullCases(projectCode: string, rootSuiteID: number, targetRelPat
  * PushRun pushes runner results to an existing run (if runID > 0) or creates a
  * new Qase test run titled runTitle first.
  */
-export function PushRun(projectCode: string, runTitle: string, runID: number, results: qase$0.ResultInput[] | null): $CancellablePromise<qase$0.PushRunSummary> {
-    return $Call.ByID(541089641, projectCode, runTitle, runID, results);
+export function PushRun(projectCode: string, runTitle: string, runID: number, results: qase$0.ResultInput[]): $CancellablePromise<qase$0.PushRunSummary> {
+    return $Call.ByID(541089641, projectCode, runTitle, runID, results).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
 /**
@@ -101,7 +113,9 @@ export function PushRun(projectCode: string, runTitle: string, runID: number, re
  * Passing an empty token preserves any previously saved token.
  */
 export function SaveConfig(token: string, defaultProject: string, baseURL: string): $CancellablePromise<qase$0.ConfigView> {
-    return $Call.ByID(381139223, token, defaultProject, baseURL);
+    return $Call.ByID(381139223, token, defaultProject, baseURL).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -109,5 +123,17 @@ export function SaveConfig(token: string, defaultProject: string, baseURL: strin
  * pulled Qase baseline stored in .bugvault/qase-sync.json (0 API calls).
  */
 export function SyncPreview(targetRelPath: string, localJSON: string): $CancellablePromise<qase$0.SyncPlan> {
-    return $Call.ByID(1339216773, targetRelPath, localJSON);
+    return $Call.ByID(1339216773, targetRelPath, localJSON).then(($result: any) => {
+        return $$createType7($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = qase$0.SyncApplyResult.createFrom;
+const $$createType1 = qase$0.ConfigView.createFrom;
+const $$createType2 = qase$0.Project.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = qase$0.SuiteSummary.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = qase$0.PushRunSummary.createFrom;
+const $$createType7 = qase$0.SyncPlan.createFrom;

@@ -10,7 +10,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -21,7 +21,9 @@ import * as git$0 from "../core/git/models.js";
  * other Git preferences.
  */
 export function ClearToken(): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByID(135769922);
+    return $Call.ByID(135769922).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -31,7 +33,9 @@ export function ClearToken(): $CancellablePromise<git$0.ConfigView> {
  * saved to <dataDir>/git.json (0600) so future syncs work without re-entering it.
  */
 export function Clone(url: string, targetDir: string, token: string): $CancellablePromise<git$0.CloneResult> {
-    return $Call.ByID(1067145413, url, targetDir, token);
+    return $Call.ByID(1067145413, url, targetDir, token).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -39,7 +43,9 @@ export function Clone(url: string, targetDir: string, token: string): $Cancellab
  * or across the entire enclosing repository ("repo").
  */
 export function Commit(scope: string, message: string): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(3736114469, scope, message);
+    return $Call.ByID(3736114469, scope, message).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -48,7 +54,9 @@ export function Commit(scope: string, message: string): $CancellablePromise<git$
  * once Connect succeeds), and fetches remote refs.
  */
 export function Connect(target: string, remoteURL: string, token: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(555454142, target, remoteURL, token, createGitignore);
+    return $Call.ByID(555454142, target, remoteURL, token, createGitignore).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -56,7 +64,9 @@ export function Connect(target: string, remoteURL: string, token: string, create
  * (never exposing the raw HTTPS token).
  */
 export function GetConfig(): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByID(3515885938);
+    return $Call.ByID(3515885938).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
@@ -64,7 +74,9 @@ export function GetConfig(): $CancellablePromise<git$0.ConfigView> {
  * or in its parent directory ("parent") for sharing one repo across vaults.
  */
 export function Init(target: string, createGitignore: boolean): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(270176122, target, createGitignore);
+    return $Call.ByID(270176122, target, createGitignore).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -78,21 +90,27 @@ export function PluginID(): $CancellablePromise<string> {
  * Pull fetches and rebases the enclosing repository on top of its upstream.
  */
 export function Pull(): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(4027769703);
+    return $Call.ByID(4027769703).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
  * Push pushes the enclosing repository branch to its remote.
  */
 export function Push(): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(4062751964);
+    return $Call.ByID(4062751964).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
  * RecentCommits returns up to limit recent commits for the active vault's repo.
  */
-export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitInfo[] | null> {
-    return $Call.ByID(3621631019, limit);
+export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitInfo[]> {
+    return $Call.ByID(3621631019, limit).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 /**
@@ -101,21 +119,27 @@ export function RecentCommits(limit: number): $CancellablePromise<git$0.CommitIn
  * any previously saved token).
  */
 export function SaveConfig(defaultScope: string, remoteName: string, token: string): $CancellablePromise<git$0.ConfigView> {
-    return $Call.ByID(3736564711, defaultScope, remoteName, token);
+    return $Call.ByID(3736564711, defaultScope, remoteName, token).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * SetRemote adds or updates a named remote URL on the active vault's repo.
  */
 export function SetRemote(name: string, url: string): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(3627364798, name, url);
+    return $Call.ByID(3627364798, name, url).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
  * Status returns the Git repository status for the active vault.
  */
 export function Status(): $CancellablePromise<git$0.Status> {
-    return $Call.ByID(657279242);
+    return $Call.ByID(657279242).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -123,5 +147,15 @@ export function Status(): $CancellablePromise<git$0.Status> {
  * and pushes to the configured remote.
  */
 export function Sync(scope: string, message: string): $CancellablePromise<git$0.SyncResult> {
-    return $Call.ByID(2056980739, scope, message);
+    return $Call.ByID(2056980739, scope, message).then(($result: any) => {
+        return $$createType5($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = git$0.ConfigView.createFrom;
+const $$createType1 = git$0.CloneResult.createFrom;
+const $$createType2 = git$0.Status.createFrom;
+const $$createType3 = git$0.CommitInfo.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = git$0.SyncResult.createFrom;
