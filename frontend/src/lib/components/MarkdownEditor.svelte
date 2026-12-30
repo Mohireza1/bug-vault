@@ -18,6 +18,7 @@
   import Image from "@tiptap/extension-image";
   import Placeholder from "@tiptap/extension-placeholder";
   import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+  import type { Node as PMNode } from "@tiptap/pm/model";
   import {
     parseFrontmatter,
     serializeFrontmatter,
@@ -30,6 +31,14 @@
     findDocMatches,
     searchPluginKey,
   } from "../editor/mdExtensions";
+  import { findHorizontalDropIndex, findVerticalDropIndex } from "../editor/reorder";
+  import {
+    findTableNodeAtDOM,
+    isSimpleTable,
+    reorderTableColumnNode,
+    reorderTableRowNode,
+    replaceTableNode,
+  } from "../editor/mdTableOps";
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -868,8 +877,31 @@
     }
   }
 
-  // ---- Table quick bar & helpers --------------------------------------------
+  // ---- Table quick bar & live row/column drag reordering --------------------
   let tableBar = $state<{ left: number; top: number } | null>(null);
+
+  interface TableHoverState {
+    tableEl: HTMLTableElement;
+    rowIdx: number;
+    colIdx: number;
+    rowCount: number;
+    colCount: number;
+    rowHandle: { left: number; top: number };
+    colHandle: { left: number; top: number };
+  }
+  let tableHover = $state<TableHoverState | null>(null);
+
+  interface TableDragState {
+    axis: "row" | "col";
+    tablePos: number;
+    originNode: PMNode;
+    originIndex: number;
+    currentIndex: number;
+    label: string;
+    pointer: { x: number; y: number };
+    highlight: { left: number; top: number; width: number; height: number } | null;
+  }
+  let tableDrag = $state<TableDragState | null>(null);
 
   function insertTable(): void {
     runCmd((e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run());
@@ -893,11 +925,202 @@
       const scale = uiStore.scale || 1;
       const vw = window.innerWidth / scale;
       const left = Math.max(12, Math.min(rect.left / scale, vw - 300));
-      const top = Math.max(46, rect.top / scale - 34);
+      const top = Math.max(46, rect.top / scale - 44);
       tableBar = { left, top };
     } catch {
       tableBar = null;
     }
+  }
+
+  function getLiveTableDomAtPos(pos: number): HTMLTableElement | null {
+    if (!editor) return null;
+    const dom = editor.view.nodeDOM(pos);
+    if (dom instanceof HTMLTableElement) return dom;
+    if (dom instanceof HTMLElement) return dom.querySelector("table");
+    return null;
+  }
+
+  function measureTableTrackRect(
+    tableEl: HTMLTableElement,
+    axis: "row" | "col",
+    index: number,
+  ): { left: number; top: number; width: number; height: number } | null {
+    const scale = uiStore.scale || 1;
+    const tableRect = tableEl.getBoundingClientRect();
+    if (axis === "row") {
+      const row = tableEl.rows[index];
+      if (!row) return null;
+      const r = row.getBoundingClientRect();
+      return {
+        left: tableRect.left / scale,
+        top: r.top / scale,
+        width: tableRect.width / scale,
+        height: r.height / scale,
+      };
+    }
+    const firstRow = tableEl.rows[0];
+    const cell = firstRow?.cells[index];
+    if (!cell) return null;
+    const c = cell.getBoundingClientRect();
+    return {
+      left: c.left / scale,
+      top: tableRect.top / scale,
+      width: c.width / scale,
+      height: tableRect.height / scale,
+    };
+  }
+
+  function handleRichMouseMove(e: MouseEvent): void {
+    if (tableDrag || mode !== "rich" || !editor) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-table-handle]")) return;
+    const cell = target?.closest<HTMLTableCellElement>("td, th");
+    const row = cell?.closest<HTMLTableRowElement>("tr");
+    const tableEl = row?.closest<HTMLTableElement>("table");
+    if (!cell || !row || !tableEl || !editorEl?.contains(tableEl)) {
+      if (tableHover) tableHover = null;
+      return;
+    }
+    const rowCount = tableEl.rows.length;
+    const colCount = tableEl.rows[0]?.cells.length ?? 0;
+    if (rowCount < 2 && colCount < 2) {
+      if (tableHover) tableHover = null;
+      return;
+    }
+    const scale = uiStore.scale || 1;
+    const tableRect = tableEl.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    tableHover = {
+      tableEl,
+      rowIdx: row.rowIndex,
+      colIdx: cell.cellIndex,
+      rowCount,
+      colCount,
+      rowHandle: {
+        left: Math.max(4, tableRect.left / scale - 18),
+        top: (rowRect.top + rowRect.height / 2) / scale,
+      },
+      colHandle: {
+        left: (cellRect.left + cellRect.width / 2) / scale,
+        top: Math.max(44, tableRect.top / scale - 14),
+      },
+    };
+  }
+
+  function startTableDrag(e: PointerEvent, axis: "row" | "col"): void {
+    if (e.button !== 0 || !editor || !tableHover) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const found = findTableNodeAtDOM(editor.view, tableHover.tableEl);
+    if (!found || !isSimpleTable(found.node)) return;
+    const idx = axis === "row" ? tableHover.rowIdx : tableHover.colIdx;
+    const count = axis === "row" ? found.node.childCount : found.node.child(0).childCount;
+    if (count < 2 || idx < 0 || idx >= count) return;
+
+    const previewText =
+      axis === "row"
+        ? found.node.child(idx).textContent.trim()
+        : found.node.child(0).child(idx).textContent.trim();
+    const shortPreview = previewText.length > 26 ? `${previewText.slice(0, 26)}…` : previewText;
+    const prefix = axis === "row" ? `Row ${idx + 1}` : `Col ${idx + 1}`;
+    const label = shortPreview ? `${prefix} · ${shortPreview}` : prefix;
+
+    bubble = null;
+    contextMenu = null;
+    tableHover = null;
+    tableDrag = {
+      axis,
+      tablePos: found.pos,
+      originNode: found.node,
+      originIndex: idx,
+      currentIndex: idx,
+      label,
+      pointer: { x: e.clientX, y: e.clientY },
+      highlight: measureTableTrackRect(
+        getLiveTableDomAtPos(found.pos) ?? (e.currentTarget as HTMLElement).closest("table")!,
+        axis,
+        idx,
+      ),
+    };
+  }
+
+  function handleTableDragMove(e: PointerEvent): void {
+    if (!tableDrag || !editor) return;
+    if ((e.buttons & 1) === 0) {
+      finishTableDrag(false);
+      return;
+    }
+    const tableDom = getLiveTableDomAtPos(tableDrag.tablePos);
+    const liveNode = editor.state.doc.nodeAt(tableDrag.tablePos);
+    if (!tableDom || !liveNode || liveNode.type.name !== "table") {
+      tableDrag = null;
+      return;
+    }
+
+    const nextIndex =
+      tableDrag.axis === "row"
+        ? findVerticalDropIndex(Array.from(tableDom.rows), e.clientY, tableDrag.currentIndex)
+        : findHorizontalDropIndex(
+            tableDom.rows[0]
+              ? Array.from(tableDom.rows[0].cells).map((c) => c.getBoundingClientRect())
+              : [],
+            e.clientX,
+            tableDrag.currentIndex,
+          );
+
+    if (nextIndex !== -1 && nextIndex !== tableDrag.currentIndex) {
+      const reordered =
+        tableDrag.axis === "row"
+          ? reorderTableRowNode(liveNode, tableDrag.currentIndex, nextIndex)
+          : reorderTableColumnNode(liveNode, tableDrag.currentIndex, nextIndex);
+      if (reordered) {
+        replaceTableNode(editor.view, tableDrag.tablePos, liveNode, reordered, false);
+        const updatedDom = getLiveTableDomAtPos(tableDrag.tablePos);
+        tableDrag = {
+          ...tableDrag,
+          currentIndex: nextIndex,
+          pointer: { x: e.clientX, y: e.clientY },
+          highlight: updatedDom
+            ? measureTableTrackRect(updatedDom, tableDrag.axis, nextIndex)
+            : tableDrag.highlight,
+        };
+        return;
+      }
+    }
+
+    tableDrag = {
+      ...tableDrag,
+      pointer: { x: e.clientX, y: e.clientY },
+      highlight: measureTableTrackRect(tableDom, tableDrag.axis, tableDrag.currentIndex),
+    };
+  }
+
+  function finishTableDrag(cancel = false): void {
+    const drag = tableDrag;
+    tableDrag = null;
+    if (!drag || !editor) return;
+    const liveNode = editor.state.doc.nodeAt(drag.tablePos);
+    if (!liveNode || liveNode.type.name !== "table") return;
+    if (cancel) {
+      if (drag.currentIndex !== drag.originIndex) {
+        replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+      }
+      return;
+    }
+    if (drag.currentIndex !== drag.originIndex) {
+      // Restore pre-drag state without history, then commit one clean history-tracked move
+      // so Ctrl+Z reverts the entire drag in a single step.
+      replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+      const finalNode =
+        drag.axis === "row"
+          ? reorderTableRowNode(drag.originNode, drag.originIndex, drag.currentIndex)
+          : reorderTableColumnNode(drag.originNode, drag.originIndex, drag.currentIndex);
+      if (finalNode) {
+        replaceTableNode(editor.view, drag.tablePos, drag.originNode, finalNode, true);
+      }
+    }
+    updateTableBar();
   }
 
   // ---- Slash command menu (`/`) ---------------------------------------------
@@ -1140,6 +1363,11 @@
       }
     }
     if (e.key === "Escape") {
+      if (tableDrag) {
+        e.preventDefault();
+        finishTableDrag(true);
+        return;
+      }
       if (findOpen) {
         e.preventDefault();
         closeFind();
@@ -1334,7 +1562,15 @@
   });
 </script>
 
-<svelte:window onclick={closeMenus} onkeydown={handleWindowKey} onmouseup={handlePointerUp} />
+<svelte:window
+  onclick={closeMenus}
+  onkeydown={handleWindowKey}
+  onmouseup={handlePointerUp}
+  onpointermove={handleTableDragMove}
+  onpointerup={() => finishTableDrag(false)}
+  onpointercancel={() => finishTableDrag(true)}
+  onblur={() => finishTableDrag(false)}
+/>
 
 <div class="relative flex min-h-0 flex-1 flex-col bg-bg">
   {#if uiStore.mdToolbarVisible}
@@ -1384,12 +1620,19 @@
     <!-- Rich editor (full width & height) -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto {mode === 'rich' ? '' : 'hidden'}"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto {mode === 'rich'
+        ? ''
+        : 'hidden'} {tableDrag ? 'cursor-grabbing select-none' : ''}"
       onscroll={() => {
         bubble = null;
         contextMenu = null;
         slashMenu = null;
+        tableHover = null;
         updateTableBar();
+      }}
+      onmousemove={handleRichMouseMove}
+      onmouseleave={() => {
+        if (!tableDrag) tableHover = null;
       }}
       oncontextmenu={handleContextMenu}
     >
@@ -1572,7 +1815,80 @@
   />
 {/if}
 
-{#if tableBar && mode === "rich"}
+{#if tableHover && !tableDrag && mode === "rich"}
+  {#if tableHover.rowCount > 1}
+    <button
+      type="button"
+      data-table-handle
+      title="Drag to reorder row"
+      aria-label="Drag to reorder row {tableHover.rowIdx + 1}"
+      onpointerdown={(e) => startTableDrag(e, "row")}
+      class="fixed z-30 flex h-5 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
+      style="left: {tableHover.rowHandle.left}px; top: {tableHover.rowHandle.top}px"
+    >
+      <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <circle cx="5.5" cy="3.5" r="1.2" />
+        <circle cx="10.5" cy="3.5" r="1.2" />
+        <circle cx="5.5" cy="8" r="1.2" />
+        <circle cx="10.5" cy="8" r="1.2" />
+        <circle cx="5.5" cy="12.5" r="1.2" />
+        <circle cx="10.5" cy="12.5" r="1.2" />
+      </svg>
+    </button>
+  {/if}
+  {#if tableHover.colCount > 1}
+    <button
+      type="button"
+      data-table-handle
+      title="Drag to reorder column"
+      aria-label="Drag to reorder column {tableHover.colIdx + 1}"
+      onpointerdown={(e) => startTableDrag(e, "col")}
+      class="fixed z-30 flex h-3.5 w-6 -translate-x-1/2 cursor-grab items-center justify-center rounded border border-border/90 bg-surface/95 text-subtle shadow-sm transition-colors hover:border-accent hover:text-accent active:cursor-grabbing"
+      style="left: {tableHover.colHandle.left}px; top: {tableHover.colHandle.top}px"
+    >
+      <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <circle cx="3.5" cy="5.5" r="1.2" />
+        <circle cx="8" cy="5.5" r="1.2" />
+        <circle cx="12.5" cy="5.5" r="1.2" />
+        <circle cx="3.5" cy="10.5" r="1.2" />
+        <circle cx="8" cy="10.5" r="1.2" />
+        <circle cx="12.5" cy="10.5" r="1.2" />
+      </svg>
+    </button>
+  {/if}
+{/if}
+
+{#if tableDrag && mode === "rich"}
+  {#if tableDrag.highlight}
+    <div
+      class="pointer-events-none fixed z-30 rounded border border-accent/80 bg-accent/12 transition-[left,top,width,height] duration-75"
+      style="left: {tableDrag.highlight.left}px; top: {tableDrag.highlight.top}px; width: {tableDrag
+        .highlight.width}px; height: {tableDrag.highlight.height}px"
+      aria-hidden="true"
+    ></div>
+  {/if}
+  {@const scale = uiStore.scale || 1}
+  <div
+    class="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1 text-[11.5px] font-medium text-text shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    style="left: {Math.max(8, tableDrag.pointer.x / scale + 12)}px; top: {Math.max(
+      8,
+      tableDrag.pointer.y / scale - 28,
+    )}px"
+    aria-hidden="true"
+  >
+    <svg class="h-3 w-3 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
+      <circle cx="5.5" cy="3.5" r="1.2" />
+      <circle cx="10.5" cy="3.5" r="1.2" />
+      <circle cx="5.5" cy="8" r="1.2" />
+      <circle cx="10.5" cy="8" r="1.2" />
+      <circle cx="5.5" cy="12.5" r="1.2" />
+      <circle cx="10.5" cy="12.5" r="1.2" />
+    </svg>
+    <span class="whitespace-nowrap">{tableDrag.label}</span>
+  </div>
+{/if}
+
+{#if tableBar && !tableDrag && mode === "rich"}
   <div
     role="toolbar"
     tabindex="-1"

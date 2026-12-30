@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { flip } from "svelte/animate";
   import {
     TASK_PRIORITIES,
     createSubtask,
@@ -14,7 +15,9 @@
     type TaskPriority,
   } from "../editor/tasks";
   import { renderInlineMarkdown, wrapInputSelection } from "../editor/inlineFormat";
+  import { findVerticalDropIndex, moveItem } from "../editor/reorder";
   import { editorStore } from "../state/editor.svelte";
+  import { uiStore } from "../state/ui.svelte";
   import DatePicker from "./DatePicker.svelte";
   import FilterPopover from "./FilterPopover.svelte";
 
@@ -50,9 +53,16 @@
   let confirmingDeleteId = $state<string | null>(null);
   let subtaskDrafts = $state<Record<string, string>>({});
 
+  let taskListEl = $state<HTMLDivElement | null>(null);
   let dragTaskId = $state<string | null>(null);
-  let dropTaskId = $state<string | null>(null);
-  let dragArmedId = $state<string | null>(null);
+  let dragOriginTasks: TaskEntry[] | null = null;
+  let dragPointer = $state<{ x: number; y: number } | null>(null);
+  let dragGrabOffset = $state({ x: 24, y: 18 });
+  let dragCardWidth = $state(420);
+
+  const draggedTask = $derived(
+    dragTaskId ? (tasks.find((t) => t.id === dragTaskId) ?? null) : null,
+  );
 
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,8 +92,6 @@
     statusFilter = "open";
     dueFilter = "";
   }
-
-  const dragTaskIndex = $derived(dragTaskId ? tasks.findIndex((t) => t.id === dragTaskId) : -1);
 
   $effect(() => {
     if (editingId && editInput) {
@@ -170,42 +178,74 @@
     commit();
   }
 
-  function resetDrag(): void {
+  function resetDrag(revert = false): void {
+    if (revert && dragOriginTasks) {
+      tasks = dragOriginTasks;
+    }
     dragTaskId = null;
-    dropTaskId = null;
-    dragArmedId = null;
+    dragOriginTasks = null;
+    dragPointer = null;
   }
 
-  function onTaskDragStart(e: DragEvent, id: string): void {
+  function startTaskDrag(e: PointerEvent, id: string): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const card = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>("[data-task-id]");
+    const rect = card?.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    if (rect) {
+      dragGrabOffset = {
+        x: Math.min(rect.width / scale - 24, Math.max(12, (e.clientX - rect.left) / scale)),
+        y: Math.min(rect.height / scale - 12, Math.max(10, (e.clientY - rect.top) / scale)),
+      };
+      dragCardWidth = Math.min(640, Math.max(260, rect.width / scale));
+    } else {
+      dragGrabOffset = { x: 24, y: 18 };
+      dragCardWidth = 420;
+    }
+    dragOriginTasks = [...tasks];
     dragTaskId = id;
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", id);
+    dragPointer = { x: e.clientX, y: e.clientY };
+  }
+
+  function handleWindowPointerMove(e: PointerEvent): void {
+    if (!dragTaskId) return;
+    if ((e.buttons & 1) === 0) {
+      finishTaskDrag();
+      return;
+    }
+    dragPointer = { x: e.clientX, y: e.clientY };
+    if (!taskListEl) return;
+    const els = Array.from(taskListEl.querySelectorAll<HTMLElement>("[data-task-id]"));
+    if (els.length < 2) return;
+    const curVisIdx = els.findIndex((el) => el.dataset.taskId === dragTaskId);
+    if (curVisIdx === -1) return;
+    const targetVisIdx = findVerticalDropIndex(els, e.clientY, curVisIdx);
+    if (targetVisIdx === -1 || targetVisIdx === curVisIdx) return;
+    const targetId = els[targetVisIdx]?.dataset.taskId;
+    if (!targetId || targetId === dragTaskId) return;
+    const fromIdx = tasks.findIndex((t) => t.id === dragTaskId);
+    const toIdx = tasks.findIndex((t) => t.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+    tasks = moveItem(tasks, fromIdx, toIdx);
+  }
+
+  function finishTaskDrag(): void {
+    if (!dragTaskId) return;
+    const origin = dragOriginTasks;
+    resetDrag(false);
+    if (!origin) return;
+    const changed = origin.length !== tasks.length || origin.some((t, i) => tasks[i]?.id !== t.id);
+    if (changed) {
+      commit();
     }
   }
 
-  function onTaskDragOver(e: DragEvent, id: string): void {
-    if (!dragTaskId) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropTaskId = id;
-  }
-
-  function onTaskDrop(e: DragEvent, targetId: string): void {
-    if (!dragTaskId) return;
-    e.preventDefault();
-    const fromId = dragTaskId;
-    resetDrag();
-    if (fromId === targetId) return;
-    const fromIdx = tasks.findIndex((t) => t.id === fromId);
-    const toIdx = tasks.findIndex((t) => t.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const next = [...tasks];
-    const [moved] = next.splice(fromIdx, 1);
-    if (moved) {
-      next.splice(toIdx, 0, moved);
-      tasks = next;
-      commit();
+  function handleWindowKeyDown(e: KeyboardEvent): void {
+    if (e.key === "Escape" && dragTaskId) {
+      e.preventDefault();
+      resetDrag(true);
     }
   }
 
@@ -281,9 +321,11 @@
 </script>
 
 <svelte:window
-  onpointerup={() => (dragArmedId = null)}
-  onpointercancel={() => (dragArmedId = null)}
-  onblur={() => (dragArmedId = null)}
+  onpointermove={handleWindowPointerMove}
+  onpointerup={finishTaskDrag}
+  onpointercancel={() => resetDrag(true)}
+  onblur={finishTaskDrag}
+  onkeydown={handleWindowKeyDown}
 />
 
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
@@ -513,27 +555,19 @@
           {/if}
         </div>
       {:else}
-        <div class="space-y-1.5">
+        <div
+          bind:this={taskListEl}
+          class="space-y-1.5 {dragTaskId ? 'cursor-grabbing select-none' : ''}"
+        >
           {#each visibleTasks as task (task.id)}
             {@const isDragging = dragTaskId === task.id}
-            {@const targetIdx =
-              dropTaskId === task.id ? tasks.findIndex((t) => t.id === task.id) : -1}
-            {@const isDropBefore =
-              dropTaskId === task.id && dragTaskIndex !== -1 && dragTaskIndex > targetIdx}
-            {@const isDropAfter =
-              dropTaskId === task.id && dragTaskIndex !== -1 && dragTaskIndex < targetIdx}
             {@const subDone = task.subtasks.filter((s) => s.done).length}
             <article
-              draggable={dragArmedId === task.id}
-              ondragstart={(e) => onTaskDragStart(e, task.id)}
-              ondragover={(e) => onTaskDragOver(e, task.id)}
-              ondrop={(e) => onTaskDrop(e, task.id)}
-              ondragend={resetDrag}
-              class="group rounded-md border border-border/80 bg-sidebar/40 px-3 py-2.5 transition-colors hover:border-border hover:bg-sidebar/80 {isDragging
-                ? 'opacity-45'
-                : ''} {isDropBefore ? 'border-t-2 border-t-accent' : ''} {isDropAfter
-                ? 'border-b-2 border-b-accent'
-                : ''}"
+              animate:flip={{ duration: 150 }}
+              data-task-id={task.id}
+              class="group rounded-md border px-3 py-2.5 transition-colors {isDragging
+                ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
+                : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
             >
               <div class="flex items-start gap-2">
                 <!-- Drag handle -->
@@ -541,8 +575,7 @@
                   role="presentation"
                   data-drag-handle
                   title="Drag to reorder"
-                  onpointerdown={() => (dragArmedId = task.id)}
-                  onpointerup={() => (dragArmedId = null)}
+                  onpointerdown={(e) => startTaskDrag(e, task.id)}
                   class="mt-0.5 -ml-1 flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-30 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
                 >
                   <svg
@@ -775,3 +808,38 @@
     </div>
   {/if}
 </div>
+
+{#if draggedTask && dragPointer}
+  {@const scale = uiStore.scale || 1}
+  {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
+  {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
+  <div
+    class="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-3 py-2 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
+    aria-hidden="true"
+  >
+    <svg class="h-3.5 w-3.5 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
+      <circle cx="5.5" cy="3.5" r="1.2" />
+      <circle cx="10.5" cy="3.5" r="1.2" />
+      <circle cx="5.5" cy="8" r="1.2" />
+      <circle cx="10.5" cy="8" r="1.2" />
+      <circle cx="5.5" cy="12.5" r="1.2" />
+      <circle cx="10.5" cy="12.5" r="1.2" />
+    </svg>
+    <span
+      dir="auto"
+      class="min-w-0 flex-1 truncate text-[13px] font-medium text-text {draggedTask.done
+        ? 'line-through opacity-70'
+        : ''}"
+    >
+      {draggedTask.title}
+    </span>
+    <span
+      class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase {priorityClass(
+        draggedTask.priority,
+      )}"
+    >
+      {draggedTask.priority}
+    </span>
+  </div>
+{/if}

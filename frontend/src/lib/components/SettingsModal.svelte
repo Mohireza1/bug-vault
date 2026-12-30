@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
+  import { flip } from "svelte/animate";
+  import { findVerticalDropIndex, moveItem } from "../editor/reorder";
   import {
     AppService,
     call,
@@ -55,18 +57,6 @@
   let draftKeySeq = 1;
   function nextKey(): number {
     return draftKeySeq++;
-  }
-
-  function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
-    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
-      return [...list];
-    }
-    const next = [...list];
-    const [moved] = next.splice(from, 1);
-    if (moved !== undefined) {
-      next.splice(to, 0, moved);
-    }
-    return next;
   }
 
   let activeTab = $state<"general" | "keybindings" | "protocols" | "plugins" | "logs">("general");
@@ -219,13 +209,14 @@
     configuringPluginId ? (PLUGIN_UI_REGISTRY[configuringPluginId]?.settingsForm ?? null) : null,
   );
 
-  // Drag-and-drop state for reordering standards and subtasks
-  let dragStdIndex = $state<number | null>(null);
-  let dropStdIndex = $state<number | null>(null);
-  let dragStdArmedKey = $state<number | null>(null);
-  let dragSub = $state<{ stdIndex: number; subIndex: number } | null>(null);
-  let dropSub = $state<{ stdIndex: number; subIndex: number } | null>(null);
-  let dragSubArmedKey = $state<number | null>(null);
+  // Pointer-driven live drag-and-drop state for reordering standards and subtasks
+  let dragStdKey = $state<number | null>(null);
+  let dragSub = $state<{ stdKey: number; subKey: number } | null>(null);
+  let dragOriginStandards: DraftStandard[] | null = null;
+  let dragPointer = $state<{ x: number; y: number } | null>(null);
+  let dragGrabOffset = $state({ x: 20, y: 14 });
+  let dragCardWidth = $state(340);
+  let dragPreviewLabel = $state("");
 
   let dialogEl = $state<HTMLElement | null>(null);
   let previousFocus: HTMLElement | null = null;
@@ -332,71 +323,110 @@
     }
   }
 
-  function resetDragState(): void {
-    dragStdIndex = null;
-    dropStdIndex = null;
-    dragStdArmedKey = null;
+  function resetDragState(revert = false): void {
+    if (revert && dragOriginStandards) {
+      draftStandards = dragOriginStandards;
+    }
+    dragStdKey = null;
     dragSub = null;
-    dropSub = null;
-    dragSubArmedKey = null;
+    dragOriginStandards = null;
+    dragPointer = null;
+    dragPreviewLabel = "";
   }
 
-  function onStdDragStart(e: DragEvent, index: number): void {
+  function startStdDrag(e: PointerEvent, std: DraftStandard): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const card = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-proto-std-key]",
+    );
+    const rect = card?.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    if (rect) {
+      dragGrabOffset = {
+        x: Math.min(rect.width / scale - 20, Math.max(10, (e.clientX - rect.left) / scale)),
+        y: Math.min(rect.height / scale - 10, Math.max(8, (e.clientY - rect.top) / scale)),
+      };
+      dragCardWidth = Math.min(520, Math.max(220, rect.width / scale));
+    } else {
+      dragGrabOffset = { x: 20, y: 14 };
+      dragCardWidth = 340;
+    }
+    dragOriginStandards = draftStandards.map((s) => ({
+      ...s,
+      subtasks: s.subtasks.map((st) => ({ ...st })),
+    }));
     dragSub = null;
-    dropSub = null;
-    dragStdIndex = index;
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", `std:${index}`);
-    }
+    dragStdKey = std._key;
+    dragPointer = { x: e.clientX, y: e.clientY };
+    dragPreviewLabel = std.title.trim() || "Untitled standard";
   }
 
-  function onStdDragOver(e: DragEvent, index: number): void {
-    if (dragStdIndex === null) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropStdIndex = index;
-  }
-
-  function onStdDrop(e: DragEvent, index: number): void {
-    if (dragStdIndex === null) return;
-    e.preventDefault();
-    if (dragStdIndex !== index) {
-      draftStandards = moveItem(draftStandards, dragStdIndex, index);
-    }
-    resetDragState();
-  }
-
-  function onSubDragStart(e: DragEvent, stdIndex: number, subIndex: number): void {
-    e.stopPropagation();
-    dragStdIndex = null;
-    dropStdIndex = null;
-    dragSub = { stdIndex, subIndex };
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", `sub:${stdIndex}:${subIndex}`);
-    }
-  }
-
-  function onSubDragOver(e: DragEvent, stdIndex: number, subIndex: number): void {
-    if (!dragSub || dragSub.stdIndex !== stdIndex) return;
+  function startSubDrag(e: PointerEvent, std: DraftStandard, sub: DraftSubtask): void {
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropSub = { stdIndex, subIndex };
+    const row = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-proto-sub-key]",
+    );
+    const rect = row?.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    if (rect) {
+      dragGrabOffset = {
+        x: Math.min(rect.width / scale - 20, Math.max(10, (e.clientX - rect.left) / scale)),
+        y: Math.min(rect.height / scale - 8, Math.max(6, (e.clientY - rect.top) / scale)),
+      };
+      dragCardWidth = Math.min(480, Math.max(200, rect.width / scale));
+    } else {
+      dragGrabOffset = { x: 18, y: 12 };
+      dragCardWidth = 300;
+    }
+    dragOriginStandards = draftStandards.map((s) => ({
+      ...s,
+      subtasks: s.subtasks.map((st) => ({ ...st })),
+    }));
+    dragStdKey = null;
+    dragSub = { stdKey: std._key, subKey: sub._key };
+    dragPointer = { x: e.clientX, y: e.clientY };
+    dragPreviewLabel = sub.title.trim() || "Untitled subtask";
   }
 
-  function onSubDrop(e: DragEvent, stdIndex: number, subIndex: number): void {
-    if (!dragSub || dragSub.stdIndex !== stdIndex) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (dragSub.subIndex !== subIndex) {
-      const item = draftStandards[stdIndex];
-      if (item) {
-        item.subtasks = moveItem(item.subtasks, dragSub.subIndex, subIndex);
+  function handleProtoPointerMove(e: PointerEvent): void {
+    if (dragStdKey === null && !dragSub) return;
+    if ((e.buttons & 1) === 0) {
+      resetDragState(false);
+      return;
+    }
+    dragPointer = { x: e.clientX, y: e.clientY };
+    if (!dialogEl) return;
+    if (dragStdKey !== null) {
+      const els = Array.from(dialogEl.querySelectorAll<HTMLElement>("[data-proto-std-key]"));
+      const curIdx = els.findIndex((el) => Number(el.dataset.protoStdKey) === dragStdKey);
+      if (curIdx === -1) return;
+      const targetIdx = findVerticalDropIndex(els, e.clientY, curIdx);
+      if (targetIdx !== -1 && targetIdx !== curIdx) {
+        draftStandards = moveItem(draftStandards, curIdx, targetIdx);
+      }
+      return;
+    }
+    if (dragSub) {
+      const parent = dialogEl.querySelector<HTMLElement>(
+        `[data-proto-std-key="${dragSub.stdKey}"]`,
+      );
+      if (!parent) return;
+      const els = Array.from(parent.querySelectorAll<HTMLElement>("[data-proto-sub-key]"));
+      const curIdx = els.findIndex((el) => Number(el.dataset.protoSubKey) === dragSub!.subKey);
+      if (curIdx === -1) return;
+      const targetIdx = findVerticalDropIndex(els, e.clientY, curIdx);
+      if (targetIdx !== -1 && targetIdx !== curIdx) {
+        const stdIdx = draftStandards.findIndex((s) => s._key === dragSub!.stdKey);
+        if (stdIdx !== -1) {
+          const item = draftStandards[stdIdx]!;
+          item.subtasks = moveItem(item.subtasks, curIdx, targetIdx);
+        }
       }
     }
-    resetDragState();
   }
 
   function removeSubtask(stdIndex: number, subIndex: number): void {
@@ -481,7 +511,9 @@
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      if (configuringPluginId) {
+      if (dragStdKey !== null || dragSub) {
+        resetDragState(true);
+      } else if (configuringPluginId) {
         configuringPluginId = null;
       } else if (editing) {
         resetDragState();
@@ -518,18 +550,10 @@
 
 <svelte:window
   onkeydown={handleKeydown}
-  onpointerup={() => {
-    dragStdArmedKey = null;
-    dragSubArmedKey = null;
-  }}
-  onpointercancel={() => {
-    dragStdArmedKey = null;
-    dragSubArmedKey = null;
-  }}
-  onblur={() => {
-    dragStdArmedKey = null;
-    dragSubArmedKey = null;
-  }}
+  onpointermove={handleProtoPointerMove}
+  onpointerup={() => resetDragState(false)}
+  onpointercancel={() => resetDragState(true)}
+  onblur={() => resetDragState(false)}
 />
 
 {#if uiStore.settingsOpen}
@@ -1724,34 +1748,26 @@
                         No standards yet.
                       </p>
                     {:else}
-                      <div class="space-y-2">
+                      <div
+                        class="space-y-2 {dragStdKey !== null || dragSub
+                          ? 'cursor-grabbing select-none'
+                          : ''}"
+                      >
                         {#each draftStandards as std, sIdx (std._key)}
-                          {@const isDraggingStd = dragStdIndex === sIdx}
-                          {@const isDropBeforeStd =
-                            dropStdIndex === sIdx && dragStdIndex !== null && dragStdIndex > sIdx}
-                          {@const isDropAfterStd =
-                            dropStdIndex === sIdx && dragStdIndex !== null && dragStdIndex < sIdx}
-                          <!-- svelte-ignore a11y_no_static_element_interactions -->
+                          {@const isDraggingStd = dragStdKey === std._key}
                           <div
+                            animate:flip={{ duration: 150 }}
                             data-proto-std-key={std._key}
-                            draggable={dragStdArmedKey === std._key}
-                            ondragstart={(e) => onStdDragStart(e, sIdx)}
-                            ondragover={(e) => onStdDragOver(e, sIdx)}
-                            ondrop={(e) => onStdDrop(e, sIdx)}
-                            ondragend={resetDragState}
-                            class="rounded border border-border bg-bg/50 p-2 transition-opacity {isDraggingStd
-                              ? 'opacity-45'
-                              : ''} {isDropBeforeStd
-                              ? 'border-t-2 border-t-accent'
-                              : ''} {isDropAfterStd ? 'border-b-2 border-b-accent' : ''}"
+                            class="rounded border p-2 transition-colors {isDraggingStd
+                              ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
+                              : 'border-border bg-bg/50'}"
                           >
                             <div class="flex items-center gap-1.5">
                               <span
                                 role="presentation"
                                 data-drag-handle
                                 title="Drag to reorder"
-                                onpointerdown={() => (dragStdArmedKey = std._key)}
-                                onpointerup={() => (dragStdArmedKey = null)}
+                                onpointerdown={(e) => startStdDrag(e, std)}
                                 class="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-subtle hover:bg-hover hover:text-text active:cursor-grabbing"
                               >
                                 <svg
@@ -1806,42 +1822,19 @@
                               <div class="mt-1.5 space-y-1 pl-5">
                                 {#each std.subtasks as sub, subIdx (sub._key)}
                                   {@const isDraggingSub =
-                                    dragSub?.stdIndex === sIdx && dragSub?.subIndex === subIdx}
-                                  {@const isDropBeforeSub =
-                                    dropSub?.stdIndex === sIdx &&
-                                    dropSub?.subIndex === subIdx &&
-                                    dragSub !== null &&
-                                    dragSub.stdIndex === sIdx &&
-                                    dragSub.subIndex > subIdx}
-                                  {@const isDropAfterSub =
-                                    dropSub?.stdIndex === sIdx &&
-                                    dropSub?.subIndex === subIdx &&
-                                    dragSub !== null &&
-                                    dragSub.stdIndex === sIdx &&
-                                    dragSub.subIndex < subIdx}
-                                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+                                    dragSub?.stdKey === std._key && dragSub?.subKey === sub._key}
                                   <div
+                                    animate:flip={{ duration: 150 }}
                                     data-proto-sub-key={sub._key}
-                                    draggable={dragSubArmedKey === sub._key}
-                                    ondragstart={(e) => onSubDragStart(e, sIdx, subIdx)}
-                                    ondragover={(e) => onSubDragOver(e, sIdx, subIdx)}
-                                    ondrop={(e) => onSubDrop(e, sIdx, subIdx)}
-                                    ondragend={resetDragState}
-                                    class="flex items-center gap-1.5 rounded transition-opacity {isDraggingSub
-                                      ? 'opacity-45'
-                                      : ''} {isDropBeforeSub
-                                      ? 'border-t-2 border-t-accent'
-                                      : ''} {isDropAfterSub ? 'border-b-2 border-b-accent' : ''}"
+                                    class="flex items-center gap-1.5 rounded border transition-colors {isDraggingSub
+                                      ? 'border-dashed border-accent/70 bg-accent/8 px-1 opacity-45'
+                                      : 'border-transparent'}"
                                   >
                                     <span
                                       role="presentation"
                                       data-drag-handle
                                       title="Drag to reorder subtask"
-                                      onpointerdown={(e) => {
-                                        e.stopPropagation();
-                                        dragSubArmedKey = sub._key;
-                                      }}
-                                      onpointerup={() => (dragSubArmedKey = null)}
+                                      onpointerdown={(e) => startSubDrag(e, std, sub)}
                                       class="flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle hover:bg-hover hover:text-text active:cursor-grabbing"
                                     >
                                       <svg
@@ -1930,4 +1923,26 @@
       </div>
     </div>
   </div>
+  {#if (dragStdKey !== null || dragSub) && dragPointer}
+    {@const scale = uiStore.scale || 1}
+    {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
+    {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
+    <div
+      class="pointer-events-none fixed z-[60] flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-2.5 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+      style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
+      aria-hidden="true"
+    >
+      <svg class="h-3.5 w-3.5 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
+        <circle cx="5.5" cy="3.5" r="1.2" />
+        <circle cx="10.5" cy="3.5" r="1.2" />
+        <circle cx="5.5" cy="8" r="1.2" />
+        <circle cx="10.5" cy="8" r="1.2" />
+        <circle cx="5.5" cy="12.5" r="1.2" />
+        <circle cx="10.5" cy="12.5" r="1.2" />
+      </svg>
+      <span dir="auto" class="min-w-0 flex-1 truncate text-[12px] font-medium text-text">
+        {dragPreviewLabel}
+      </span>
+    </div>
+  {/if}
 {/if}

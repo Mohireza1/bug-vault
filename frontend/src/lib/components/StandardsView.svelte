@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
+  import { flip } from "svelte/animate";
+  import { findVerticalDropIndex, moveItem } from "../editor/reorder";
   import { standardsStore } from "../state/standards.svelte";
+  import { uiStore } from "../state/ui.svelte";
   import { vaultStore } from "../state/vault.svelte";
 
   let newItemTitle = $state("");
@@ -85,81 +88,145 @@
     }, 2000);
   }
 
-  let dragItemIdx = $state<number | null>(null);
-  let dropItemIdx = $state<number | null>(null);
-  let dragItemArmedId = $state<string | null>(null);
-  let dragSub = $state<{ itemId: string; subIdx: number } | null>(null);
-  let dropSub = $state<{ itemId: string; subIdx: number } | null>(null);
-  let dragSubArmedId = $state<string | null>(null);
+  let dragItem = $state<{ id: string; from: number; to: number } | null>(null);
+  let dragSub = $state<{ itemId: string; subId: string; from: number; to: number } | null>(null);
+  let dragPointer = $state<{ x: number; y: number } | null>(null);
+  let dragGrabOffset = $state({ x: 20, y: 16 });
+  let dragCardWidth = $state(360);
+  let dragPreviewLabel = $state("");
+
+  const displayItems = $derived.by(() => {
+    const base = standardsStore.items;
+    if (dragItem && dragItem.from !== dragItem.to) {
+      return moveItem(base, dragItem.from, dragItem.to);
+    }
+    if (dragSub && dragSub.from !== dragSub.to) {
+      const targetId = dragSub.itemId;
+      const from = dragSub.from;
+      const to = dragSub.to;
+      return base.map((item) =>
+        item.id === targetId
+          ? { ...item, subtasks: moveItem(item.subtasks ?? [], from, to) }
+          : item,
+      );
+    }
+    return base;
+  });
 
   function resetDrag(): void {
-    dragItemIdx = null;
-    dropItemIdx = null;
-    dragItemArmedId = null;
+    dragItem = null;
     dragSub = null;
-    dropSub = null;
-    dragSubArmedId = null;
+    dragPointer = null;
+    dragPreviewLabel = "";
   }
 
-  function clearArmed(): void {
-    dragItemArmedId = null;
-    dragSubArmedId = null;
-  }
-
-  function onItemDragStart(e: DragEvent, index: number): void {
+  function startItemDrag(e: PointerEvent, id: string, title: string, index: number): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const card = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>("[data-std-id]");
+    const rect = card?.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    if (rect) {
+      dragGrabOffset = {
+        x: Math.min(rect.width / scale - 24, Math.max(12, (e.clientX - rect.left) / scale)),
+        y: Math.min(rect.height / scale - 12, Math.max(10, (e.clientY - rect.top) / scale)),
+      };
+      dragCardWidth = Math.min(560, Math.max(240, rect.width / scale));
+    } else {
+      dragGrabOffset = { x: 20, y: 16 };
+      dragCardWidth = 360;
+    }
     dragSub = null;
-    dropSub = null;
-    dragItemIdx = index;
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", `std:${index}`);
+    dragItem = { id, from: index, to: index };
+    dragPointer = { x: e.clientX, y: e.clientY };
+    dragPreviewLabel = title;
+  }
+
+  function startSubDrag(
+    e: PointerEvent,
+    itemId: string,
+    subId: string,
+    title: string,
+    subIdx: number,
+  ): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const row = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>("[data-sub-id]");
+    const rect = row?.getBoundingClientRect();
+    const scale = uiStore.scale || 1;
+    if (rect) {
+      dragGrabOffset = {
+        x: Math.min(rect.width / scale - 20, Math.max(10, (e.clientX - rect.left) / scale)),
+        y: Math.min(rect.height / scale - 8, Math.max(8, (e.clientY - rect.top) / scale)),
+      };
+      dragCardWidth = Math.min(520, Math.max(220, rect.width / scale));
+    } else {
+      dragGrabOffset = { x: 18, y: 12 };
+      dragCardWidth = 320;
+    }
+    dragItem = null;
+    dragSub = { itemId, subId, from: subIdx, to: subIdx };
+    dragPointer = { x: e.clientX, y: e.clientY };
+    dragPreviewLabel = title;
+  }
+
+  function handleWindowPointerMove(e: PointerEvent): void {
+    if (!dragItem && !dragSub) return;
+    if ((e.buttons & 1) === 0) {
+      finishDrag();
+      return;
+    }
+    dragPointer = { x: e.clientX, y: e.clientY };
+    if (!listEl) return;
+    if (dragItem) {
+      const els = Array.from(listEl.querySelectorAll<HTMLElement>("[data-std-id]"));
+      const curIdx = els.findIndex((el) => el.dataset.stdId === dragItem!.id);
+      if (curIdx === -1) return;
+      const targetIdx = findVerticalDropIndex(els, e.clientY, curIdx);
+      if (targetIdx !== -1 && targetIdx !== dragItem.to) {
+        dragItem = { ...dragItem, to: targetIdx };
+      }
+      return;
+    }
+    if (dragSub) {
+      const parent = listEl.querySelector<HTMLElement>(
+        `[data-std-id="${CSS.escape(dragSub.itemId)}"]`,
+      );
+      if (!parent) return;
+      const els = Array.from(parent.querySelectorAll<HTMLElement>("[data-sub-id]"));
+      const curIdx = els.findIndex((el) => el.dataset.subId === dragSub!.subId);
+      if (curIdx === -1) return;
+      const targetIdx = findVerticalDropIndex(els, e.clientY, curIdx);
+      if (targetIdx !== -1 && targetIdx !== dragSub.to) {
+        dragSub = { ...dragSub, to: targetIdx };
+      }
     }
   }
 
-  function onItemDragOver(e: DragEvent, index: number): void {
-    if (dragItemIdx === null) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropItemIdx = index;
-  }
-
-  function onItemDrop(e: DragEvent, index: number): void {
-    if (dragItemIdx === null) return;
-    e.preventDefault();
-    const from = dragItemIdx;
-    resetDrag();
-    if (from !== index) {
-      void standardsStore.reorderItems(from, index);
+  function finishDrag(): void {
+    if (dragItem) {
+      const { from, to } = dragItem;
+      resetDrag();
+      if (from !== to) {
+        void standardsStore.reorderItems(from, to);
+      }
+      return;
+    }
+    if (dragSub) {
+      const { itemId, from, to } = dragSub;
+      resetDrag();
+      if (from !== to) {
+        void standardsStore.reorderSubtasks(itemId, from, to);
+      }
     }
   }
 
-  function onSubDragStart(e: DragEvent, itemId: string, subIdx: number): void {
-    e.stopPropagation();
-    dragItemIdx = null;
-    dropItemIdx = null;
-    dragSub = { itemId, subIdx };
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", `sub:${itemId}:${subIdx}`);
-    }
-  }
-
-  function onSubDragOver(e: DragEvent, itemId: string, subIdx: number): void {
-    if (!dragSub || dragSub.itemId !== itemId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    dropSub = { itemId, subIdx };
-  }
-
-  function onSubDrop(e: DragEvent, itemId: string, subIdx: number): void {
-    if (!dragSub || dragSub.itemId !== itemId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const from = dragSub.subIdx;
-    resetDrag();
-    if (from !== subIdx) {
-      void standardsStore.reorderSubtasks(itemId, from, subIdx);
+  function handleWindowKeyDown(e: KeyboardEvent): void {
+    if (e.key === "Escape" && (dragItem || dragSub)) {
+      e.preventDefault();
+      resetDrag();
     }
   }
 
@@ -194,7 +261,13 @@
   }
 </script>
 
-<svelte:window onpointerup={clearArmed} onpointercancel={clearArmed} onblur={clearArmed} />
+<svelte:window
+  onpointermove={handleWindowPointerMove}
+  onpointerup={finishDrag}
+  onpointercancel={resetDrag}
+  onblur={finishDrag}
+  onkeydown={handleWindowKeyDown}
+/>
 
 <div class="flex min-h-0 flex-1 flex-col bg-bg">
   <!-- Header -->
@@ -329,26 +402,16 @@
         </p>
       {/if}
 
-      {#each standardsStore.items as item, itemIdx (item.id)}
+      {#each displayItems as item, itemIdx (item.id)}
         {@const subs = item.subtasks ?? []}
         {@const blocked = subs.length > 0 && !subs.every((s) => s.done)}
-        {@const isDraggingItem = dragItemIdx === itemIdx}
-        {@const isDropBeforeItem =
-          dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx > itemIdx}
-        {@const isDropAfterItem =
-          dropItemIdx === itemIdx && dragItemIdx !== null && dragItemIdx < itemIdx}
+        {@const isDraggingItem = dragItem?.id === item.id}
         <section
+          animate:flip={{ duration: 150 }}
           data-std-id={item.id}
-          draggable={dragItemArmedId === item.id}
-          ondragstart={(e) => onItemDragStart(e, itemIdx)}
-          ondragover={(e) => onItemDragOver(e, itemIdx)}
-          ondrop={(e) => onItemDrop(e, itemIdx)}
-          ondragend={resetDrag}
-          class="group rounded-md border border-border/80 bg-sidebar/50 px-3.5 py-2.5 transition-opacity {isDraggingItem
-            ? 'opacity-45'
-            : ''} {isDropBeforeItem ? 'border-t-2 border-t-accent' : ''} {isDropAfterItem
-            ? 'border-b-2 border-b-accent'
-            : ''}"
+          class="group rounded-md border px-3.5 py-2.5 transition-colors {isDraggingItem
+            ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
+            : 'border-border/80 bg-sidebar/50'}"
           aria-label={item.title}
         >
           <div class="flex items-center justify-between gap-2">
@@ -356,8 +419,7 @@
               role="presentation"
               data-drag-handle
               title="Drag to reorder"
-              onpointerdown={() => (dragItemArmedId = item.id)}
-              onpointerup={() => (dragItemArmedId = null)}
+              onpointerdown={(e) => startItemDrag(e, item.id, item.title, itemIdx)}
               class="-ml-1.5 flex h-5 w-4 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-40 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
             >
               <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor">
@@ -421,41 +483,19 @@
 
           <div class="mt-2 space-y-1 pl-6">
             {#each subs as sub, subIdx (sub.id)}
-              {@const isDraggingSub = dragSub?.itemId === item.id && dragSub?.subIdx === subIdx}
-              {@const isDropBeforeSub =
-                dropSub?.itemId === item.id &&
-                dropSub?.subIdx === subIdx &&
-                dragSub !== null &&
-                dragSub.itemId === item.id &&
-                dragSub.subIdx > subIdx}
-              {@const isDropAfterSub =
-                dropSub?.itemId === item.id &&
-                dropSub?.subIdx === subIdx &&
-                dragSub !== null &&
-                dragSub.itemId === item.id &&
-                dragSub.subIdx < subIdx}
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              {@const isDraggingSub = dragSub?.itemId === item.id && dragSub?.subId === sub.id}
               <div
-                draggable={dragSubArmedId === sub.id}
-                ondragstart={(e) => onSubDragStart(e, item.id, subIdx)}
-                ondragover={(e) => onSubDragOver(e, item.id, subIdx)}
-                ondrop={(e) => onSubDrop(e, item.id, subIdx)}
-                ondragend={resetDrag}
-                class="group/sub flex items-center justify-between gap-2 rounded transition-opacity {isDraggingSub
-                  ? 'opacity-45'
-                  : ''} {isDropBeforeSub ? 'border-t-2 border-t-accent' : ''} {isDropAfterSub
-                  ? 'border-b-2 border-b-accent'
-                  : ''}"
+                animate:flip={{ duration: 150 }}
+                data-sub-id={sub.id}
+                class="group/sub flex items-center justify-between gap-2 rounded border transition-colors {isDraggingSub
+                  ? 'border-dashed border-accent/70 bg-accent/8 px-1 opacity-45'
+                  : 'border-transparent'}"
               >
                 <span
                   role="presentation"
                   data-drag-handle
                   title="Drag to reorder subtask"
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    dragSubArmedId = sub.id;
-                  }}
-                  onpointerup={() => (dragSubArmedId = null)}
+                  onpointerdown={(e) => startSubDrag(e, item.id, sub.id, sub.title, subIdx)}
                   class="-ml-1 flex h-4 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-subtle opacity-0 transition-opacity group-hover/sub:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing"
                 >
                   <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor">
@@ -545,3 +585,26 @@
     </div>
   </div>
 </div>
+
+{#if (dragItem || dragSub) && dragPointer}
+  {@const scale = uiStore.scale || 1}
+  {@const left = Math.max(8, dragPointer.x / scale - dragGrabOffset.x)}
+  {@const top = Math.max(8, dragPointer.y / scale - dragGrabOffset.y)}
+  <div
+    class="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border border-accent/75 bg-surface/95 px-3 py-1.5 shadow-2xl ring-1 ring-accent/35 backdrop-blur-sm"
+    style="left: {left}px; top: {top}px; width: {dragCardWidth}px"
+    aria-hidden="true"
+  >
+    <svg class="h-3.5 w-3.5 shrink-0 text-accent" viewBox="0 0 16 16" fill="currentColor">
+      <circle cx="5.5" cy="3.5" r="1.2" />
+      <circle cx="10.5" cy="3.5" r="1.2" />
+      <circle cx="5.5" cy="8" r="1.2" />
+      <circle cx="10.5" cy="8" r="1.2" />
+      <circle cx="5.5" cy="12.5" r="1.2" />
+      <circle cx="10.5" cy="12.5" r="1.2" />
+    </svg>
+    <span dir="auto" class="min-w-0 flex-1 truncate text-[12.5px] font-medium text-text">
+      {dragPreviewLabel}
+    </span>
+  </div>
+{/if}

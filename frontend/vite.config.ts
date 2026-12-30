@@ -15,6 +15,7 @@ export default defineConfig({
   plugins: [tailwindcss(), svelte(), svelteTesting(), wails("./bindings")],
   test: {
     environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.ts"],
   },
 });
