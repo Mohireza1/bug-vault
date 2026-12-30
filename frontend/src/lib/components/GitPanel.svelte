@@ -173,13 +173,13 @@
 
 {#if gitStore.panelOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    class="bv-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="git-panel-title"
   >
     <div
-      class="flex max-h-[min(600px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+      class="bv-anim-modal flex max-h-[min(600px,100%)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
     >
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-border px-4 py-3">

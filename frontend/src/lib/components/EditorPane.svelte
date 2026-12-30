@@ -260,74 +260,76 @@
     {/if}
 
     {#key file.relPath}
-      {#if file.kind === "markdown"}
-        {#if resolvedMarkdown}
-          {@const MarkdownEditor = resolvedMarkdown}
-          <MarkdownEditor />
-        {:else}
-          {#await loadMarkdown()}
-            <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
-              Loading editor…
-            </div>
-          {:then MarkdownEditor}
+      <div class="bv-anim-editor-swap flex min-h-0 flex-1 flex-col">
+        {#if file.kind === "markdown"}
+          {#if resolvedMarkdown}
+            {@const MarkdownEditor = resolvedMarkdown}
             <MarkdownEditor />
-          {/await}
-        {/if}
-      {:else if file.kind === "bugs"}
-        <BugTracker />
-      {:else if file.kind === "tasks"}
-        <TaskTracker />
-      {:else if file.kind === "cases"}
-        {#if resolvedQase}
-          {@const QaseCasesEditor = resolvedQase}
-          <QaseCasesEditor />
-        {:else}
-          {#await loadQase()}
-            <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
-              Loading cases…
-            </div>
-          {:then QaseCasesEditor}
+          {:else}
+            {#await loadMarkdown()}
+              <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+                Loading editor…
+              </div>
+            {:then MarkdownEditor}
+              <MarkdownEditor />
+            {/await}
+          {/if}
+        {:else if file.kind === "bugs"}
+          <BugTracker />
+        {:else if file.kind === "tasks"}
+          <TaskTracker />
+        {:else if file.kind === "cases"}
+          {#if resolvedQase}
+            {@const QaseCasesEditor = resolvedQase}
             <QaseCasesEditor />
-          {/await}
-        {/if}
-      {:else if file.kind === "html"}
-        {#if resolvedHtml}
-          {@const HtmlViewer = resolvedHtml}
-          <HtmlViewer {file} />
-        {:else}
-          {#await loadHtml()}
-            <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
-              Loading preview…
-            </div>
-          {:then HtmlViewer}
+          {:else}
+            {#await loadQase()}
+              <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+                Loading cases…
+              </div>
+            {:then QaseCasesEditor}
+              <QaseCasesEditor />
+            {/await}
+          {/if}
+        {:else if file.kind === "html"}
+          {#if resolvedHtml}
+            {@const HtmlViewer = resolvedHtml}
             <HtmlViewer {file} />
-          {/await}
-        {/if}
-      {:else if file.kind === "text"}
-        <TextEditor />
-      {:else if file.kind === "image"}
-        <ImageViewer {file} />
-      {:else if file.kind === "test"}
-        {#if resolvedTest}
-          {@const TestDashboard = resolvedTest}
-          <TestDashboard relPath={file.relPath} />
-        {:else}
-          {#await loadTest()}
-            <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
-              Loading dashboard…
-            </div>
-          {:then TestDashboard}
+          {:else}
+            {#await loadHtml()}
+              <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+                Loading preview…
+              </div>
+            {:then HtmlViewer}
+              <HtmlViewer {file} />
+            {/await}
+          {/if}
+        {:else if file.kind === "text"}
+          <TextEditor />
+        {:else if file.kind === "image"}
+          <ImageViewer {file} />
+        {:else if file.kind === "test"}
+          {#if resolvedTest}
+            {@const TestDashboard = resolvedTest}
             <TestDashboard relPath={file.relPath} />
-          {/await}
-        {/if}
-      {:else}
-        <div class="flex h-full flex-col items-center justify-center gap-1.5 p-8 text-center">
-          <div class="text-[13px] font-medium text-text">{file.name}</div>
-          <div class="font-mono text-[11.5px] text-subtle">
-            Binary file · {formatBytes(file.size)}
+          {:else}
+            {#await loadTest()}
+              <div class="flex h-full items-center justify-center text-[12.5px] text-subtle">
+                Loading dashboard…
+              </div>
+            {:then TestDashboard}
+              <TestDashboard relPath={file.relPath} />
+            {/await}
+          {/if}
+        {:else}
+          <div class="flex h-full flex-col items-center justify-center gap-1.5 p-8 text-center">
+            <div class="text-[13px] font-medium text-text">{file.name}</div>
+            <div class="font-mono text-[11.5px] text-subtle">
+              Binary file · {formatBytes(file.size)}
+            </div>
           </div>
-        </div>
-      {/if}
+        {/if}
+      </div>
     {/key}
   </div>
 {/if}

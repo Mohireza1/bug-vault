@@ -566,7 +566,7 @@
             <article
               animate:flip={{ duration: uiStore.flipDuration(150) }}
               data-task-id={task.id}
-              class="group rounded-md border px-3 py-2.5 transition-colors {isDragging
+              class="bv-anim-item bv-anim-lift group rounded-md border px-3 py-2.5 transition-colors {isDragging
                 ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                 : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
             >

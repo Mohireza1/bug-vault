@@ -285,7 +285,9 @@
       </span>
       <div class="hidden h-1.5 w-24 overflow-hidden rounded-full bg-surface sm:block">
         <div
-          class="h-full transition-all duration-200 {pct === 100 ? 'bg-h2' : 'bg-accent'}"
+          class="h-full transition-all duration-200 {pct === 100
+            ? 'bg-h2'
+            : 'bv-anim-shimmer bg-accent'}"
           style="width: {pct}%"
         ></div>
       </div>
@@ -413,7 +415,7 @@
         <section
           animate:flip={{ duration: uiStore.flipDuration(150) }}
           data-std-id={item.id}
-          class="group rounded-md border px-3.5 py-2.5 transition-colors {isDraggingItem
+          class="bv-anim-item bv-anim-lift group rounded-md border px-3.5 py-2.5 transition-colors {isDraggingItem
             ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
             : 'border-border/80 bg-sidebar/50'}"
           aria-label={item.title}

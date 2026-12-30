@@ -1871,7 +1871,7 @@
           <div class="mb-2 space-y-1.5">
             {#each pendingCasePassIds as caseId (caseId)}
               <div
-                class="flex items-center justify-between gap-2 rounded-md border border-h2/35 bg-h2/10 px-3 py-1.5 text-[11.5px] text-text"
+                class="bv-anim-slide-down flex items-center justify-between gap-2 rounded-md border border-h2/35 bg-h2/10 px-3 py-1.5 text-[11.5px] text-text"
                 role="status"
               >
                 <span>
@@ -1957,7 +1957,7 @@
                   ondrop={(e) => onBugDrop(e, bug.id)}
                   onmousedown={(e) => handleCardMouseDown(e, bug.id)}
                   onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
-                  class="group rounded-md border px-2.5 py-1.5 transition-colors {isDraggingBug
+                  class="bv-anim-item bv-anim-lift group rounded-md border px-2.5 py-1.5 transition-colors {isDraggingBug
                     ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                     : isSelected
                       ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'

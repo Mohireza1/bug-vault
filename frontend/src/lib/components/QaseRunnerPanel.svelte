@@ -345,7 +345,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <aside
-  class="flex h-full min-h-0 flex-col border-l border-border bg-sidebar shadow-xl"
+  class="bv-anim-drawer-right flex h-full min-h-0 flex-col border-l border-border bg-sidebar shadow-xl"
   aria-label="Test case runner"
 >
   <!-- Top header (matches Qase right runner drawer) -->

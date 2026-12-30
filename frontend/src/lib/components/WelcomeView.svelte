@@ -5,7 +5,7 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col items-center overflow-y-auto p-8 text-center">
-  <div class="my-auto flex w-full max-w-sm flex-col items-center">
+  <div class="bv-anim-hero my-auto flex w-full max-w-sm flex-col items-center">
     <h1 class="text-lg font-semibold tracking-tight text-text">Bug Vault</h1>
 
     <div class="mt-4 flex items-center gap-2">
