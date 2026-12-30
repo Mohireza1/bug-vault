@@ -304,29 +304,56 @@
     return { sort, dir };
   }
 
-  function formatBatchLabel(rawTimestamp: string, referenceTimestamp: string): string {
+  function formatDayKey(d: Date): string {
+    const pad = (n: number): string => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function formatBatchLabel(rawTimestamp: string, referenceTimestamp: string | null): string {
     const time = rawTimestamp.slice(11, 16);
     const day = rawTimestamp.slice(0, 10);
-    const refDay = referenceTimestamp.slice(0, 10);
-    if (day === refDay) return time;
     const ms = parseTimestampMs(rawTimestamp);
-    if (ms === null) return day;
+    if (ms === null) return time || day;
+
+    const now = new Date();
+    const todayKey = formatDayKey(now);
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yesterdayKey = formatDayKey(yesterday);
+
+    const isFirstOnDay = referenceTimestamp === null || referenceTimestamp.slice(0, 10) !== day;
+
+    if (day === todayKey) {
+      if (!isFirstOnDay) return time;
+      return time ? `Today · ${time}` : "Today";
+    }
+    if (day === yesterdayKey) {
+      return time ? `Yesterday · ${time}` : "Yesterday";
+    }
     const d = new Date(ms);
-    const datePart = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const datePart =
+      d.getFullYear() === now.getFullYear()
+        ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+        : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
     return time ? `${datePart} · ${time}` : datePart;
   }
 
   function batchGapBefore(visIdx: number): string | null {
-    if (!uiStore.bugBatchSeparatorEnabled || visIdx <= 0) return null;
+    if (!uiStore.bugBatchSeparatorEnabled) return null;
     if (sortBy !== "created" && sortBy !== "manual") return null;
-    const prev = visibleBugs[visIdx - 1];
     const cur = visibleBugs[visIdx];
-    if (!prev || !cur) return null;
-    const prevMs = parseTimestampMs(prev.created);
+    if (!cur) return null;
     const curMs = parseTimestampMs(cur.created);
-    if (prevMs === null || curMs === null) return null;
+    if (curMs === null) return null;
+    if (visIdx === 0) {
+      return formatBatchLabel(cur.created, null);
+    }
+    const prev = visibleBugs[visIdx - 1];
+    if (!prev) return null;
+    const prevMs = parseTimestampMs(prev.created);
+    if (prevMs === null) return null;
+    const dayChanged = cur.created.slice(0, 10) !== prev.created.slice(0, 10);
     const diffMs = Math.abs(curMs - prevMs);
-    if (diffMs < uiStore.bugBatchGapMinutes * 60_000) return null;
+    if (!dayChanged && diffMs < uiStore.bugBatchGapMinutes * 60_000) return null;
     return formatBatchLabel(cur.created, prev.created);
   }
 
