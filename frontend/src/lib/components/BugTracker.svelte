@@ -172,6 +172,23 @@
   let dragStartY = 0;
   let dragLastClientX = 0;
   let dragLastClientY = 0;
+  let selectionAnchor = $state<{ x: number; y: number } | null>(null);
+  let selectionBarEl = $state<HTMLDivElement | null>(null);
+
+  const selectionBarPos = $derived.by(() => {
+    if (selectedCount === 0 || !selectionAnchor) return null;
+    const scale = uiStore.scale || 1;
+    const vw = window.innerWidth / scale;
+    const vh = window.innerHeight / scale;
+    const w = selectionBarEl?.offsetWidth ?? 270;
+    const h = selectionBarEl?.offsetHeight ?? 38;
+    const rawX = selectionAnchor.x / scale;
+    const rawY = selectionAnchor.y / scale;
+    const left = Math.max(12, Math.min(rawX - w / 2, vw - w - 12));
+    const above = rawY - h - 14;
+    const top = above >= 12 ? above : Math.min(vh - h - 12, rawY + 18);
+    return { left, top };
+  });
   let dragScrollRaf: number | null = null;
 
   let dragBugId = $state<string | null>(null);
@@ -876,6 +893,7 @@
 
   function clearSelection(): void {
     selectedIds = {};
+    selectionAnchor = null;
   }
 
   function confirmBulkAction(): void {
@@ -1009,6 +1027,7 @@
     dragStartY = e.clientY;
     dragLastClientX = e.clientX;
     dragLastClientY = e.clientY;
+    selectionAnchor = { x: e.clientX, y: e.clientY };
     if (idx !== -1) {
       applyDragRange(idx);
     } else {
@@ -1039,10 +1058,15 @@
     }
   }
 
-  function handleWindowMouseUp(): void {
+  function handleWindowMouseUp(e?: Event): void {
     stopDragAutoScroll();
     if (dragBugId) {
       finishBugReorder();
+    }
+    if (dragSelecting) {
+      const x = e instanceof MouseEvent ? e.clientX : dragLastClientX;
+      const y = e instanceof MouseEvent ? e.clientY : dragLastClientY;
+      selectionAnchor = { x, y };
     }
     dragSelecting = false;
     dragAnchorIndex = -1;
@@ -1224,7 +1248,7 @@
 
 <svelte:window
   onmousemove={handleWindowMouseMove}
-  onmouseup={handleWindowMouseUp}
+  onmouseup={(e) => handleWindowMouseUp(e)}
   onpointerdown={handleWindowPointerDown}
   onpointerup={handleWindowMouseUp}
   onpointercancel={handleWindowMouseUp}
@@ -2200,173 +2224,177 @@
         {/if}
       </div>
 
-      <!-- Floating selection toolbar (matches MarkdownEditor's formatting pill) -->
+      <!-- Floating selection toolbar positioned near the mouse (falls back to bottom-center) -->
       {#if selectedCount > 0}
-        <div class="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-4">
-          <div
-            class="pointer-events-auto flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-xl"
-            role="toolbar"
-            aria-label="Selected bugs"
+        <div
+          bind:this={selectionBarEl}
+          class="z-40 flex items-center gap-0.5 rounded-md border border-border bg-surface/95 p-1 shadow-xl backdrop-blur-sm {selectionBarPos
+            ? 'fixed'
+            : 'absolute bottom-3 left-1/2 -translate-x-1/2'}"
+          style={selectionBarPos
+            ? `left: ${selectionBarPos.left}px; top: ${selectionBarPos.top}px`
+            : undefined}
+          role="toolbar"
+          aria-label="Selected bugs"
+        >
+          <span
+            class="px-2 font-mono text-[11.5px] font-medium text-text tabular-nums"
+            title="{selectedCount} selected"
           >
-            <span
-              class="px-2 font-mono text-[11.5px] font-medium text-text tabular-nums"
-              title="{selectedCount} selected"
+            {selectedCount} selected
+          </span>
+
+          <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
+
+          <button
+            type="button"
+            onclick={selectAllVisible}
+            title="Select all visible"
+            aria-label="Select all"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              {selectedCount} selected
-            </span>
+              <rect x="3" y="3" width="14" height="14" rx="2" />
+              <path d="m7 10 2 2 4-4" />
+              <path d="M7 21h12a2 2 0 0 0 2-2V7" />
+            </svg>
+          </button>
 
-            <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
-
-            <button
-              type="button"
-              onclick={selectAllVisible}
-              title="Select all visible"
-              aria-label="Select all"
-              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-text"
+          <button
+            type="button"
+            onclick={() => void copyLines(selectedBugs, "selected")}
+            title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+            aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
+            class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover {copiedLabel ===
+            'selected'
+              ? 'text-h2'
+              : 'text-muted hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="14" height="14" rx="2" />
-                <path d="m7 10 2 2 4-4" />
-                <path d="M7 21h12a2 2 0 0 0 2-2V7" />
-              </svg>
-            </button>
+              {#if copiedLabel === "selected"}
+                <path d="M20 6 9 17l-5-5" />
+              {:else}
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              {/if}
+            </svg>
+          </button>
 
-            <button
-              type="button"
-              onclick={() => void copyLines(selectedBugs, "selected")}
-              title={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-              aria-label={copiedLabel === "selected" ? "Copied" : "Copy selected"}
-              class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover {copiedLabel ===
-              'selected'
-                ? 'text-h2'
+          <button
+            type="button"
+            onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
+            disabled={exportedState === "saving"}
+            title="Export selected to Markdown (.md) with embedded images"
+            aria-label="Export selected"
+            class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
+            'saved'
+              ? 'text-h2'
+              : exportedState === 'error'
+                ? 'text-danger'
                 : 'text-muted hover:text-text'}"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                {#if copiedLabel === "selected"}
-                  <path d="M20 6 9 17l-5-5" />
-                {:else}
-                  <rect x="9" y="9" width="13" height="13" rx="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                {/if}
-              </svg>
-            </button>
+              {#if exportedState === "saved"}
+                <path d="M20 6 9 17l-5-5" />
+              {:else}
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m7 10 5 5 5-5M12 15V3" />
+              {/if}
+            </svg>
+          </button>
 
-            <button
-              type="button"
-              onclick={() => void exportBugsToMarkdown(selectedBugs, "selected")}
-              disabled={exportedState === "saving"}
-              title="Export selected to Markdown (.md) with embedded images"
-              aria-label="Export selected"
-              class="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-hover disabled:opacity-40 {exportedState ===
-              'saved'
-                ? 'text-h2'
-                : exportedState === 'error'
-                  ? 'text-danger'
-                  : 'text-muted hover:text-text'}"
+          <button
+            type="button"
+            onclick={() => (bulkConfirm = "complete")}
+            disabled={selectedOpenCount === 0}
+            title="Mark selected completed"
+            aria-label="Complete"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                {#if exportedState === "saved"}
-                  <path d="M20 6 9 17l-5-5" />
-                {:else}
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <path d="m7 10 5 5 5-5M12 15V3" />
-                {/if}
-              </svg>
-            </button>
+              <circle cx="12" cy="12" r="9" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </button>
 
-            <button
-              type="button"
-              onclick={() => (bulkConfirm = "complete")}
-              disabled={selectedOpenCount === 0}
-              title="Mark selected completed"
-              aria-label="Complete"
-              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-h2/15 hover:text-h2 disabled:opacity-35"
+          <button
+            type="button"
+            onclick={() => (bulkConfirm = "delete")}
+            title="Delete selected"
+            aria-label="Delete"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-danger/15 hover:text-danger"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </button>
+              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+            </svg>
+          </button>
 
-            <button
-              type="button"
-              onclick={() => (bulkConfirm = "delete")}
-              title="Delete selected"
-              aria-label="Delete"
-              class="flex h-7 w-7 items-center justify-center rounded text-muted transition-colors hover:bg-danger/15 hover:text-danger"
+          <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
+
+          <button
+            type="button"
+            onclick={clearSelection}
+            title="Clear selection (Esc)"
+            aria-label="Clear"
+            class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
+          >
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              aria-hidden="true"
             >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-              </svg>
-            </button>
-
-            <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
-
-            <button
-              type="button"
-              onclick={clearSelection}
-              title="Clear selection (Esc)"
-              aria-label="Clear"
-              class="flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-hover hover:text-text"
-            >
-              <svg
-                class="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       {/if}
     </div>
