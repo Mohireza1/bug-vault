@@ -304,15 +304,16 @@
     return { sort, dir };
   }
 
-  function formatBatchGap(diffMs: number): string {
-    const totalMin = Math.round(diffMs / 60_000);
-    if (totalMin < 60) return `${totalMin}m`;
-    const hours = Math.floor(totalMin / 60);
-    const mins = totalMin % 60;
-    if (hours < 24) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-    const days = Math.floor(hours / 24);
-    const remHours = hours % 24;
-    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  function formatBatchLabel(rawTimestamp: string, referenceTimestamp: string): string {
+    const time = rawTimestamp.slice(11, 16);
+    const day = rawTimestamp.slice(0, 10);
+    const refDay = referenceTimestamp.slice(0, 10);
+    if (day === refDay) return time;
+    const ms = parseTimestampMs(rawTimestamp);
+    if (ms === null) return day;
+    const d = new Date(ms);
+    const datePart = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return time ? `${datePart} · ${time}` : datePart;
   }
 
   function batchGapBefore(visIdx: number): string | null {
@@ -326,7 +327,7 @@
     if (prevMs === null || curMs === null) return null;
     const diffMs = Math.abs(curMs - prevMs);
     if (diffMs < uiStore.bugBatchGapMinutes * 60_000) return null;
-    return formatBatchGap(diffMs);
+    return formatBatchLabel(cur.created, prev.created);
   }
 
   const initialSort = loadBugSort();
@@ -1789,14 +1790,12 @@
                 dropBugId === bug.id && dragVisibleIndex !== -1 && dragVisibleIndex < visIdx}
               {#if batchGap}
                 <div
-                  class="flex items-center gap-2.5 px-1 py-1.5 text-[10px] text-subtle/60 select-none"
+                  class="flex items-center gap-2.5 px-1 py-2 text-[10px] text-subtle/55 select-none"
                   aria-hidden="true"
                 >
-                  <span class="h-px flex-1 bg-border/50"></span>
-                  <span class="font-mono whitespace-nowrap tabular-nums">
-                    {batchGap} gap
-                  </span>
-                  <span class="h-px flex-1 bg-border/50"></span>
+                  <span class="h-px flex-1 bg-border/45"></span>
+                  <span class="font-mono whitespace-nowrap tabular-nums">{batchGap}</span>
+                  <span class="h-px flex-1 bg-border/45"></span>
                 </div>
               {/if}
               <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
