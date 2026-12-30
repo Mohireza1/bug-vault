@@ -41,8 +41,17 @@
   ]);
   const STRONG_LTR_RE = /[A-Za-z\u00C0-\u024F\u0400-\u04FF]/;
   const STRONG_RTL_RE = /[\u0591-\u07FF\u200F\uFB1D-\uFDFD\uFE70-\uFEFC]/;
+  const PLACEHOLDER_TOKEN_RE = /\{[A-Za-z0-9_.-]+\}/g;
 
   function detectTextDirection(text: string): "rtl" | "ltr" | null {
+    // Ignore template placeholders like {player} or {winner} when detecting
+    // block direction so Persian sentences starting with a variable stay RTL.
+    const cleaned = text.replace(PLACEHOLDER_TOKEN_RE, "");
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i]!;
+      if (STRONG_RTL_RE.test(ch)) return "rtl";
+      if (STRONG_LTR_RE.test(ch)) return "ltr";
+    }
     for (let i = 0; i < text.length; i++) {
       const ch = text[i]!;
       if (STRONG_RTL_RE.test(ch)) return "rtl";

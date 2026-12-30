@@ -284,7 +284,10 @@
 .bv-editor h5,
 .bv-editor h6,
 .bv-editor li,
-.bv-editor blockquote,
+.bv-editor blockquote {
+  text-align: start;
+}
+
 .bv-editor th,
 .bv-editor td {
   unicode-bidi: plaintext;
@@ -292,10 +295,14 @@
 }
 
 .bv-editor pre,
-.bv-editor code {
+.bv-editor pre code {
   direction: ltr;
   text-align: left;
   unicode-bidi: isolate;
+}
+
+.bv-editor :not(pre) > code {
+  unicode-bidi: plaintext;
 }
 
 .bv-editor ul {
