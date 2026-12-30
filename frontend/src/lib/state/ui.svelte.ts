@@ -9,6 +9,8 @@ const FONT_SIZE_KEY = "bugvault:ui-font-size";
 const BUG_ADD_POS_KEY = "bugvault:bug-add-position";
 const BUG_BATCH_ENABLED_KEY = "bugvault:bug-batch-enabled";
 const BUG_BATCH_GAP_MIN_KEY = "bugvault:bug-batch-gap-minutes";
+const MD_TOOLBAR_KEY = "bugvault:md-toolbar";
+const MD_OUTLINE_KEY = "bugvault:md-outline";
 const TUTORIAL_DONE_KEY = "bugvault:tutorial-done";
 
 export type UiFont = "vazirmatn" | "system" | "mono";
@@ -164,6 +166,8 @@ class UiStore {
       MAX_BUG_BATCH_GAP_MINUTES,
     ),
   );
+  mdToolbarVisible = $state<boolean>(readNumber(MD_TOOLBAR_KEY, 0) === 1);
+  mdOutlineVisible = $state<boolean>(readNumber(MD_OUTLINE_KEY, 0) === 1);
 
   settingsOpen = $state(false);
   tutorialOpen = $state(false);
@@ -242,6 +246,24 @@ class UiStore {
 
   resetBugBatchGapMinutes(): void {
     this.setBugBatchGapMinutes(DEFAULT_BUG_BATCH_GAP_MINUTES);
+  }
+
+  setMdToolbarVisible(visible: boolean): void {
+    this.mdToolbarVisible = visible;
+    writeNumber(MD_TOOLBAR_KEY, visible ? 1 : 0);
+  }
+
+  toggleMdToolbar(): void {
+    this.setMdToolbarVisible(!this.mdToolbarVisible);
+  }
+
+  setMdOutlineVisible(visible: boolean): void {
+    this.mdOutlineVisible = visible;
+    writeNumber(MD_OUTLINE_KEY, visible ? 1 : 0);
+  }
+
+  toggleMdOutline(): void {
+    this.setMdOutlineVisible(!this.mdOutlineVisible);
   }
 
   setScale(value: number): void {

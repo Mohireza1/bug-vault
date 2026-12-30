@@ -1057,6 +1057,66 @@
                     </button>
                   </div>
                 </div>
+
+                <!-- Markdown formatting bar -->
+                <div
+                  class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+                >
+                  <div class="min-w-0">
+                    <span class="block text-[12.5px] font-medium text-text">
+                      Markdown formatting bar
+                    </span>
+                    <span class="text-[11.5px] text-subtle">
+                      Show a compact formatting toolbar above the Markdown editor
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={uiStore.mdToolbarVisible}
+                    aria-label="Toggle Markdown formatting bar"
+                    onclick={() => uiStore.toggleMdToolbar()}
+                    class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {uiStore.mdToolbarVisible
+                      ? 'border-accent bg-accent'
+                      : 'border-border bg-bg'}"
+                  >
+                    <span
+                      class="inline-block h-3.5 w-3.5 rounded-full transition-transform {uiStore.mdToolbarVisible
+                        ? 'translate-x-4 bg-bg'
+                        : 'translate-x-0.5 bg-subtle'}"
+                    ></span>
+                  </button>
+                </div>
+
+                <!-- Markdown document outline -->
+                <div
+                  class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+                >
+                  <div class="min-w-0">
+                    <span class="block text-[12.5px] font-medium text-text">
+                      Markdown document outline
+                    </span>
+                    <span class="text-[11.5px] text-subtle">
+                      Show a collapsible heading jump list beside long Markdown notes
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={uiStore.mdOutlineVisible}
+                    aria-label="Toggle Markdown document outline"
+                    onclick={() => uiStore.toggleMdOutline()}
+                    class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors {uiStore.mdOutlineVisible
+                      ? 'border-accent bg-accent'
+                      : 'border-border bg-bg'}"
+                  >
+                    <span
+                      class="inline-block h-3.5 w-3.5 rounded-full transition-transform {uiStore.mdOutlineVisible
+                        ? 'translate-x-4 bg-bg'
+                        : 'translate-x-0.5 bg-subtle'}"
+                    ></span>
+                  </button>
+                </div>
               </div>
             {:else if activeTab === "keybindings"}
               <div class="space-y-5">
