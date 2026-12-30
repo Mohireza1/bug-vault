@@ -237,6 +237,7 @@
         dialogEl?.querySelector<HTMLElement>("button, input")?.focus();
       });
     } else {
+      resetDragState(true);
       stopRecording();
       if (previousFocus) {
         const target = previousFocus;
@@ -247,6 +248,7 @@
   });
 
   function close(): void {
+    resetDragState(true);
     stopRecording();
     uiStore.settingsOpen = false;
   }
@@ -553,7 +555,7 @@
   onpointermove={handleProtoPointerMove}
   onpointerup={() => resetDragState(false)}
   onpointercancel={() => resetDragState(true)}
-  onblur={() => resetDragState(false)}
+  onblur={() => resetDragState(true)}
 />
 
 {#if uiStore.settingsOpen}

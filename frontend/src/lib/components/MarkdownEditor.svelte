@@ -29,6 +29,7 @@
     LineShortcuts,
     SearchHighlight,
     findDocMatches,
+    findStringMatches,
     searchPluginKey,
   } from "../editor/mdExtensions";
   import { findHorizontalDropIndex, findVerticalDropIndex } from "../editor/reorder";
@@ -361,10 +362,14 @@
 
   function switchMode(next: "rich" | "source"): void {
     if (next === mode) return;
+    if (tableDrag) finishTableDrag(true);
     clearBubbleTimer();
     bubble = null;
     contextMenu = null;
     linkDialog = null;
+    slashMenu = null;
+    tableHover = null;
+    tableBar = null;
     if (next === "source" && editor) {
       pushUpdate(editor.getMarkdown());
     } else if (next === "rich" && editor) {
@@ -372,9 +377,17 @@
       hasFrontmatter = parsed.hasFrontmatter;
       rawFrontmatter = parsed.rawBlock;
       fields = parsed.fields;
-      editor.commands.setContent(parsed.body, { contentType: "markdown" });
+      suppressEditorUpdate = true;
+      try {
+        editor.commands.setContent(parsed.body, { contentType: "markdown" });
+      } finally {
+        suppressEditorUpdate = false;
+      }
     }
     mode = next;
+    refreshOutline();
+    if (findOpen) syncFind(false);
+    if (next === "rich") updateTableBar();
   }
 
   function handleSourceInput(e: Event): void {
@@ -727,18 +740,7 @@
   let sourceCursorPos = $state<{ line: number; col: number }>({ line: 1, col: 1 });
 
   function findSourceMatches(text: string, q: string, cs: boolean): { from: number; to: number }[] {
-    if (!q) return [];
-    const needle = cs ? q : q.toLowerCase();
-    const hay = cs ? text : text.toLowerCase();
-    const out: { from: number; to: number }[] = [];
-    let idx = 0;
-    while (idx <= hay.length - needle.length) {
-      const hit = hay.indexOf(needle, idx);
-      if (hit === -1) break;
-      out.push({ from: hit, to: hit + needle.length });
-      idx = hit + Math.max(1, needle.length);
-    }
-    return out;
+    return findStringMatches(text, q, cs);
   }
 
   function syncFind(jump = false): void {
@@ -838,13 +840,19 @@
       return;
     }
     if (mode === "source") {
-      const matches = findSourceMatches(editorStore.draftText, findQuery, findCaseSensitive);
+      const matches = findStringMatches(editorStore.draftText, findQuery, findCaseSensitive);
       const m = matches[findActiveIndex];
       if (!m) return;
       const next =
         editorStore.draftText.slice(0, m.from) + replaceText + editorStore.draftText.slice(m.to);
       editorStore.updateText(next);
-      syncFind(true);
+      // Keep focus in the Replace input so users can click/press Enter repeatedly.
+      syncFind(false);
+      if (sourceTextareaEl) {
+        const updated = findStringMatches(next, findQuery, findCaseSensitive);
+        const cur = updated[findActiveIndex];
+        if (cur) sourceTextareaEl.setSelectionRange(cur.from, cur.to);
+      }
     }
   }
 
@@ -925,7 +933,12 @@
       const scale = uiStore.scale || 1;
       const vw = window.innerWidth / scale;
       const left = Math.max(12, Math.min(rect.left / scale, vw - 300));
-      const top = Math.max(46, rect.top / scale - 44);
+      // If table header is near the top edge, place bar below the table so it never covers header cells.
+      const aboveTop = rect.top / scale - 44;
+      const top =
+        aboveTop >= 52
+          ? aboveTop
+          : Math.min(window.innerHeight / scale - 44, rect.bottom / scale + 8);
       tableBar = { left, top };
     } catch {
       tableBar = null;
@@ -998,12 +1011,13 @@
       rowCount,
       colCount,
       rowHandle: {
-        left: Math.max(4, tableRect.left / scale - 18),
+        // Flush with the table left edge (zero hover gap); overlaps slightly only if table is pinned to viewport edge.
+        left: Math.max(2, tableRect.left / scale - 14),
         top: (rowRect.top + rowRect.height / 2) / scale,
       },
       colHandle: {
         left: (cellRect.left + cellRect.width / 2) / scale,
-        top: Math.max(44, tableRect.top / scale - 14),
+        top: Math.max(48, tableRect.top / scale - 14),
       },
     };
   }
@@ -1026,6 +1040,7 @@
     const prefix = axis === "row" ? `Row ${idx + 1}` : `Col ${idx + 1}`;
     const label = shortPreview ? `${prefix} · ${shortPreview}` : prefix;
 
+    const hoverTableEl = tableHover.tableEl;
     bubble = null;
     contextMenu = null;
     tableHover = null;
@@ -1037,11 +1052,7 @@
       currentIndex: idx,
       label,
       pointer: { x: e.clientX, y: e.clientY },
-      highlight: measureTableTrackRect(
-        getLiveTableDomAtPos(found.pos) ?? (e.currentTarget as HTMLElement).closest("table")!,
-        axis,
-        idx,
-      ),
+      highlight: measureTableTrackRect(getLiveTableDomAtPos(found.pos) ?? hoverTableEl, axis, idx),
     };
   }
 
@@ -1058,6 +1069,7 @@
       return;
     }
 
+    const isRtl = getComputedStyle(tableDom).direction === "rtl";
     const nextIndex =
       tableDrag.axis === "row"
         ? findVerticalDropIndex(Array.from(tableDom.rows), e.clientY, tableDrag.currentIndex)
@@ -1067,6 +1079,7 @@
               : [],
             e.clientX,
             tableDrag.currentIndex,
+            isRtl,
           );
 
     if (nextIndex !== -1 && nextIndex !== tableDrag.currentIndex) {
@@ -1075,7 +1088,12 @@
           ? reorderTableRowNode(liveNode, tableDrag.currentIndex, nextIndex)
           : reorderTableColumnNode(liveNode, tableDrag.currentIndex, nextIndex);
       if (reordered) {
-        replaceTableNode(editor.view, tableDrag.tablePos, liveNode, reordered, false);
+        suppressEditorUpdate = true;
+        try {
+          replaceTableNode(editor.view, tableDrag.tablePos, liveNode, reordered, false);
+        } finally {
+          suppressEditorUpdate = false;
+        }
         const updatedDom = getLiveTableDomAtPos(tableDrag.tablePos);
         tableDrag = {
           ...tableDrag,
@@ -1104,14 +1122,24 @@
     if (!liveNode || liveNode.type.name !== "table") return;
     if (cancel) {
       if (drag.currentIndex !== drag.originIndex) {
-        replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+        suppressEditorUpdate = true;
+        try {
+          replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+        } finally {
+          suppressEditorUpdate = false;
+        }
       }
       return;
     }
     if (drag.currentIndex !== drag.originIndex) {
       // Restore pre-drag state without history, then commit one clean history-tracked move
       // so Ctrl+Z reverts the entire drag in a single step.
-      replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+      suppressEditorUpdate = true;
+      try {
+        replaceTableNode(editor.view, drag.tablePos, liveNode, drag.originNode, false);
+      } finally {
+        suppressEditorUpdate = false;
+      }
       const finalNode =
         drag.axis === "row"
           ? reorderTableRowNode(drag.originNode, drag.originIndex, drag.currentIndex)
@@ -1283,10 +1311,15 @@
     const lines = editorStore.draftText.split("\n");
     const out: OutlineHeading[] = [];
     let offset = 0;
+    let inFence = false;
     for (const line of lines) {
-      const m = /^(#{1,3})\s+(.+)$/.exec(line);
-      if (m) {
-        out.push({ level: m[1]!.length, text: m[2]!.trim(), pos: offset });
+      if (/^\s*(`{3,}|~{3,})/.test(line)) {
+        inFence = !inFence;
+      } else if (!inFence) {
+        const m = /^(#{1,3})\s+(.+)$/.exec(line);
+        if (m) {
+          out.push({ level: m[1]!.length, text: m[2]!.trim(), pos: offset });
+        }
       }
       offset += line.length + 1;
     }
@@ -1549,6 +1582,9 @@
         refreshOutline();
         updateSlashMenu();
         updateTableBar();
+        if (tableHover && !editorEl?.contains(tableHover.tableEl)) {
+          tableHover = null;
+        }
         if (findOpen && findQuery) syncFind(false);
       },
     });
@@ -1557,6 +1593,8 @@
 
   onDestroy(() => {
     clearBubbleTimer();
+    tableHover = null;
+    tableDrag = null;
     editor?.destroy();
     editor = null;
   });
@@ -1569,7 +1607,7 @@
   onpointermove={handleTableDragMove}
   onpointerup={() => finishTableDrag(false)}
   onpointercancel={() => finishTableDrag(true)}
-  onblur={() => finishTableDrag(false)}
+  onblur={() => finishTableDrag(true)}
 />
 
 <div class="relative flex min-h-0 flex-1 flex-col bg-bg">

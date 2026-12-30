@@ -46,6 +46,11 @@
     const version = editorStore.externalVersion;
     if (version === lastExternalVersion) return;
     lastExternalVersion = version;
+    stopDragAutoScroll();
+    resetBugDrag(false);
+    dragSelecting = false;
+    dragAnchorIndex = -1;
+    dragBaseSelected = {};
     const parsed = parseBugFile(editorStore.draftText);
     headerLines = parsed.headerLines;
     trailingLines = parsed.trailingLines;
@@ -54,6 +59,7 @@
     confirmingDeleteId = null;
     editingMeta = null;
     selectedIds = {};
+    selectionAnchor = null;
   });
   let mode = $state<"tracker" | "source">("tracker");
   let statusFilter = $state<"open" | "done" | "all">("open");
@@ -176,12 +182,20 @@
   let dragLastClientY = 0;
   let selectionAnchor = $state<{ x: number; y: number } | null>(null);
   let selectionBarEl = $state<HTMLDivElement | null>(null);
+  let viewportSize = $state({
+    w: typeof window !== "undefined" ? window.innerWidth : 1280,
+    h: typeof window !== "undefined" ? window.innerHeight : 800,
+  });
+
+  function handleWindowResize(): void {
+    viewportSize = { w: window.innerWidth, h: window.innerHeight };
+  }
 
   const selectionBarPos = $derived.by(() => {
     if (selectedCount === 0 || !selectionAnchor) return null;
     const scale = uiStore.scale || 1;
-    const vw = window.innerWidth / scale;
-    const vh = window.innerHeight / scale;
+    const vw = viewportSize.w / scale;
+    const vh = viewportSize.h / scale;
     const w = selectionBarEl?.offsetWidth ?? 270;
     const h = selectionBarEl?.offsetHeight ?? 38;
     const rawX = selectionAnchor.x / scale;
@@ -210,7 +224,7 @@
     dragPointer = null;
   }
 
-  function startBugReorder(e: MouseEvent, id: string): void {
+  function startBugReorder(e: PointerEvent, id: string): void {
     if (e.button !== 0 || sortBy !== "manual") return;
     e.preventDefault();
     e.stopPropagation();
@@ -740,6 +754,7 @@
     }
     if (Object.keys(nextSelected).length > 0) {
       selectedIds = nextSelected;
+      selectionAnchor = null;
       const firstId = Object.keys(nextSelected)[0];
       if (firstId) {
         void tick().then(() => {
@@ -1081,6 +1096,31 @@
     }
   }
 
+  function handleWindowCancel(): void {
+    stopDragAutoScroll();
+    if (dragBugId) {
+      resetBugDrag(true);
+    }
+    dragSelecting = false;
+    dragAnchorIndex = -1;
+    dragBaseSelected = {};
+  }
+
+  function handleWindowPointerMove(e: PointerEvent): void {
+    if (!dragBugId) return;
+    if ((e.buttons & 1) === 0) {
+      finishBugReorder();
+      return;
+    }
+    dragLastClientX = e.clientX;
+    dragLastClientY = e.clientY;
+    dragPointer = { x: e.clientX, y: e.clientY };
+    liveReorderBugAtY(e.clientY);
+    if (dragScrollRaf === null) {
+      dragScrollRaf = requestAnimationFrame(stepDragAutoScroll);
+    }
+  }
+
   function handleWindowMouseUp(e?: Event): void {
     stopDragAutoScroll();
     if (dragBugId) {
@@ -1279,9 +1319,11 @@
   onmousemove={handleWindowMouseMove}
   onmouseup={(e) => handleWindowMouseUp(e)}
   onpointerdown={handleWindowPointerDown}
+  onpointermove={handleWindowPointerMove}
   onpointerup={handleWindowMouseUp}
-  onpointercancel={handleWindowMouseUp}
-  onblur={handleWindowMouseUp}
+  onpointercancel={handleWindowCancel}
+  onblur={handleWindowCancel}
+  onresize={handleWindowResize}
   onkeydown={handleWindowKey}
   onpaste={(e) => void handleWindowPaste(e)}
 />
@@ -1910,7 +1952,7 @@
                       title={sortBy === "manual"
                         ? "Drag to reorder"
                         : "Switch sort to Manual to reorder"}
-                      onmousedown={(e) => startBugReorder(e, bug.id)}
+                      onpointerdown={(e) => startBugReorder(e, bug.id)}
                       class="-ml-0.5 flex h-5 w-3.5 shrink-0 items-center justify-center rounded text-subtle transition-opacity {sortBy ===
                       'manual'
                         ? 'cursor-grab opacity-35 group-hover:opacity-100 hover:bg-hover hover:text-text active:cursor-grabbing'

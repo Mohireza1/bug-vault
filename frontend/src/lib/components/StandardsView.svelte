@@ -207,18 +207,22 @@
 
   function finishDrag(): void {
     if (dragItem) {
-      const { from, to } = dragItem;
+      const { id, from, to } = dragItem;
       resetDrag();
-      if (from !== to) {
-        void standardsStore.reorderItems(from, to);
+      const liveFrom = standardsStore.items.findIndex((i) => i.id === id);
+      if (liveFrom !== -1 && from !== to && to >= 0 && to < standardsStore.items.length) {
+        void standardsStore.reorderItems(liveFrom, to);
       }
       return;
     }
     if (dragSub) {
-      const { itemId, from, to } = dragSub;
+      const { itemId, subId, from, to } = dragSub;
       resetDrag();
-      if (from !== to) {
-        void standardsStore.reorderSubtasks(itemId, from, to);
+      const parent = standardsStore.items.find((i) => i.id === itemId);
+      const subs = parent?.subtasks ?? [];
+      const liveFrom = subs.findIndex((s) => s.id === subId);
+      if (liveFrom !== -1 && from !== to && to >= 0 && to < subs.length) {
+        void standardsStore.reorderSubtasks(itemId, liveFrom, to);
       }
     }
   }
@@ -265,7 +269,7 @@
   onpointermove={handleWindowPointerMove}
   onpointerup={finishDrag}
   onpointercancel={resetDrag}
-  onblur={finishDrag}
+  onblur={resetDrag}
   onkeydown={handleWindowKeyDown}
 />
 

@@ -82,17 +82,19 @@
     const vw = window.innerWidth / scale;
     const vh = window.innerHeight / scale;
     const subW = 196;
-    const estH = Math.min(itemCount * 30 + 16, vh - 12);
+    const fontScale = (uiStore.fontSize || 13) / 13;
+    const estH = Math.min(itemCount * Math.ceil(30 * fontScale) + 16, vh - 12);
     if (!anchorEl) {
       const menuW = menuEl?.offsetWidth ?? 208;
-      const left = flipSubmenuLeft ? Math.max(6, pos.left - subW - 4) : pos.left + menuW + 4;
+      const left = flipSubmenuLeft ? Math.max(6, pos.left - subW) : pos.left + menuW;
       subPos = { left, top: pos.top };
       return;
     }
     const r = anchorEl.getBoundingClientRect();
-    const left = flipSubmenuLeft
-      ? Math.max(6, r.left / scale - subW - 2)
-      : Math.min(vw - subW - 6, r.right / scale + 2);
+    const shouldFlip = flipSubmenuLeft || r.right / scale + subW + 6 > vw;
+    const left = shouldFlip
+      ? Math.max(6, r.left / scale - subW)
+      : Math.min(vw - subW - 6, r.right / scale);
     const top = Math.max(6, Math.min(r.top / scale - 4, vh - estH - 6));
     subPos = { left, top };
   }
@@ -139,6 +141,7 @@
   function handleWindowKey(e: KeyboardEvent): void {
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
     }
   }

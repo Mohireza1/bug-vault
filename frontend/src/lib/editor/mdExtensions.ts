@@ -95,23 +95,75 @@ export interface SearchPluginState {
 
 export const searchPluginKey = new PluginKey<SearchPluginState>("mdSearch");
 
+/**
+ * Finds all match ranges in `text` for `query`.
+ * When `caseSensitive` is false, maps lowercased offsets back to original
+ * UTF-16 indices so characters like Turkish `İ` never cause offset drift.
+ */
+export function findStringMatches(
+  text: string,
+  query: string,
+  caseSensitive: boolean,
+): Array<{ from: number; to: number }> {
+  if (!query || !text) return [];
+  const matches: Array<{ from: number; to: number }> = [];
+  if (caseSensitive) {
+    let idx = 0;
+    while (idx <= text.length - query.length) {
+      const hit = text.indexOf(query, idx);
+      if (hit === -1) break;
+      matches.push({ from: hit, to: hit + query.length });
+      idx = hit + Math.max(1, query.length);
+    }
+    return matches;
+  }
+
+  const needle = query.toLowerCase();
+  if (!needle) return [];
+  // Build lowercased string alongside a map from lowercased UTF-16 index -> original UTF-16 index.
+  let lowered = "";
+  const lowerToOrig: number[] = [];
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i)!;
+    const ch = String.fromCodePoint(cp);
+    const low = ch.toLowerCase();
+    for (let j = 0; j < low.length; j++) {
+      lowerToOrig.push(i);
+    }
+    lowered += low;
+    i += ch.length;
+  }
+  lowerToOrig.push(text.length);
+
+  let idx = 0;
+  while (idx <= lowered.length - needle.length) {
+    const hit = lowered.indexOf(needle, idx);
+    if (hit === -1) break;
+    const origFrom = lowerToOrig[hit] ?? 0;
+    const origTo = Math.min(text.length, lowerToOrig[hit + needle.length] ?? text.length);
+    if (origTo > origFrom) {
+      matches.push({ from: origFrom, to: origTo });
+    }
+    idx = hit + Math.max(1, needle.length);
+  }
+  return matches;
+}
+
 export function findDocMatches(
   doc: ProseMirrorNode,
   query: string,
   caseSensitive: boolean,
 ): SearchMatch[] {
   if (!query) return [];
-  const needle = caseSensitive ? query : query.toLowerCase();
   const matches: SearchMatch[] = [];
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) return;
-    const hay = caseSensitive ? node.text : node.text.toLowerCase();
-    let idx = 0;
-    while (idx <= hay.length - needle.length) {
-      const hit = hay.indexOf(needle, idx);
-      if (hit === -1) break;
-      matches.push({ from: pos + hit, to: pos + hit + needle.length });
-      idx = hit + Math.max(1, needle.length);
+    for (const m of findStringMatches(node.text, query, caseSensitive)) {
+      const from = pos + m.from;
+      const to = pos + m.to;
+      if (to <= pos + node.nodeSize) {
+        matches.push({ from, to });
+      }
     }
   });
   return matches;

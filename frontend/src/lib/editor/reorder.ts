@@ -14,9 +14,7 @@ export function moveItem<T>(items: readonly T[], fromIndex: number, toIndex: num
   }
   const next = [...items];
   const [moved] = next.splice(fromIndex, 1);
-  if (moved !== undefined) {
-    next.splice(toIndex, 0, moved);
-  }
+  next.splice(toIndex, 0, moved as T);
   return next;
 }
 
@@ -63,34 +61,56 @@ export function findVerticalDropIndex(
 /**
  * Computes the target index in a horizontal sequence (e.g. table columns) from
  * a pointer X coordinate, with hysteresis relative to the active index.
+ * Supports both LTR (`rtl = false`) and RTL (`rtl = true`) visual order.
  */
 export function findHorizontalDropIndex(
   rects: readonly DOMRect[],
   clientX: number,
   currentIndex: number,
+  rtl = false,
 ): number {
   if (rects.length === 0) return -1;
   if (currentIndex < 0 || currentIndex >= rects.length) {
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i]!;
-      if (clientX < r.left + r.width / 2) return i;
+      const mid = r.left + r.width / 2;
+      if (rtl ? clientX > mid : clientX < mid) return i;
     }
     return rects.length - 1;
   }
 
   const currentRect = rects[currentIndex]!;
-  if (clientX < currentRect.left) {
-    for (let i = 0; i < currentIndex; i++) {
-      const r = rects[i]!;
-      if (clientX < r.left + r.width * 0.55) {
-        return i;
+  if (!rtl) {
+    if (clientX < currentRect.left) {
+      for (let i = 0; i < currentIndex; i++) {
+        const r = rects[i]!;
+        if (clientX < r.left + r.width * 0.55) {
+          return i;
+        }
+      }
+    } else if (clientX > currentRect.right) {
+      for (let i = rects.length - 1; i > currentIndex; i--) {
+        const r = rects[i]!;
+        if (clientX > r.left + r.width * 0.45) {
+          return i;
+        }
       }
     }
-  } else if (clientX > currentRect.right) {
-    for (let i = rects.length - 1; i > currentIndex; i--) {
-      const r = rects[i]!;
-      if (clientX > r.left + r.width * 0.45) {
-        return i;
+  } else {
+    // In RTL tables, column 0 is on the RIGHT and column N-1 is on the LEFT.
+    if (clientX > currentRect.right) {
+      for (let i = 0; i < currentIndex; i++) {
+        const r = rects[i]!;
+        if (clientX > r.left + r.width * 0.45) {
+          return i;
+        }
+      }
+    } else if (clientX < currentRect.left) {
+      for (let i = rects.length - 1; i > currentIndex; i--) {
+        const r = rects[i]!;
+        if (clientX < r.left + r.width * 0.55) {
+          return i;
+        }
       }
     }
   }

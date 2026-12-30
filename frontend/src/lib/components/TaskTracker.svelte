@@ -32,6 +32,7 @@
     const version = editorStore.externalVersion;
     if (version === lastExternalVersion) return;
     lastExternalVersion = version;
+    resetDrag(false);
     const parsed = parseTaskFile(editorStore.draftText);
     headerLines = parsed.headerLines;
     trailingLines = parsed.trailingLines;
@@ -324,7 +325,7 @@
   onpointermove={handleWindowPointerMove}
   onpointerup={finishTaskDrag}
   onpointercancel={() => resetDrag(true)}
-  onblur={finishTaskDrag}
+  onblur={() => resetDrag(true)}
   onkeydown={handleWindowKeyDown}
 />
 

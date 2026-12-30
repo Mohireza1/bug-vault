@@ -17,9 +17,19 @@
   }
 
   let { left, top, items, selectedIndex, onSelect, onHover }: Props = $props();
+  let listEl = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    const idx = selectedIndex;
+    const container = listEl;
+    if (!container) return;
+    const btn = container.querySelector<HTMLElement>(`[data-slash-idx="${idx}"]`);
+    btn?.scrollIntoView?.({ block: "nearest" });
+  });
 </script>
 
 <div
+  bind:this={listEl}
   role="listbox"
   tabindex="-1"
   aria-label="Insert block"
@@ -34,6 +44,7 @@
       <button
         type="button"
         role="option"
+        data-slash-idx={idx}
         aria-selected={idx === selectedIndex}
         onmouseenter={() => onHover(idx)}
         onclick={() => onSelect(item)}
