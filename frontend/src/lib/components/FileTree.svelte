@@ -539,6 +539,12 @@ def test_example(page: Page) -> None:
         },
         {
           kind: "action",
+          label: "Select vault location…",
+          icon: "folder",
+          onSelect: () => void vaultStore.openExisting(),
+        },
+        {
+          kind: "action",
           label: "Expand all",
           icon: "folder",
           disabled: vaultStore.tree.length === 0,
