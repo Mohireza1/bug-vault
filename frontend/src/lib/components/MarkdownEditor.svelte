@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { Editor } from "@tiptap/core";
+  import { Editor, Extension } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import { Markdown } from "@tiptap/markdown";
   import TaskList from "@tiptap/extension-task-list";
@@ -25,6 +25,37 @@
   import { editorStore } from "../state/editor.svelte";
   import { uiStore } from "../state/ui.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+
+  // Adds native HTML dir="auto" to every block node so Chromium/WebView2 computes
+  // true per-block CSS direction (flipping list markers, task checkboxes,
+  // indentation, and blockquote borders for RTL/Persian blocks while keeping
+  // LTR/English blocks left-to-right and markdown serialization untouched).
+  const AutoDir = Extension.create({
+    name: "autoDir",
+    addGlobalAttributes() {
+      return [
+        {
+          types: [
+            "paragraph",
+            "heading",
+            "bulletList",
+            "orderedList",
+            "listItem",
+            "taskList",
+            "taskItem",
+            "blockquote",
+          ],
+          attributes: {
+            dir: {
+              default: null,
+              parseHTML: () => null,
+              renderHTML: () => ({ dir: "auto" }),
+            },
+          },
+        },
+      ];
+    },
+  });
 
   const VaultCodeBlock = CodeBlockLowlight.extend({
     addKeyboardShortcuts() {
@@ -718,6 +749,7 @@
         TaskList,
         TaskItem.configure({ nested: true }),
         VaultImage,
+        AutoDir,
         Placeholder.configure({
           placeholder: "Write bug details, steps, or notes…",
         }),
