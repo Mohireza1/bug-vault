@@ -16,6 +16,7 @@
   let tplBusy = $state(false);
   let tplError = $state<string | null>(null);
   let tplSaved = $state(false);
+  let tplConfirmOverwriteId = $state<string | null>(null);
   let tplSavedTimer: ReturnType<typeof setTimeout> | null = null;
 
   onDestroy(() => {
@@ -29,6 +30,7 @@
     tplZeroBugs = true;
     tplError = null;
     tplSaved = false;
+    tplConfirmOverwriteId = null;
     savingTplOpen = true;
   }
 
@@ -40,10 +42,20 @@
       tplError = "Template name is required.";
       return;
     }
+    const existing = vaultStore.protocols.find(
+      (p) => !p.builtIn && p.name.trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (existing && tplConfirmOverwriteId !== existing.id) {
+      tplConfirmOverwriteId = existing.id;
+      tplError = null;
+      return;
+    }
+    const targetId = existing ? existing.id : "";
+    tplConfirmOverwriteId = null;
     tplBusy = true;
     tplError = null;
     const ok = await vaultStore.saveProtocol({
-      id: "",
+      id: targetId,
       name,
       description: tplDesc.trim(),
       builtIn: false,
@@ -238,6 +250,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <input
             bind:value={tplName}
+            oninput={() => (tplConfirmOverwriteId = null)}
             placeholder="Template name"
             aria-label="Template name"
             class="h-7 min-w-[180px] flex-1 rounded border border-border bg-bg px-2 text-[12px] text-text placeholder:text-subtle focus:border-accent focus:outline-none"
@@ -261,23 +274,46 @@
             </label>
           </div>
           <div class="flex items-center gap-1.5">
-            {#if tplError}
-              <span class="text-danger">{tplError}</span>
+            {#if tplConfirmOverwriteId}
+              <span class="text-h3">
+                Template “{tplName.trim()}” already exists — overwrite it?
+              </span>
+              <button
+                type="button"
+                onclick={() => (tplConfirmOverwriteId = null)}
+                class="h-6 rounded border border-border px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={tplBusy}
+                class="h-6 rounded bg-h3 px-2.5 text-[11px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              >
+                {tplBusy ? "Overwriting…" : "Overwrite"}
+              </button>
+            {:else}
+              {#if tplError}
+                <span class="text-danger">{tplError}</span>
+              {/if}
+              <button
+                type="button"
+                onclick={() => {
+                  savingTplOpen = false;
+                  tplConfirmOverwriteId = null;
+                }}
+                class="h-6 rounded border border-border px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={tplBusy}
+                class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              >
+                {tplBusy ? "Saving…" : "Save"}
+              </button>
             {/if}
-            <button
-              type="button"
-              onclick={() => (savingTplOpen = false)}
-              class="h-6 rounded border border-border px-2 text-[11px] text-muted hover:bg-hover hover:text-text"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={tplBusy}
-              class="h-6 rounded bg-accent px-2.5 text-[11px] font-medium text-bg hover:opacity-90 disabled:opacity-50"
-            >
-              {tplBusy ? "Saving…" : "Save"}
-            </button>
           </div>
         </div>
       </div>

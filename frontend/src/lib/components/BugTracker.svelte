@@ -470,11 +470,21 @@
   }
 
   $effect(() => {
-    if (editingId && editInput) {
-      autoResizeEditInput();
-      editInput.focus();
-      editInput.select();
-    }
+    const id = editingId;
+    if (!id || !editInput) return;
+    autoResizeEditInput();
+    editInput.focus();
+    editInput.select();
+
+    const onOutsidePointerDown = (e: PointerEvent): void => {
+      if (editInput && e.target instanceof Node && !editInput.contains(e.target)) {
+        commitEdit(id);
+      }
+    };
+    document.addEventListener("pointerdown", onOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onOutsidePointerDown, true);
+    };
   });
 
   function commit(): void {
