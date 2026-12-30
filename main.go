@@ -198,13 +198,14 @@ func main() {
 		var once sync.Once
 		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 			once.Do(func() {
+				// Must call win.Show() so Wails sets showRequested=true and
+				// calls chromium.Show() when WebView2 navigation completes;
+				// then atomically apply the saved Win32 WINDOWPLACEMENT.
+				win.Show()
 				application.InvokeSync(func() {
 					hwnd := uintptr(unsafe.Pointer(win.NativeWindow()))
-					if !platform.ApplyWindowPlacement(hwnd, state) {
-						win.Show()
-						if state.Maximised {
-							win.Maximise()
-						}
+					if !platform.ApplyWindowPlacement(hwnd, state) && state.Maximised {
+						win.Maximise()
 					}
 				})
 			})
