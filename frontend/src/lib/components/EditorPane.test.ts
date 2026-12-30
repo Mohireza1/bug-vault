@@ -702,4 +702,26 @@ describe("EditorPane", () => {
     expect(editorStore.tabs).toHaveLength(1);
     expect(editorStore.file?.relPath).toBe("notes/b.md");
   });
+
+  it("applies explicit dir=rtl to Persian bullet lists and dir=ltr to English lists", () => {
+    editorStore.file = {
+      relPath: "notes/rtl.md",
+      name: "rtl.md",
+      kind: FileKind.KindMarkdown,
+      size: 64,
+      text: "- مورد اول\n- مورد دوم\n\nEnglish section\n\n- English item\n",
+      dataUrl: "",
+      mimeType: "",
+    };
+    editorStore.draftText = editorStore.file.text;
+
+    const { container } = render(EditorPane);
+    const lists = container.querySelectorAll(".bv-editor ul");
+    expect(lists).toHaveLength(2);
+    expect(lists[0]?.getAttribute("dir")).toBe("rtl");
+    expect(lists[0]?.querySelector("li")?.getAttribute("dir")).toBe("rtl");
+    expect(lists[0]?.querySelector("p")?.getAttribute("dir")).toBe("rtl");
+    expect(lists[1]?.getAttribute("dir")).toBe("ltr");
+    expect(lists[1]?.querySelector("li")?.getAttribute("dir")).toBe("ltr");
+  });
 });

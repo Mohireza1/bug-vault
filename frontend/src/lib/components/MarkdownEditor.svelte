@@ -10,6 +10,9 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { Editor, Extension } from "@tiptap/core";
+  import { Plugin, PluginKey } from "@tiptap/pm/state";
+  import { Decoration, DecorationSet } from "@tiptap/pm/view";
+  import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
   import StarterKit from "@tiptap/starter-kit";
   import { Markdown } from "@tiptap/markdown";
   import TaskList from "@tiptap/extension-task-list";
@@ -26,33 +29,69 @@
   import { uiStore } from "../state/ui.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
-  // Adds native HTML dir="auto" to every block node so Chromium/WebView2 computes
-  // true per-block CSS direction (flipping list markers, task checkboxes,
-  // indentation, and blockquote borders for RTL/Persian blocks while keeping
-  // LTR/English blocks left-to-right and markdown serialization untouched).
+  const DIR_BLOCK_TYPES = new Set([
+    "paragraph",
+    "heading",
+    "bulletList",
+    "orderedList",
+    "listItem",
+    "taskList",
+    "taskItem",
+    "blockquote",
+  ]);
+  const STRONG_LTR_RE = /[A-Za-z\u00C0-\u024F\u0400-\u04FF]/;
+  const STRONG_RTL_RE = /[\u0591-\u07FF\u200F\uFB1D-\uFDFD\uFE70-\uFEFC]/;
+
+  function detectTextDirection(text: string): "rtl" | "ltr" | null {
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]!;
+      if (STRONG_RTL_RE.test(ch)) return "rtl";
+      if (STRONG_LTR_RE.test(ch)) return "ltr";
+    }
+    return null;
+  }
+
+  function buildDirDecorations(doc: ProseMirrorNode): DecorationSet {
+    const decos: Decoration[] = [];
+    doc.descendants((node, pos) => {
+      if (!DIR_BLOCK_TYPES.has(node.type.name)) return true;
+      const dir = detectTextDirection(node.textContent);
+      if (dir) {
+        decos.push(Decoration.node(pos, pos + node.nodeSize, { dir }));
+      }
+      return true;
+    });
+    return DecorationSet.create(doc, decos);
+  }
+
+  const autoDirPluginKey = new PluginKey<DecorationSet>("autoDir");
+
+  // Computes explicit dir="rtl" / dir="ltr" on every block node (including
+  // nested ul/ol/li/taskList/blockquote) via ProseMirror decorations. HTML5
+  // dir="auto" skips descendants that also have dir attributes, which breaks
+  // nested ul > li > p containers — explicit decorations flip list markers,
+  // indentation, checkboxes, and blockquote borders cleanly without touching
+  // saved Markdown.
   const AutoDir = Extension.create({
     name: "autoDir",
-    addGlobalAttributes() {
+    addProseMirrorPlugins() {
       return [
-        {
-          types: [
-            "paragraph",
-            "heading",
-            "bulletList",
-            "orderedList",
-            "listItem",
-            "taskList",
-            "taskItem",
-            "blockquote",
-          ],
-          attributes: {
-            dir: {
-              default: null,
-              parseHTML: () => null,
-              renderHTML: () => ({ dir: "auto" }),
+        new Plugin<DecorationSet>({
+          key: autoDirPluginKey,
+          state: {
+            init(_, state) {
+              return buildDirDecorations(state.doc);
+            },
+            apply(tr, prev) {
+              return tr.docChanged ? buildDirDecorations(tr.doc) : prev;
             },
           },
-        },
+          props: {
+            decorations(state) {
+              return autoDirPluginKey.getState(state) ?? DecorationSet.empty;
+            },
+          },
+        }),
       ];
     },
   });
