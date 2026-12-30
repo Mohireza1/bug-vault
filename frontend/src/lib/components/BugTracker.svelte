@@ -170,6 +170,9 @@
   }
   let confirmingDeleteId = $state<string | null>(null);
   let editingMeta = $state<{ id: string; kind: "severity" | "priority" } | null>(null);
+  let completingIds = $state<Record<string, boolean>>({});
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const completingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   let selectedIds = $state<Record<string, boolean>>({});
   let bugListEl = $state<HTMLDivElement | null>(null);
@@ -320,6 +323,8 @@
     stopDragAutoScroll();
     if (copiedTimer) clearTimeout(copiedTimer);
     if (exportedTimer) clearTimeout(exportedTimer);
+    for (const t of completingTimers.values()) clearTimeout(t);
+    completingTimers.clear();
   });
 
   type BugSort = "manual" | "severity" | "priority" | "created" | "completed";
@@ -455,7 +460,7 @@
 
   const visibleBugs = $derived.by(() => {
     const filtered = bugs.filter((b) => {
-      if (statusFilter === "open" && b.done) return false;
+      if (statusFilter === "open" && b.done && !completingIds[b.id]) return false;
       if (statusFilter === "done" && !b.done) return false;
       if (createdFilter && !b.created.startsWith(createdFilter)) return false;
       if (completedFilter && !(b.completed ?? "").startsWith(completedFilter)) return false;
@@ -791,6 +796,20 @@
     const before = bugs.find((b) => b.id === id);
     const willComplete = before && !before.done;
     const ref = before ? extractCaseRef(before.title) : null;
+    if (willComplete && statusFilter === "open" && uiStore.microAnimated) {
+      completingIds = { ...completingIds, [id]: true };
+      const prev = completingTimers.get(id);
+      if (prev) clearTimeout(prev);
+      completingTimers.set(
+        id,
+        setTimeout(() => {
+          completingTimers.delete(id);
+          const next = { ...completingIds };
+          delete next[id];
+          completingIds = next;
+        }, 230),
+      );
+    }
     bugs = bugs.map((b) => (b.id === id ? toggleBugDone(b) : b));
     commit();
     if (willComplete && before) {
@@ -1957,7 +1976,11 @@
                   ondrop={(e) => onBugDrop(e, bug.id)}
                   onmousedown={(e) => handleCardMouseDown(e, bug.id)}
                   onmouseenter={(e) => handleCardMouseEnter(e, bug.id)}
-                  class="group rounded-md border px-2.5 py-1.5 transition-colors {isDraggingBug
+                  class="group rounded-md border px-2.5 py-1.5 transition-colors {completingIds[
+                    bug.id
+                  ]
+                    ? 'bv-completing'
+                    : ''} {isDraggingBug
                     ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                     : isSelected
                       ? 'border-l-2 border-accent/60 border-l-accent bg-accent/10'

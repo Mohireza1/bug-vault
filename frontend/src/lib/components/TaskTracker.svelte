@@ -53,6 +53,9 @@
   let editInput = $state<HTMLInputElement | null>(null);
   let confirmingDeleteId = $state<string | null>(null);
   let subtaskDrafts = $state<Record<string, string>>({});
+  let completingIds = $state<Record<string, boolean>>({});
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const completingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   let taskListEl = $state<HTMLDivElement | null>(null);
   let dragTaskId = $state<string | null>(null);
@@ -70,6 +73,8 @@
 
   onDestroy(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
+    for (const t of completingTimers.values()) clearTimeout(t);
+    completingTimers.clear();
   });
 
   const openCount = $derived(tasks.filter((t) => !t.done).length);
@@ -78,7 +83,7 @@
 
   const visibleTasks = $derived(
     tasks.filter((t) => {
-      if (statusFilter === "open" && t.done) return false;
+      if (statusFilter === "open" && t.done && !completingIds[t.id]) return false;
       if (statusFilter === "done" && !t.done) return false;
       if (dueFilter && (t.due ?? "") !== dueFilter) return false;
       return true;
@@ -117,6 +122,21 @@
   }
 
   function toggleTask(id: string): void {
+    const before = tasks.find((t) => t.id === id);
+    if (before && !before.done && statusFilter === "open" && uiStore.microAnimated) {
+      completingIds = { ...completingIds, [id]: true };
+      const prev = completingTimers.get(id);
+      if (prev) clearTimeout(prev);
+      completingTimers.set(
+        id,
+        setTimeout(() => {
+          completingTimers.delete(id);
+          const next = { ...completingIds };
+          delete next[id];
+          completingIds = next;
+        }, 230),
+      );
+    }
     tasks = tasks.map((t) => (t.id === id ? toggleTaskDone(t) : t));
     commit();
   }
@@ -566,7 +586,9 @@
             <article
               animate:flip={{ duration: dragTaskId ? uiStore.flipDuration(140) : 0 }}
               data-task-id={task.id}
-              class="group rounded-md border px-3 py-2.5 transition-colors {isDragging
+              class="group rounded-md border px-3 py-2.5 transition-colors {completingIds[task.id]
+                ? 'bv-completing'
+                : ''} {isDragging
                 ? 'border-dashed border-accent/70 bg-accent/8 opacity-45'
                 : 'border-border/80 bg-sidebar/40 hover:border-border hover:bg-sidebar/80'}"
             >
