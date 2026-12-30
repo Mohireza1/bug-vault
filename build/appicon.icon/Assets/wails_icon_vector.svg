@@ -1,9 +1,13 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 583 533" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g transform="matrix(1,0,0,1,-246,-251)">
-        <g id="Ebene1">
-            <path d="M246,251L265,784L401,784L506,450L507,450L505,784L641,784L829,251L682,251L596,567L595,567L596,251L478,251L378,568L391,251L246,251Z"/>
-        </g>
-    </g>
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- Bug Vault — Antennae Prism (transparent background) -->
+  <polygon points="104,58 76,22 92,22 116,52" fill="#eef0f6"/>
+  <polygon points="152,58 180,22 164,22 140,52" fill="#7da2f7"/>
+  <polygon points="122,52 62,86 92,103 122,120" fill="#eef0f6"/>
+  <polygon points="122,52 122,120 92,103" fill="#7da2f7"/>
+  <polygon points="134,52 194,86 164,103 134,120" fill="#2d3b5c"/>
+  <polygon points="134,52 164,103 134,120" fill="#7da2f7"/>
+  <polygon points="58,98 122,134 122,226 58,188" fill="#eef0f6"/>
+  <polygon points="84,113 122,134 122,226 84,174" fill="#2d3b5c"/>
+  <polygon points="198,98 134,134 134,226 198,188" fill="#2d3b5c"/>
+  <polygon points="172,113 134,134 134,226 172,174" fill="#eef0f6"/>
 </svg>
